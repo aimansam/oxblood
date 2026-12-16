@@ -1,11 +1,13 @@
 # PVE Setup & Template Bake Plan
 
-Status: implemented (steps 1–4 baseline part) — one shared `tpl-debian-base` (not
-per-role Debian templates) and an in-PVE Debian control VM (see bottom).
-`check`, `bake`, `verify`, `sync`, `baselines`, `ensure`, `templates/manifest.yaml`,
-the admin endpoints, and `tpl-debian-base` (vmid 122, 20 GiB) are live;
-`bank-harimau` is synced at v11. Snapshot baselines are not built yet (blocked by
-host memory — see Current gaps).
+Status: implemented — one shared `tpl-debian-base` (not per-role Debian
+templates; vmid 122, 20 GiB), guided interactive `setup` (detect → scenario
+select → plan → confirm → run all), `check`/`bake`/`verify`/`sync`/`baselines`/
+`ensure`, `templates/manifest.yaml`, the admin readiness/sync endpoints, the web
+scenario installer/uninstaller (**Organizations → Install scenario**), and the
+cleanup scripts are live. `bank-harimau` is synced at v11. Snapshot baselines
+are not built yet (blocked by host memory — see Current gaps), and the in-PVE
+Debian control VM design (bottom) is still planned.
 
 ## Goal
 
@@ -20,7 +22,11 @@ templates, verifies, and syncs scenarios. After that the web UI only does:
   credentials, DB access, and `/workdir`).
 - Talks to PVE over its API; **no SSH required** for Debian baking.
 - Core logic lives in `apps/api/app/services/pve_setup.py`; admin endpoints:
-  `GET /api/v1/admin/setup/readiness` and `POST /api/v1/admin/sync-scenarios`.
+  `GET /api/v1/admin/setup/readiness`, `POST /api/v1/admin/sync-scenarios`,
+  `GET /api/v1/admin/scenarios/installable`,
+  `POST /api/v1/admin/scenarios/{name}/install`,
+  `POST /api/v1/admin/scenarios/{name}/uninstall`, and
+  `GET /api/v1/admin/progress/scenario/{job_id}`.
 - Default command (`scripts/pve_setup.sh` with no args) is now guided `setup`:
   1. **Detect** — run the full doctor/readiness report.
   2. **Select scenario(s)** — list the scenarios found with version/duration
@@ -124,17 +130,59 @@ completion, 30–45 min each). Name fix done: the scenario now references
 - Still pending: web Setup button calling `ensure` (with optional baselines) as
   a background job.
 
+## Web scenario installer
+
+Admins can install scenarios from the web UI: **Organizations → Install scenario**.
+The dialog lists the scenarios found under `scenarios/` with version, template
+readiness, baseline state, VM/storage estimate and a status badge (`Ready`,
+`Not installed`, `Update available`, `Templates missing`, `Baselines missing`).
+
+Clicking **Install** starts a background job:
+
+1. Sync the scenario YAML into the DB (single-file sync, does not archive others).
+2. Bake missing auto-bake templates required by the scenario and verify them
+   (missing manual templates fail the job with a clear message).
+3. Build snapshot baselines when the scenario has `auto_baseline: true` and the
+   memory/storage gate passes; blocked/stale baselines are reported as warnings.
+
+Each installed scenario also has **Uninstall** (with inline confirmation):
+
+- Archives the scenario in the DB (removes it from active catalog/Organizations).
+- Stops/deletes its persistent snapshot baselines (refuses if an active run or
+  active exercise uses it).
+- Optional checkbox: also remove auto-bake templates used only by that scenario
+  (shared templates are kept).
+
+Backend endpoints (admin only):
+
+- `GET  /api/v1/admin/scenarios/installable` — disk scenarios + install state
+- `POST /api/v1/admin/scenarios/{name}/install` — queue install job
+- `POST /api/v1/admin/scenarios/{name}/uninstall` — queue uninstall job
+  (`{"remove_templates": bool, "instance": int|null}`)
+- `GET  /api/v1/admin/progress/scenario/{job_id}` — poll job progress/result
+
+UI files: `apps/web/src/features/scenarios/OrganizationsPage.tsx`,
+`InstallScenarioDialog.tsx`, `install.ts` and `install.test.ts`; backend logic:
+`pve_setup.list_installable_scenarios()`, `pve_setup.install_scenario()` and
+`pve_setup.uninstall_scenario()`.
+
 ## Files added/changed
 
 - `templates/manifest.yaml` — template → base/packages/resources.
 - `apps/api/app/services/pve_setup.py` — readiness checks, manifest/scenario
-  derivation, bake/verify, sync, baseline readiness/retire helpers.
+  derivation, bake/verify, sync, baseline readiness/retire helpers, web
+  scenario install/uninstall logic.
 - `tools/pve_setup.py` — `setup | check | bake | verify | sync | baselines | ensure`.
 - `scripts/pve_setup.sh` — runs `tools/pve_setup.py` in the API container
   (defaults to guided `setup`).
 - `tools/pve_cleanup.py` + `scripts/pve_cleanup.sh` — detect/confirm/remove
   setup-managed artifacts (templates, uploads, bake leftovers, baselines).
-- `apps/api/app/routers/admin/wizard.py` — `sync-scenarios`, `setup/readiness`.
+- `apps/api/app/routers/admin/wizard.py` — `sync-scenarios`, `setup/readiness`,
+  `scenarios/installable`, `scenarios/{name}/install`,
+  `scenarios/{name}/uninstall`, `progress/scenario/{job_id}`.
+- `apps/web/src/features/scenarios/OrganizationsPage.tsx` +
+  `InstallScenarioDialog.tsx` + `install.ts` — **Install scenario** dialog with
+  status, progress, install/update/reinstall and uninstall confirmation.
 - `apps/api/Dockerfile` — installs `genisoimage` for NoCloud seed ISOs.
 - `apps/api/pyproject.toml` — declares `cryptography` (WireGuard).
 - `deploy/docker-compose.yml` + `.env.example` — pass `OXBLOOD_VPN_ENDPOINT`;
@@ -143,7 +191,9 @@ completion, 30–45 min each). Name fix done: the scenario now references
   with `tpl-debian-base`; `tpl-win11` → `tpl-win11-enterprise`; version bumped
   to 11. Old `tpl-debian-*` role templates are now retire candidates.
 - Tests: `tests/test_pve_setup.py` (manifest/requirements, mocked readiness,
-  bake plan, seed ISO, scenario selection, baseline coverage/capacity, routes).
+  bake plan, seed ISO, scenario selection, baseline coverage/capacity,
+  install/uninstall states and routes) and
+  `apps/web/src/features/scenarios/install.test.ts`.
 
 ## Cleanup
 
@@ -241,7 +291,8 @@ boot is required.
 1. [done] Doctor + manifest + readiness endpoint.
 2. [done] `tpl-debian-base` bake + scenario repoint to it + verify.
 3. [done] Sync endpoint + env wiring + scenario template name fixes.
-4. [done] Baseline prebuild + retire/rebuild commands + readiness check;
+4. [done] Baseline prebuild + retire/rebuild commands + readiness check.
+   [done] Web scenario installer/uninstaller (Organizations → Install scenario).
    [pending] web Setup button calling `ensure`.
 5. [pending] Windows automate path (gated `--windows`).
 6. [done] Guided `setup` (detect → scenario select → plan → confirm → run all)

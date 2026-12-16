@@ -82,6 +82,7 @@ Proxmox credentials can also be entered in the web UI under Settings. A Proxmox 
 - **Players.** Add them from a pasted list; each gets a generated password that must be replaced at first sign-in.
 - **Live range map.** Machines, links and VLANs for operators; assigned machines only for players.
 - **Fast ranges from snapshots.** Build clean Proxmox snapshots once and restore them for later exercises. See [docs/range-preparation.md](docs/range-preparation.md).
+- **Installable scenarios in the web UI.** Admins use **Organizations → Install scenario** to sync a scenario from the repo catalog, bake missing Linux templates and build snapshot baselines, or uninstall a scenario (archive it, remove its baselines and optionally templates used only by it). See [docs/pve-setup-plan.md](docs/pve-setup-plan.md).
 - **Reports** of what happened in each exercise.
 
 ## Development
@@ -103,12 +104,13 @@ After an API change, regenerate the typed client with `python3 tools/export_open
 | --- | --- |
 | [Operations runbook](docs/operations.md) | What runs, deploying and upgrading, production, health and backups |
 | [Range preparation](docs/range-preparation.md) | Lifecycle, capacity checks and snapshot baselines |
-| [PVE setup and templates](docs/pve-setup-plan.md) | Guided setup, template baking, snapshot baselines, cleanup |
+| [PVE setup and templates](docs/pve-setup-plan.md) | Guided setup, web install/uninstall, template baking, snapshot baselines, cleanup |
 | [Running a team competition](docs/competition.md) | Teams, rounds, scoring and referees |
 | [Template attack chain](docs/template-attack-chain.md) | The Bank Harimau attack path |
 | [Enterprise file breach standard](docs/file-breach-enterprise-standard.md) | What the investigation scenario must provide |
 | [Ledger leak scenario](docs/scenario-ledger-leak.md) | A planned scenario: supplier portal leaks a ledger database |
 | [Database](docs/database.md) | Entity relationship diagrams of the 27 tables |
+| [CI/CD plan](docs/ci-cd-plan.md) | CI jobs, image publishing and production deployment |
 | [Monorepo structure](docs/monorepo-structure.md) | Where things live |
 
 ## License

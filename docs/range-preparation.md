@@ -43,7 +43,10 @@ cloning it.
   builds the baselines; later prepares restore from them. Both shipped scenarios
   enable it.
 - **Or build ahead of time** from the Snapshots step of the New exercise wizard
-  (between Setup and Provision). The step is optional.
+  (between Setup and Provision), or from **Organizations → Install scenario** in
+  the web UI (admin): install syncs the scenario, bakes missing Linux templates
+  and builds baselines when capacity allows; uninstall archives the scenario,
+  removes its snapshot baselines and optionally templates used only by it.
 - **Restore** happens only when every machine has a ready baseline for the current
   scenario version. Otherwise the range is cloned as usual.
 - A failed build destroys its clones. Baselines from an older scenario version are

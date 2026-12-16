@@ -1072,6 +1072,571 @@ async def collect_readiness(
 
 
 # ---------------------------------------------------------------------------
+# Web scenario installer
+# ---------------------------------------------------------------------------
+
+
+def _configured_or_online_node(client: Any | None = None) -> str | None:
+    node = proxmox_svc.get_configured_node()
+    if node:
+        return node
+    try:
+        client = client or proxmox_svc.get_proxmox_client()
+        online = [
+            str(item.get("node"))
+            for item in (client.nodes.get() or [])
+            if str(item.get("status") or "") == "online" and item.get("node")
+        ]
+    except Exception:  # noqa: BLE001
+        return None
+    return online[0] if len(online) == 1 else None
+
+
+def build_scenario_install_states(
+    catalog: list[ScenarioInfo],
+    db_scenarios: dict[str, Any],
+    baseline_rows: list[Any],
+    manifest_by_name: dict[str, dict[str, Any]],
+    present_templates: list[str] | None,
+    *,
+    templates_error: str | None = None,
+    instance: int = 1,
+) -> list[dict[str, Any]]:
+    """Build the per-scenario install status shown on the web install page."""
+    present = set(present_templates or [])
+    states: list[dict[str, Any]] = []
+    for scenario in sorted(catalog, key=lambda item: item.name):
+        db_row = db_scenarios.get(scenario.name)
+        installed = db_row is not None and getattr(db_row, "archived_at", None) is None
+        db_version = getattr(db_row, "version", None) if installed else None
+        update_available = bool(
+            installed
+            and scenario.version is not None
+            and db_version is not None
+            and db_version != scenario.version
+        )
+        required = sorted(derive_template_requirements([scenario]))
+        if templates_error is not None or present_templates is None:
+            missing = []
+            templates_ready = False
+        else:
+            missing = [name for name in required if name not in present]
+            templates_ready = not missing
+        bakeable = [name for name in missing if manifest_by_name.get(name, {}).get("auto_bake")]
+        manual = [name for name in missing if name not in bakeable]
+
+        auto_baseline = scenario_auto_baseline(scenario)
+        if not auto_baseline:
+            baseline_state = "not_required"
+            baseline_detail = ""
+        elif not installed or db_row is None:
+            baseline_state = "missing"
+            baseline_detail = "scenario is not installed yet"
+        else:
+            related = [
+                row
+                for row in baseline_rows
+                if getattr(row, "scenario_id", None) == getattr(db_row, "id", None)
+                and getattr(row, "instance", 1) == instance
+            ]
+            expected = expected_role_names(scenario.spec)
+            if not related:
+                baseline_state = "missing"
+                baseline_detail = f"{len(expected)} VM(s) not built yet"
+            elif any(getattr(row, "scenario_version", None) != scenario.version for row in related):
+                baseline_state = "stale"
+                baseline_detail = "built for v" + ", v".join(
+                    sorted({str(getattr(row, "scenario_version", "?")) for row in related})
+                )
+            else:
+                ready_roles = {
+                    str(getattr(row, "role", ""))
+                    for row in related
+                    if getattr(row, "status", "ready") == "ready"
+                }
+                missing_roles = sorted(expected - ready_roles)
+                if missing_roles:
+                    baseline_state = "partial"
+                    baseline_detail = "missing roles: " + ", ".join(missing_roles)
+                else:
+                    baseline_state = "ready"
+                    baseline_detail = f"{len(ready_roles)} VM(s) ready"
+
+        if not installed:
+            status_value = "available"
+        elif update_available:
+            status_value = "update_available"
+        elif templates_error is not None or not templates_ready:
+            status_value = "needs_templates"
+        elif auto_baseline and baseline_state != "ready":
+            status_value = "needs_baselines"
+        else:
+            status_value = "ready"
+        ready = status_value == "ready"
+        capacity = scenario_capacity(scenario, manifest_by_name)
+        states.append(
+            {
+                "name": scenario.name,
+                "title": scenario.title,
+                "version": scenario.version,
+                "duration_min": scenario.duration_min,
+                "source_path": str(scenario.path),
+                "installed": installed,
+                "db_version": db_version,
+                "update_available": update_available,
+                "auto_baseline": auto_baseline,
+                "templates": {
+                    "required": required,
+                    "missing": missing,
+                    "bakeable": bakeable,
+                    "manual": manual,
+                    "ready": templates_ready,
+                    "error": templates_error,
+                },
+                "baselines": {"state": baseline_state, "detail": baseline_detail},
+                "ready": ready,
+                "status": status_value,
+                "vm_count": capacity["vm_count"],
+                "storage_estimate_gb": round(capacity["storage_bytes"] / 1024**3, 1),
+            }
+        )
+    return states
+
+
+async def list_installable_scenarios(
+    session: AsyncSession,
+    *,
+    manifest_file: str | Path | None = None,
+    scenarios_dir: str | Path | None = None,
+) -> dict[str, Any]:
+    errors: list[str] = []
+    try:
+        manifest_by_name = manifest_index(load_manifest(manifest_file))
+    except Exception as exc:  # noqa: BLE001
+        manifest_by_name = {}
+        errors.append(f"manifest: {type(exc).__name__}: {exc}")
+    catalog, scenario_errors = load_scenarios(scenarios_dir)
+    errors.extend(scenario_errors)
+    scenario_rows = (await session.execute(select(models.Scenario))).scalars().all()
+    db_scenarios = {str(row.name): row for row in scenario_rows}
+    baseline_rows = (await session.execute(select(models.SnapshotBaseline))).scalars().all()
+
+    present: list[str] | None = None
+    templates_error: str | None = None
+    try:
+        client = proxmox_svc.get_proxmox_client()
+        node = _configured_or_online_node(client)
+        if not node:
+            raise RuntimeError("no online PVE node determined")
+        proxmox_svc.clear_cache()
+        records = proxmox_svc.list_templates(node)
+        present = sorted({str(item.get("name")) for item in records if item.get("name")})
+    except Exception as exc:  # noqa: BLE001
+        templates_error = f"{type(exc).__name__}: {exc}"
+
+    states = build_scenario_install_states(
+        catalog,
+        db_scenarios,
+        list(baseline_rows),
+        manifest_by_name,
+        present,
+        templates_error=templates_error,
+    )
+    return {
+        "scenarios": states,
+        "templates_error": templates_error,
+        "errors": errors,
+    }
+
+
+async def install_scenario(
+    session: AsyncSession,
+    scenario_name: str,
+    *,
+    progress: Callable[[str, str], Any] | None = None,
+    actor: str = "admin",
+    snapshot_name: str = "clean-baseline",
+    instance: int = 1,
+    manifest_file: str | Path | None = None,
+    scenarios_dir: str | Path | None = None,
+) -> dict[str, Any]:
+    """Install one scenario from disk: sync, bake/verify templates, build baselines."""
+
+    async def _emit(step: str, message: str) -> None:
+        if progress is not None:
+            await progress(step, message)
+
+    try:
+        manifest_by_name = manifest_index(load_manifest(manifest_file))
+    except Exception as exc:  # noqa: BLE001
+        raise RuntimeError(f"cannot load template manifest: {exc}") from exc
+    catalog, scenario_errors = load_scenarios(scenarios_dir)
+    if scenario_errors:
+        raise RuntimeError("invalid scenario files: " + "; ".join(scenario_errors))
+    scenario = next((item for item in catalog if item.name == scenario_name), None)
+    if scenario is None:
+        raise ValueError(f"scenario {scenario_name!r} not found under scenarios/")
+
+    await _emit("sync", f"Syncing {scenario.path.name} into the scenario catalog...")
+    sync_report = await sync_files(session, [scenario.path], archive_missing=False)
+    if sync_report.skipped:
+        reason = sync_report.skipped[0].error or "validation failed"
+        raise RuntimeError(f"scenario sync failed: {reason}")
+    row = (
+        await session.execute(select(models.Scenario).where(models.Scenario.name == scenario.name))
+    ).scalar_one_or_none()
+    if row is None or row.archived_at is not None:
+        raise RuntimeError(f"scenario {scenario.name!r} could not be activated in the DB")
+
+    await _emit("templates", "Checking required templates...")
+    client = proxmox_svc.get_proxmox_client()
+    node = _configured_or_online_node(client)
+    if not node:
+        raise RuntimeError("no online PVE node determined")
+    proxmox_svc.clear_cache()
+    records = proxmox_svc.list_templates(node)
+    present = {str(item.get("name")) for item in records if item.get("name")}
+    required = sorted(derive_template_requirements([scenario]))
+    missing = [name for name in required if name not in present]
+    auto_missing = [name for name in missing if manifest_by_name.get(name, {}).get("auto_bake")]
+    manual_missing = [name for name in missing if name not in auto_missing]
+    if manual_missing:
+        raise RuntimeError(
+            "manual templates required before this scenario can run: " + ", ".join(manual_missing)
+        )
+
+    baked: list[dict[str, Any]] = []
+    pending: list[asyncio.Task[Any]] = []
+
+    def _bake_log(message: str) -> None:
+        pending.append(asyncio.create_task(_emit("bake", message)))
+
+    try:
+        for name in auto_missing:
+            await _emit("bake", f"Baking missing template {name}...")
+            result = await bake_template(
+                manifest_by_name[name],
+                node=node,
+                force=False,
+                log=_bake_log,
+            )
+            if pending:
+                await asyncio.gather(*pending, return_exceptions=True)
+                pending.clear()
+            baked.append(
+                {
+                    "name": name,
+                    "status": result.get("status"),
+                    "vmid": result.get("vmid"),
+                }
+            )
+    finally:
+        if pending:
+            await asyncio.gather(*pending, return_exceptions=True)
+            pending.clear()
+
+    await _emit("verify", "Verifying required templates...")
+    verification = await verify_templates(
+        manifest_file=manifest_file,
+        scenarios_dir=scenarios_dir,
+        scenario_names={scenario.name},
+    )
+    bad = [item for item in verification if not item.get("ok")]
+    if bad:
+        raise RuntimeError(
+            "template verification failed: "
+            + "; ".join(f"{item.get('name')}: {item.get('detail')}" for item in bad)
+        )
+
+    warnings: list[str] = []
+    baseline_result: dict[str, Any] = {"state": "not_required", "built": False}
+    if scenario_auto_baseline(scenario):
+        await _emit("baselines", "Checking snapshot baselines...")
+        existing = list(
+            (
+                await session.execute(
+                    select(models.SnapshotBaseline).where(
+                        models.SnapshotBaseline.scenario_id == row.id,
+                        models.SnapshotBaseline.instance == instance,
+                    )
+                )
+            )
+            .scalars()
+            .all()
+        )
+        expected = expected_role_names(scenario.spec)
+        ready_roles = {
+            item.role
+            for item in existing
+            if item.scenario_version == row.version and item.status == "ready"
+        }
+        if existing and expected <= ready_roles:
+            baseline_result = {"state": "ready", "built": False}
+            await _emit("baselines", "Snapshot baselines are already ready.")
+        elif existing:
+            baseline_result = {"state": "stale", "built": False}
+            message = (
+                "existing snapshot baselines are stale or incomplete; retire/rebuild "
+                "them with scripts/pve_setup.sh baselines --retire-stale"
+            )
+            warnings.append(message)
+            await _emit("baselines", message)
+        else:
+            capacity = baseline_capacity_check(scenario, manifest_by_name)
+            if not capacity.get("ok"):
+                baseline_result = {
+                    "state": "blocked",
+                    "built": False,
+                    "detail": capacity.get("detail"),
+                }
+                message = f"baseline build skipped: {capacity.get('detail')}"
+                warnings.append(message)
+                await _emit("baselines", message)
+            else:
+                await _emit(
+                    "baselines",
+                    f"Cloning, seeding and snapshotting {len(expected)} VM(s)...",
+                )
+                from app.runners.runner import build_runner
+
+                runner = build_runner()
+                started_at = time.monotonic()
+                task = asyncio.create_task(
+                    runner.build_snapshot_baselines(
+                        int(row.id),
+                        session,
+                        actor=actor,
+                        snapshot_name=snapshot_name,
+                        instance=instance,
+                    )
+                )
+                while not task.done():
+                    done, _pending = await asyncio.wait({task}, timeout=20)
+                    if not done:
+                        await _emit(
+                            "baselines",
+                            "Building snapshot baselines "
+                            f"({int(time.monotonic() - started_at)}s elapsed)...",
+                        )
+                try:
+                    built = task.result()
+                except Exception as exc:  # noqa: BLE001
+                    message = f"baseline build failed: {type(exc).__name__}: {exc}"
+                    warnings.append(message)
+                    baseline_result = {
+                        "state": "error",
+                        "built": False,
+                        "error": str(exc),
+                    }
+                    await _emit("baselines", message)
+                else:
+                    baseline_result = {
+                        "state": "ready",
+                        "built": True,
+                        "snapshots": [
+                            {
+                                "role": item.role,
+                                "vmid": item.pve_vmid,
+                                "snapshot": item.snapshot_name,
+                            }
+                            for item in built
+                        ],
+                    }
+                    await _emit(
+                        "baselines",
+                        f"Snapshot baselines built ({len(built)} VM(s)).",
+                    )
+
+    return {
+        "name": scenario.name,
+        "title": scenario.title,
+        "version": scenario.version,
+        "db_version": row.version,
+        "installed": True,
+        "templates_baked": baked,
+        "template_verification": verification,
+        "baselines": baseline_result,
+        "warnings": warnings,
+    }
+
+
+def templates_from_spec(spec_doc: dict[str, Any] | None) -> set[str]:
+    """Extract template names from a scenario document/spec mapping."""
+    if not isinstance(spec_doc, dict):
+        return set()
+    exercise = spec_doc.get("spec")
+    if not isinstance(exercise, dict):
+        exercise = spec_doc
+    templates: set[str] = set()
+    for asset in exercise.get("assets") or []:
+        if isinstance(asset, dict) and asset.get("template"):
+            templates.add(str(asset["template"]))
+    return templates
+
+
+def _delete_pve_vm(client: Any, node: str, vmid: int) -> str:
+    try:
+        current = client.nodes(node).qemu(vmid).status.current.get() or {}
+        if str(current.get("status") or "") == "running":
+            client.nodes(node).qemu(vmid).status.stop.post()
+            deadline = time.monotonic() + 60
+            while time.monotonic() < deadline:
+                current = client.nodes(node).qemu(vmid).status.current.get() or {}
+                if str(current.get("status") or "") == "stopped":
+                    break
+                time.sleep(1)
+        _wait_task(client, node, client.nodes(node).qemu(vmid).delete())
+        return "deleted"
+    except Exception as exc:  # noqa: BLE001
+        message = str(exc).lower()
+        if "does not exist" in message or "not found" in message or "no such" in message:
+            return "missing"
+        raise
+
+
+async def uninstall_scenario(
+    session: AsyncSession,
+    scenario_name: str,
+    *,
+    progress: Callable[[str, str], Any] | None = None,
+    remove_templates: bool = False,
+    instance: int | None = None,
+    manifest_file: str | Path | None = None,
+) -> dict[str, Any]:
+    """Uninstall a scenario: retire baselines, archive it, optionally drop templates."""
+
+    async def _emit(step: str, message: str) -> None:
+        if progress is not None:
+            await progress(step, message)
+
+    row = (
+        await session.execute(select(models.Scenario).where(models.Scenario.name == scenario_name))
+    ).scalar_one_or_none()
+    if row is None:
+        raise ValueError(f"scenario {scenario_name!r} is not installed")
+
+    active_runs = (
+        (
+            await session.execute(
+                select(models.Run.id).where(
+                    models.Run.scenario_id == row.id,
+                    models.Run.status.in_([models.RunStatus.PENDING, models.RunStatus.RUNNING]),
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    if active_runs:
+        raise RuntimeError(
+            f"cannot uninstall {scenario_name!r}: {len(active_runs)} active run(s) use it"
+        )
+    from app.db.models_drill import Drill, DrillStatus
+
+    active_drills = (
+        (
+            await session.execute(
+                select(Drill.id).where(
+                    Drill.scenario_id == row.id,
+                    Drill.status.in_([DrillStatus.ACTIVE, DrillStatus.PAUSED]),
+                    Drill.deleted_at.is_(None),
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    if active_drills:
+        raise RuntimeError(
+            f"cannot uninstall {scenario_name!r}: {len(active_drills)} active exercise(s) use it"
+        )
+
+    row_spec = row.spec
+    await _emit("baselines", "Stopping and removing snapshot baselines...")
+    retired = await retire_baselines(
+        session,
+        scenario_names={scenario_name},
+        only_stale=False,
+        instance=instance,
+    )
+
+    await _emit("archive", "Removing scenario from the active catalog...")
+    row.archived_at = datetime.now(UTC)
+    await session.commit()
+
+    warnings: list[str] = []
+    removed_templates: list[dict[str, Any]] = []
+    if remove_templates:
+        await _emit("templates", "Removing templates only used by this scenario...")
+        try:
+            manifest_by_name = manifest_index(load_manifest(manifest_file))
+        except Exception as exc:  # noqa: BLE001
+            manifest_by_name = {}
+            warnings.append(f"could not load template manifest: {exc}")
+        other_rows = (
+            (
+                await session.execute(
+                    select(models.Scenario).where(
+                        models.Scenario.archived_at.is_(None),
+                        models.Scenario.id != row.id,
+                    )
+                )
+            )
+            .scalars()
+            .all()
+        )
+        other_templates: set[str] = set()
+        for other in other_rows:
+            other_templates |= templates_from_spec(other.spec)
+        own_templates = templates_from_spec(row_spec)
+        candidates = sorted(
+            name
+            for name in own_templates - other_templates
+            if manifest_by_name.get(name, {}).get("auto_bake")
+        )
+        if candidates:
+            try:
+                client = proxmox_svc.get_proxmox_client()
+                node = _configured_or_online_node(client)
+                if not node:
+                    raise RuntimeError("no online PVE node determined")
+                proxmox_svc.clear_cache()
+                records = proxmox_svc.list_templates(node)
+                by_name = {
+                    str(record.get("name")): record
+                    for record in records
+                    if record.get("template") and record.get("name")
+                }
+                for name in candidates:
+                    record = by_name.get(name)
+                    if record is None:
+                        continue
+                    vmid = int(record["vmid"])
+                    try:
+                        state = _delete_pve_vm(client, node, vmid)
+                        removed_templates.append({"name": name, "vmid": vmid, "state": state})
+                    except Exception as exc:  # noqa: BLE001
+                        warnings.append(f"could not remove template {name}: {exc}")
+            except Exception as exc:  # noqa: BLE001
+                warnings.append(f"could not remove templates: {exc}")
+        await _emit(
+            "templates",
+            f"Removed {len(removed_templates)} template(s)."
+            if removed_templates
+            else "No exclusive templates to remove.",
+        )
+
+    return {
+        "name": scenario_name,
+        "installed": False,
+        "archived": True,
+        "baselines_removed": retired,
+        "templates_removed": removed_templates,
+        "warnings": warnings,
+    }
+
+
+# ---------------------------------------------------------------------------
 # Snapshot baselines
 # ---------------------------------------------------------------------------
 

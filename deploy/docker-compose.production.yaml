@@ -11,8 +11,10 @@ name: oxblood-cyber-drill-prod
 #     ingress on :443. The api service is no longer published
 #     on a host port.
 #   * Resource limits on every service (CPU + memory).
-#   * The api image is built once and used as-is:
-#       docker build -f apps/api/Dockerfile -t oxblood/api:latest .
+#   * The api image is published to GHCR and pulled as an immutable tag:
+#       OXBLOOD_API_IMAGE=ghcr.io/<owner>/oxblood OXBLOOD_API_TAG=vX.Y.Z
+#       docker compose ... pull api
+#     (or use scripts/deploy_production.sh on the host).
 #     The only bind mount is the scenario catalog, read-only.
 #   * The image's own start command runs the database migrations, then uvicorn.
 #   * Healthchecks tightened to 10s intervals + 5s timeouts.
@@ -37,7 +39,7 @@ name: oxblood-cyber-drill-prod
 
 services:
   api:
-    image: oxblood/api:${OXBLOOD_API_TAG:-latest}
+    image: ${OXBLOOD_API_IMAGE:-oxblood/api}:${OXBLOOD_API_TAG:-latest}
     container_name: oxblood-api
     restart: always
     # No host port -- Traefik fronts the public ingress.
