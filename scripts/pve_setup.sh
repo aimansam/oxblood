@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Run tools/pve_setup.py inside the oxblood-api container.
-# Usage: scripts/pve_setup.sh [setup|check|bake|verify|sync|baselines|ensure|ap] [options]
+# Usage: scripts/pve_setup.sh [setup|check|bake|verify|sync|baselines|ensure|control|ap] [options]
 # With no arguments it runs the guided interactive `setup` flow.
 set -euo pipefail
 
@@ -28,6 +28,15 @@ fi
 if [ "$#" -eq 0 ]; then
     set -- setup
 fi
+if [ "${1:-}" = "control" ]; then
+    shift
+    if [ -t 0 ]; then
+        exec docker exec -it "$CONTAINER" python /workdir/tools/pve_control.py "$@"
+    else
+        exec docker exec -i "$CONTAINER" python /workdir/tools/pve_control.py "$@"
+    fi
+fi
+
 if [ -t 0 ]; then
     exec docker exec -it "$CONTAINER" python /workdir/tools/pve_setup.py "$@"
 else

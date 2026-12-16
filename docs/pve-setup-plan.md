@@ -6,8 +6,8 @@ select → plan → confirm → run all), `check`/`bake`/`verify`/`sync`/`baseli
 `ensure`, `templates/manifest.yaml`, the admin readiness/sync endpoints, the web
 scenario installer/uninstaller (**Organizations → Install scenario**), and the
 cleanup scripts are live. `bank-harimau` is synced at v11. Snapshot baselines
-are not built yet (blocked by host memory — see Current gaps), and the in-PVE
-Debian control VM design (bottom) is still planned.
+are built for `bank-harimau`; the in-PVE Debian control VM (`control setup`)
+is implemented — see [control-vm.md](control-vm.md).
 
 ## Goal
 
@@ -308,7 +308,12 @@ boot is required.
 6. [done] Guided `setup` (detect → scenario select → plan → confirm → run all)
    and `scripts/pve_cleanup.sh`.
 
-## Control VM (Debian) — design
+## Control VM (Debian) — implemented (`control`)
+
+Status: implemented as `scripts/pve_setup.sh control setup|status|down`
+(see [control-vm.md](control-vm.md)). It reuses `tpl-debian-base` + first-boot
+Docker install, clones the repo, writes `deploy/.env` (0600) on the VM and
+starts the Compose stack; no new template is required.
 
 Decision: bake an OxBlood control VM inside PVE, on a dedicated management
 bridge, Debian-based. Provisioning still goes through the PVE API (clone,

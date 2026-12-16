@@ -17,6 +17,7 @@ path, or a WireGuard endpoint when one is reachable.
 | Proxmox VE | Hosts templates (`tpl-debian-base`, Windows, OPNsense), persistent linked/full snapshot baselines and live drill VMs. The runner talks to it through the Proxmox API token. |
 | VPN01 (`vpn_gateway`) | Bring-your-own-machine entry VM inside the range: OpenVPN (and WireGuard) server, certificate/peer assignment, overlay routing and per-side FORWARD/NAT isolation. |
 | PVE host AP tooling | Optional host-level `hostapd` + `dnsmasq` + veth/VLAN/iptables setup that gives participants local Wi-Fi access to the portal and OpenVPN UDP `1194`. |
+| Debian control VM (optional) | `scripts/pve_setup.sh control setup` clones `tpl-debian-base` on the management bridge, installs Docker + Compose, writes `/opt/oxblood/deploy/.env`, and runs the portal/API/PostgreSQL stack inside PVE. See [control-vm.md](control-vm.md). |
 
 ## Exercise flow
 

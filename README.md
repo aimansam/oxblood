@@ -108,6 +108,7 @@ After an API change, regenerate the typed client with `python3 tools/export_open
 | [Operations runbook](docs/operations.md) | What runs, deploying and upgrading, production, health and backups |
 | [Range preparation](docs/range-preparation.md) | Lifecycle, capacity checks and snapshot baselines |
 | [PVE setup and templates](docs/pve-setup-plan.md) | Guided setup, web install/uninstall, template baking, snapshot baselines, cleanup |
+| [Debian control VM](docs/control-vm.md) | Provision the in-PVE portal VM (`control setup/status/down`) |
 | [Wi-Fi AP + OpenVPN](docs/wifi-ap.md) | Host AP setup/revert commands, interface checks, and CGNAT-friendly access |
 | [Running a team competition](docs/competition.md) | Teams, rounds, scoring and referees |
 | [Template attack chain](docs/template-attack-chain.md) | The Bank Harimau attack path |
