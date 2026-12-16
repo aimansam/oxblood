@@ -69,10 +69,15 @@ export function ThreatMap({
         <strong className="block">Loading range graph</strong>
         <small className="text-muted-foreground">Waiting for machines and VLAN telemetry.</small>
       </div>
-    ) : (
+    ) : operator ? (
       <div>
         <strong className="block text-lg">No topology is attached to this drill</strong>
         <p className="text-muted-foreground">Provisioning can continue, but the scenario graph is not available yet.</p>
+      </div>
+    ) : (
+      <div>
+        <strong className="block text-lg">No machines are assigned to your team</strong>
+        <p className="text-muted-foreground">Bring your own machine and connect with your WireGuard config; your mission objectives are in the side panel.</p>
       </div>
     );
     return (

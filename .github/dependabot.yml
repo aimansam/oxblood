@@ -11,13 +11,13 @@ updates:
     directory: "/apps/web"
     schedule:
       interval: weekly
+    ignore:
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]
     groups:
       js-minor:
         patterns: ["*"]
-  - package-ecosystem: docker
-    directory: "/deploy"
-    schedule:
-      interval: weekly
+        update-types: ["minor", "patch"]
   - package-ecosystem: docker
     directory: "/apps/api"
     schedule:

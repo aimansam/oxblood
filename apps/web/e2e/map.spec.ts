@@ -15,17 +15,17 @@ test('the live range map: inspect, layers, zoom, pan, fit, story feed, keyboard'
   expect(await page.locator('.rm-node').count()).toBeGreaterThan(2);
 
   // Inspect a machine (and close it again).
-  await page.getByRole('button', { name: 'Inspect red workstation' }).click();
+  await page.getByRole('button', { name: 'Inspect dmz gateway' }).click();
   const details = page.getByRole('region', { name: 'Details' });
   await expect(details.getByText('Node inspection')).toBeVisible();
-  await expect(details.getByRole('heading', { name: 'red workstation' })).toBeVisible();
+  await expect(details.getByRole('heading', { name: 'dmz gateway' })).toBeVisible();
   await details.getByRole('button', { name: 'Close details' }).click();
   await expect(details).toHaveCount(0);
 
   // Inspect a link, then jump to one of its machines from the link panel.
   await page.getByRole('button', { name: /Inspect public_vlan link/ }).first().dispatchEvent('click');
   await expect(details.getByText('Link inspection')).toBeVisible();
-  await details.getByRole('button').filter({ hasText: /red workstation/i }).first().click();
+  await details.getByRole('button').filter({ hasText: /dmz gateway/i }).first().click();
   await expect(details.getByText('Node inspection')).toBeVisible();
 
   // Layers dim what they are not about.
@@ -67,9 +67,9 @@ test('the live range map: inspect, layers, zoom, pan, fit, story feed, keyboard'
 
   // Keyboard: a machine opens with Enter.
   await page.getByRole('button', { name: 'Close details' }).click();
-  await page.getByRole('button', { name: 'Inspect dmz gateway' }).focus();
+  await page.getByRole('button', { name: 'Inspect normal workstation' }).focus();
   await page.keyboard.press('Enter');
-  await expect(details.getByRole('heading', { name: 'dmz gateway' })).toBeVisible();
+  await expect(details.getByRole('heading', { name: 'normal workstation' })).toBeVisible();
 
   expect(problems).toEqual([]);
 });
