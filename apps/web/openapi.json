@@ -4698,6 +4698,57 @@
         ]
       }
     },
+    "/api/v1/admin/setup/readiness": {
+      "get": {
+        "operationId": "setup_readiness_api_v1_admin_setup_readiness_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Oxblood-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Oxblood-Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Setup Readiness Api V1 Admin Setup Readiness Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "PVE setup readiness report (doctor)",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
     "/api/v1/admin/snapshot-baselines/from-run/{run_id}": {
       "post": {
         "description": "Stop a ready range once and capture its clean PVE snapshots.",
@@ -4878,6 +4929,57 @@
           }
         },
         "summary": "List PVE storage pools (for the wizard UI)",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/sync-scenarios": {
+      "post": {
+        "operationId": "sync_scenarios_endpoint_api_v1_admin_sync_scenarios_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Oxblood-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Oxblood-Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Sync Scenarios Endpoint Api V1 Admin Sync Scenarios Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Upsert scenario YAML files from disk into the DB without restarting",
         "tags": [
           "admin"
         ]
@@ -11363,6 +11465,81 @@
           }
         },
         "summary": "Post Timeline Note",
+        "tags": [
+          "Drills v2"
+        ]
+      }
+    },
+    "/api/v2/drills/{drill_id}/vpn-config": {
+      "get": {
+        "description": "Return the caller's WireGuard client config as a downloadable file.\n\nPlayers always receive their own side (their team's side in the running\nround). Operators may request either side via ``?side=`` (defaults to red).",
+        "operationId": "get_vpn_config_api_v2_drills__drill_id__vpn_config_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "drill_id",
+            "required": true,
+            "schema": {
+              "title": "Drill Id",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Operators: which side's config to fetch (red or blue).",
+            "in": "query",
+            "name": "side",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Operators: which side's config to fetch (red or blue).",
+              "title": "Side"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Oxblood-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Oxblood-Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Vpn Config",
         "tags": [
           "Drills v2"
         ]

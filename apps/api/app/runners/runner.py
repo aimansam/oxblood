@@ -455,7 +455,7 @@ class Runner(AssetSeedingMixin, BaselineMixin, WatchdogMixin):
                             req.started_by,
                             session,
                         )
-                        self._windows_setup_secrets.pop(run.id, None)
+                        self._forget_run_secrets(run.id)
                         return RunResult(run_id=run.id, status=cancelled.status)
                 except Exception as spawn_exc:
                     run.status = RunStatus.FAILED
@@ -498,17 +498,16 @@ class Runner(AssetSeedingMixin, BaselineMixin, WatchdogMixin):
                         },
                     )
                     await session.commit()
-                    self._windows_setup_secrets.pop(run.id, None)
+                    self._forget_run_secrets(run.id)
                     raise
 
-        # 4. F5: plant flags declared in spec.flags[]. Each flag
-        # has a planted_on_role; for F5.2 we record the planting
-        # intent (audit row + run-level metadata) so the operator
-        # sees the chain. The actual filesystem write is done via
-        # cloud-init user_data on the target asset; that comes
-        # for free when scenarios author a user_data snippet
-        # referencing spec.flags[].id. See README.md §5 §3
-        # for the user_data recipe.
+        # 4. F5: plant flags declared in spec.flags[]. Each flag has a
+        # planted_on_role; the filesystem write happens earlier, inside
+        # ``_build_seed_spec``, which writes the value to
+        # /opt/oxblood/flags/{id}.txt (Linux, via guest-agent file seed)
+        # or C:\\oxblood\\flags\\{id}.txt (Windows, via PowerShell). Here
+        # we record only the planting intent (audit row + run metadata)
+        # so the operator sees the chain without exposing flag values.
         # F7: use template snapshot flags if available
         if req.template_id is not None and snapshot.get("flags") is not None:
             flags_spec = snapshot.get("flags") or []
@@ -583,7 +582,7 @@ class Runner(AssetSeedingMixin, BaselineMixin, WatchdogMixin):
             },
         )
 
-        self._windows_setup_secrets.pop(run.id, None)
+        self._forget_run_secrets(run.id)
         return RunResult(run_id=run.id, status=run.status)
 
     async def check_copies_fit(self, scenario_id: int, copies: int, session: AsyncSession) -> None:
@@ -734,7 +733,7 @@ class Runner(AssetSeedingMixin, BaselineMixin, WatchdogMixin):
         if terminal_run:
             await session.commit()
             await session.refresh(run, attribute_names=["assets"])
-            self._windows_setup_secrets.pop(run.id, None)
+            self._forget_run_secrets(run.id)
             return run
 
         run.status = RunStatus.SUCCEEDED
@@ -780,7 +779,7 @@ class Runner(AssetSeedingMixin, BaselineMixin, WatchdogMixin):
                     "reason": reason,
                 },
             )
-        self._windows_setup_secrets.pop(run.id, None)
+        self._forget_run_secrets(run.id)
         return run
 
     async def _cancel_run_impl(
@@ -854,7 +853,7 @@ class Runner(AssetSeedingMixin, BaselineMixin, WatchdogMixin):
         )
         await session.commit()
         await session.refresh(run, attribute_names=["assets"])
-        self._windows_setup_secrets.pop(run.id, None)
+        self._forget_run_secrets(run.id)
         return run
 
     # --- internals -------------------------------------------------------

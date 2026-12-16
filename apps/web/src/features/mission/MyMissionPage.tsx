@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
 import { useDrills, useMe, useScenarioCatalog } from '@/api/hooks';
+import { getToken } from '@/api/token';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
@@ -7,6 +8,23 @@ import { playGuide } from '../scenarios/helpers';
 import { ScoreboardView } from '../competition/ScoreboardView';
 import { useMyTeam, useScoreboard } from '../competition/api';
 import { missionFor } from './missionState';
+
+async function downloadVpnConfig(drillId: number): Promise<void> {
+  const token = getToken();
+  const res = await fetch(`/api/v2/drills/${drillId}/vpn-config`, {
+    headers: token ? { 'X-Oxblood-Token': token } : {},
+  });
+  if (!res.ok) throw new Error('VPN config download failed');
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'oxblood-vpn.conf';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
 
 /** The single screen a red/blue player lands on. It polls, so it updates when the operator acts. */
 export function MyMissionPage() {
@@ -42,9 +60,14 @@ export function MyMissionPage() {
       {mission.drill && <p className="text-muted-foreground">{mission.drill.title}</p>}
       <p className="max-w-md text-muted-foreground">{mission.detail}</p>
       {mission.state === 'live' && mission.drill && (
-        <Button size="md" asChild>
-          <Link to={`/live/${mission.drill.id}`}>Enter the map</Link>
-        </Button>
+        <div className="flex gap-2">
+          <Button size="md" asChild>
+            <Link to={`/live/${mission.drill.id}`}>Enter the map</Link>
+          </Button>
+          <Button size="md" variant="outline" onClick={() => downloadVpnConfig(mission.drill!.id).catch(() => window.alert('Failed to download VPN config'))}>
+            Download VPN config
+          </Button>
+        </div>
       )}
       {mission.state !== 'live' && mission.state !== 'none' && <p className="text-xs uppercase tracking-widest text-muted-foreground">Waiting for assignment</p>}
       {team && (

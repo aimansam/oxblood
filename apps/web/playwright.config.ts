@@ -38,7 +38,7 @@ export default defineConfig({
       env: {
         OXBLOOD_DB_URL: db,
         OXBLOOD_TEST_DB_URL: db,
-        OXBLOOD_SCENARIOS_DIR: path.join(repo, 'examples/scenarios'),
+        OXBLOOD_SCENARIOS_DIR: path.join(repo, 'scenarios'),
         OXBLOOD_WEB_DIR: path.join(repo, 'apps/web/dist'),
       },
     },

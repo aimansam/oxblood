@@ -20,7 +20,7 @@ ready; it never overwrites an existing `deploy/.env`. By hand:
     docker compose -f deploy/docker-compose.yml up -d --build --remove-orphans
 
 The API image builds the web UI in a first stage, so a rebuild ships UI changes too. On start the API
-applies any pending database migrations, then syncs the scenario catalog from `examples/scenarios`. Check it:
+applies any pending database migrations, then syncs the scenario catalog from `scenarios`. Check it:
 
     curl -s localhost:5000/readyz          # {"status":"ok","checks":{"postgres":"ok"}}
     docker logs oxblood-api | tail

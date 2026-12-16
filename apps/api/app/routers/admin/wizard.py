@@ -376,6 +376,37 @@ async def list_progress() -> dict[str, Any]:
     return {"items": items, "total": len(items)}
 
 
+@router.post(
+    "/sync-scenarios",
+    summary="Upsert scenario YAML files from disk into the DB without restarting",
+)
+async def sync_scenarios_endpoint(
+    db: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    from app.services import pve_setup
+
+    try:
+        return await pve_setup.sync_scenarios(db)
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"scenario sync failed: {type(exc).__name__}: {exc}",
+        ) from exc
+
+
+@router.get(
+    "/setup/readiness",
+    summary="PVE setup readiness report (doctor)",
+)
+async def setup_readiness(
+    db: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    from app.services import pve_setup
+
+    report = await pve_setup.collect_readiness(db, skip_api_check=True)
+    return report.to_dict()
+
+
 @router.get(
     "/drill-template-status",
     summary="Is the current drill template set ready?",

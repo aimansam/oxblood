@@ -34,7 +34,7 @@ def main():
         wait.until(lambda d: d.find_elements(By.CSS_SELECTOR, ".scenario-atlas-node"))
         result = driver.execute_async_script("""
           const done=arguments[0];
-          const scenario=app._scenarioPageCatalog.find(s=>s.name==='enterprise-file-breach');
+          const scenario=app._scenarioPageCatalog.find(s=>s.name==='bank-harimau');
           API.get('/drills/scenario-preflight/'+scenario.id).then(done).catch(e=>done({error:e.message}));
         """)
         assert "checks" in result, result

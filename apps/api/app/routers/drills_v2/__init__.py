@@ -40,7 +40,7 @@ SUBMODULES = (
 )
 
 router = APIRouter()
-for _module in (crud, lifecycle, participants, competition, content, timeline):
+for _module in (crud, lifecycle, participants, competition, content, timeline, access):
     router.include_router(_module.router, prefix="/api/v2/drills", tags=["Drills v2"])
 
 __all__ = [

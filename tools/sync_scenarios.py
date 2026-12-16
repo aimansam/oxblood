@@ -5,7 +5,7 @@ Usage:
     python tools/sync_scenarios.py [DIR_OR_FILE]...
 
 Defaults to ``OXBLOOD_SCENARIOS_DIR`` from env, or
-``./examples/scenarios/`` if not set.
+``./scenarios/`` if not set.
 
 The tool runs ``alembic upgrade head`` against ``OXBLOOD_DB_URL`` first,
 so a fresh Postgres is usable out of the box.
@@ -69,7 +69,7 @@ def main(argv: list[str] | None = None) -> int:
         "inputs",
         nargs="*",
         type=Path,
-        help="Scenario YAML files or directories (default: $OXBLOOD_SCENARIOS_DIR or ./examples/scenarios).",
+        help="Scenario YAML files or directories (default: $OXBLOOD_SCENARIOS_DIR or ./scenarios).",
     )
     parser.add_argument(
         "--no-archive",
@@ -92,7 +92,7 @@ def main(argv: list[str] | None = None) -> int:
         if env_dir:
             paths = [Path(env_dir)]
         else:
-            paths = [ROOT / "examples" / "scenarios"]
+            paths = [ROOT / "scenarios"]
 
     for p in paths:
         if not p.exists():

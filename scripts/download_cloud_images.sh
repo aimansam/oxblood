@@ -4,7 +4,7 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-IMAGES_DIR="$SCRIPT_DIR/cloud-images"
+IMAGES_DIR="$SCRIPT_DIR/../tools/cloud-images"
 
 mkdir -p "$IMAGES_DIR"
 cd "$IMAGES_DIR"

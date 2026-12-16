@@ -1,8 +1,8 @@
 import { expect, test } from '@playwright/test';
 import { adminToken, createDrill, createPlayer, enroll, firstScenarioId, playerToken, signIn, signInAsAdmin, uniqueName } from './support';
 
-// The first catalog scenario is enterprise-file-breach; its red flags are known.
-const RED_FLAG = 'FLAG{enterprise_dmz_foothold}';
+// The first catalog scenario is bank-harimau; its red flags are known.
+const RED_FLAG = 'FLAG{dmz_foothold}';
 
 test('a referee runs a two-team round and the scoreboard follows', async ({ page, request }) => {
   const drill = await createDrill(request, uniqueName('E2E competition'), await firstScenarioId(request));

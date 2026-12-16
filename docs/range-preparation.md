@@ -70,11 +70,11 @@ allocations even if current usage is lower. No permanent SIEM VM is started or
 budgeted by the runner. Storage budgeting uses full provisioned disk sizes;
 this is conservative and does not promise thin-provisioning savings.
 
-The Enterprise File Breach reference scenario checks DC01 TCP DNS/LDAP reachability,
-both workstation RDP endpoints, seeded objectives/flags, completed guest setup,
-and every expected machine running without a provisioning error. Port reachability
-is not an authenticated desktop session, a DNS lookup, or proof of AD health.
-Telemetry declarations are explicitly informational, not proof of delivered logs.
+The Bank Harimau reference scenario checks the VPN gateway, DC01, the normal workstation
+and the DMZ gateway are running, the DMZ gateway has an address, seeded objectives/flags,
+and completed guest setup without a provisioning error. These readiness checks are not proof
+of an authenticated session, a DNS lookup, or AD health. Telemetry declarations are
+explicitly informational, not proof of delivered logs.
 
 V2 runner rows persist `timeout_min=-1` because the drill lifecycle owns the
 exercise timer. Legacy watchdog recovery skips those rows after an API restart.

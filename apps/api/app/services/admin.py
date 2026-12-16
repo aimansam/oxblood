@@ -232,6 +232,26 @@ class UploadProgress:
         }
 
 
+def resolve_uploaded_volume(
+    client: Any,
+    node: str,
+    storage: str,
+    content: str,
+    filename: str,
+) -> str:
+    """Resolve the volume ID of a file uploaded to a PVE storage pool."""
+    try:
+        items = client.nodes(node).storage(storage).content.get() or []
+    except Exception:  # noqa: BLE001
+        items = []
+    suffix = f"/{filename}"
+    for item in items:
+        volid = str(item.get("volid") or "")
+        if volid.endswith(suffix) and (not content or str(item.get("content") or "") == content):
+            return volid
+    return f"{storage}:{content}/{filename}"
+
+
 async def upload_qcow2(
     local_path: str | Path,
     node: str,
@@ -240,8 +260,9 @@ async def upload_qcow2(
     job_id: str | None = None,
     progress_callback: Callable[[int, int], None] | None = None,
     chunk_size: int = 64 * 1024,
+    content: str = "import",
 ) -> UploadProgress:
-    """Stream a local qcow2 file to PVE storage via the upload endpoint.
+    """Stream a local file to PVE storage via the upload endpoint.
 
     Uses raw ``httpx`` (not proxmoxer) so we can stream the file in
     chunks and report byte-level progress to the wizard UI.
@@ -251,7 +272,9 @@ async def upload_qcow2(
 
     The PVE endpoint is
     ``POST /api2/json/nodes/{node}/storage/{storage}/upload`` with a
-    multipart ``content`` field. PVE returns the assigned volid on success.
+    multipart ``filename`` field. On PVE 9 the response is a task UPID; we
+    wait for it to finish and resolve the stored volume from the storage
+    content list.
     """
     local_path = Path(local_path)
     if not local_path.exists():
@@ -264,7 +287,7 @@ async def upload_qcow2(
     progress = UploadProgress(
         job_id=job_id,
         filename=filename,
-        target_volid=f"{storage}:import/{filename}",
+        target_volid=f"{storage}:{content}/{filename}",
         bytes_sent=0,
         total_bytes=total,
         started_at=time.time(),
@@ -284,7 +307,7 @@ async def upload_qcow2(
     # upload endpoint -- the storage's allowed content types include
     # 'import' for raw qemu-img targets. Without this query param PVE
     # returns 400 'wrong file extension'.
-    url = f"{scheme}://{host}:{port}/api2/json/nodes/{node}/storage/{storage}/upload?content=import"
+    url = f"{scheme}://{host}:{port}/api2/json/nodes/{node}/storage/{storage}/upload?content={content}"
 
     headers = {
         "Authorization": f"PVEAPIToken={user}!{token_name}={token_secret}",
@@ -320,11 +343,28 @@ async def upload_qcow2(
                     body = r.json()
                     volid = None
                     try:
-                        volid = (body.get("data") or "").strip() or None
+                        volid = str(body.get("data") or "").strip() or None
                     except Exception:  # noqa: BLE001
                         volid = None
+                    if volid and volid.startswith("UPID:"):
+                        from app.services.proxmox import get_proxmox_client
+
+                        client = get_proxmox_client()
+                        deadline = time.time() + 600
+                        while True:
+                            task = client.nodes(node).tasks(volid).status.get()
+                            if str(task.get("status") or "").lower() == "stopped":
+                                if str(task.get("exitstatus") or "") != "OK":
+                                    raise ProxmoxAPIError(
+                                        f"PVE upload task failed: {task.get('exitstatus')}"
+                                    )
+                                break
+                            if time.time() >= deadline:
+                                raise ProxmoxAPIError("PVE upload task timed out")
+                            await asyncio.sleep(0.5)
+                        volid = resolve_uploaded_volume(client, node, storage, content, filename)
                     progress.status = "success"
-                    progress.result_volid = volid or f"{storage}:import/{filename}"
+                    progress.result_volid = volid or f"{storage}:{content}/{filename}"
                     progress.finished_at = time.time()
                     # best-effort progress update on success
                     progress.bytes_sent = progress.total_bytes

@@ -44,9 +44,9 @@ reference it. `vm_name` changes the PVE display name and portal label, not the
 guest operating system hostname. New per-run clones also retain a run prefix
 in PVE so names remain unique. For an asset with `count: 3`, use
 a stem such as `PC` to display PC01–PC03.
-Use `restore_commands` only for commands needed after a snapshot rollback;
-the Enterprise File Breach RED01 baseline reapplies its existing netplan file
-so its guest interface receives the declared address.
+Use `restore_commands` only for commands needed after a snapshot rollback; for
+example a guest whose interface needs `netplan apply` to pick up the declared
+address again.
 Set `provisioning.auto_baseline: true` to skip building snapshots by hand: the
 first prepare of a scenario version clones, boots and checks every VM, takes
 the `clean-baseline` snapshots, and then restores from them. Later prepares

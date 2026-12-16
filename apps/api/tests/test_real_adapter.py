@@ -720,6 +720,33 @@ def test_start_vm_raises_when_vm_fails_to_start():
     assert "failed to start" in str(exc_info.value)
 
 
+def test_start_vm_raises_when_vm_shuts_down_after_start(monkeypatch):
+    a = RealProxmoxAdapter(
+        host="pve",
+        port=8006,
+        user="u",
+        token_id="u!t",
+        token_secret="x",
+    )
+    client = _build_mock_client()
+    _install_client(a, client)
+
+    # First status check reports running (passes the immediate check); the
+    # 5s recheck reports stopped, which must raise rather than just log.
+    client.nodes("pve").qemu(9100).status.current.get.side_effect = [
+        {"status": "running", "qmpstatus": "running"},
+        {"status": "stopped", "qmpstatus": "stopped"},
+    ]
+
+    async def _noop_sleep(_):
+        return None
+
+    monkeypatch.setattr(asyncio, "sleep", _noop_sleep)
+
+    with pytest.raises(ProxmoxAPIError, match="shut down shortly after start"):
+        asyncio.run(a.start_vm(9100, "pve"))
+
+
 def test_fix_cloud_init_storage_moves_drives():
     """Q27: Test that broken local cloud-init drives are deleted and boot order set."""
     a = RealProxmoxAdapter(

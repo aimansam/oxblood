@@ -147,7 +147,7 @@ if created:
     print("      - Shutdown")
     print()
     print("3. After all VMs are shut down, run:")
-    print("   ./tools/convert_to_templates.sh")
+    print("   ./scripts/convert_to_templates.sh")
     print()
 else:
     print("No VMs created. All templates may already exist.")

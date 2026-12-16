@@ -107,8 +107,8 @@ class AuditAction(str, enum.Enum):
     ASSET_STATUS_SYNCED = "asset.status_synced"
     # F5: runner logged the planting intent for a flag
     # declared in spec.flags[]. The actual filesystem write
-    # happens via cloud-init user_data (see README.md §5);
-    # the audit row is the operator-visible record.
+    # happens during guest-agent seeding (see runner_assets.py
+    # _build_seed_spec); the audit row is the operator-visible record.
     FLAG_PLANTED = "flag.planted"
     # F-reset-ux (P8): admin-issued reset link + the user-side
     # consume. Stored verbatim in audit_log so an admin UI can
@@ -356,8 +356,8 @@ class FlagSubmission(Base, TimestampMixin):
     id, a side (who hunts it), the planted value, the role of
     the asset it's planted on, a decay_window_seconds, and
     base points. The runner plants the value on the asset
-    during provisioning (typically baked into the asset's
-    filesystem via cloud-init user_data).
+    during provisioning (baked into the asset's filesystem by
+    the guest-agent seed).
 
     A team captures a flag by submitting its value via
     ``POST /api/v1/drills/{id}/submit-flag``. The server:

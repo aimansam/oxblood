@@ -10,7 +10,7 @@ an IP show up before participants are waiting.
 It creates real VMs on the Proxmox node the API is configured for.
 
     export OXBLOOD_ADMIN_PASSWORD=...            # or OXBLOOD_TOKEN=...
-    python tools/range_dry_run.py --scenario enterprise-file-breach
+    python tools/range_dry_run.py --scenario bank-harimau
     python tools/range_dry_run.py --scenario 3 --keep      # leave the range up to inspect
     python tools/range_dry_run.py --scenario 3 --timeout 2400
 

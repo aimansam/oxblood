@@ -5,7 +5,7 @@ from pathlib import Path
 import yaml
 
 ROOT = Path(__file__).resolve().parent.parent
-SCENARIO = ROOT / "examples" / "scenarios" / "enterprise-file-breach.scenario.yaml"
+SCENARIO = ROOT / "scenarios" / "bank-harimau.scenario.yaml"
 
 
 def test_dc01_waits_for_an_ipv4_interface_before_configuring_static_ip() -> None:

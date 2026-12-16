@@ -10,7 +10,7 @@ This proves the happy path works without any PVE connectivity.
 Usage:
     python tools/run_smoke.py [scenario-file]
 
-Defaults to examples/scenarios/lateral-movement-baseline.scenario.yaml
+Defaults to scenarios/lateral-movement-baseline.scenario.yaml
 (smaller, faster).
 """
 
@@ -157,7 +157,7 @@ def main(argv: list[str] | None = None) -> int:
         "scenario",
         nargs="?",
         type=Path,
-        default=ROOT / "examples" / "scenarios" / "lateral-movement-baseline.scenario.yaml",
+        default=ROOT / "scenarios" / "lateral-movement-baseline.scenario.yaml",
         help="Scenario YAML (default: lateral-movement-baseline).",
     )
     args = parser.parse_args(argv)

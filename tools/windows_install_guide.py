@@ -113,7 +113,7 @@ def main():
     print("  export PROXMOX_TOKEN_SECRET=<your-token-secret>")
     print("  export PROXMOX_VERIFY_SSL=false")
     print("  export PYTHONPATH=/DATA/Storage/docker/divide-cyber-drill/apps/api")
-    print("  python3 tools/convert_to_templates.py")
+    print("  python3 scripts/convert_to_templates.sh")
     print()
     print("=" * 70)
     print("  Estimated Time")

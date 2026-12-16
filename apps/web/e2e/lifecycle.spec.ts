@@ -11,7 +11,7 @@ test('play a whole exercise: prepare, start, a player scores from the map, pause
 
   const headers = { 'X-Oxblood-Token': await adminToken(request) };
   const scenarios = (await (await request.get('/api/v1/scenarios')).json()).items as { id: number; name: string }[];
-  const scenario = scenarios.find((s) => s.name === 'enterprise-file-breach') ?? scenarios[0];
+  const scenario = scenarios.find((s) => s.name === 'bank-harimau') ?? scenarios[0];
   const title = uniqueName('Lifecycle');
   const made = await request.post('/api/v2/drills', { headers, data: { title, drill_type: 'individual', duration_limit_minutes: 60, max_participants: 10, scenario_id: scenario.id } });
   const id = (await made.json()).drill_id as number;
@@ -52,7 +52,7 @@ test('play a whole exercise: prepare, start, a player scores from the map, pause
     await expect(mission.getByText(/blue console/i)).toHaveCount(0); // a red player sees only red objectives
     const flagBox = player.getByLabel('Flag', { exact: true });
     await expect(flagBox).toBeVisible();
-    await flagBox.fill('FLAG{enterprise_dmz_foothold}');
+    await flagBox.fill('FLAG{dmz_foothold}');
     await player.getByRole('button', { name: 'Submit', exact: true }).click();
     await expect(player.getByText(/First blood! \+\d+ pts/)).toBeVisible({ timeout: 8_000 });
     await playerCtx.close();
@@ -107,7 +107,7 @@ test('the wizard prepares a range and "Open live range" takes the operator into 
 test('the exercise card says why Start is refused and can add test players', async ({ page, request }) => {
   const headers = { 'X-Oxblood-Token': await adminToken(request) };
   const scenarios = (await (await request.get('/api/v1/scenarios')).json()).items as { id: number; name: string }[];
-  const scenario = scenarios.find((s) => s.name === 'enterprise-file-breach') ?? scenarios[0];
+  const scenario = scenarios.find((s) => s.name === 'bank-harimau') ?? scenarios[0];
   const title = uniqueName('Blockers');
   const made = await request.post('/api/v2/drills', { headers, data: { title, drill_type: 'individual', duration_limit_minutes: 60, max_participants: 10, scenario_id: scenario.id } });
   const id = (await made.json()).drill_id as number;

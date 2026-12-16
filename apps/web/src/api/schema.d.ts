@@ -391,6 +391,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/setup/readiness": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** PVE setup readiness report (doctor) */
+        get: operations["setup_readiness_api_v1_admin_setup_readiness_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/snapshot-baselines/from-run/{run_id}": {
         parameters: {
             query?: never;
@@ -457,6 +474,23 @@ export interface paths {
         get: operations["storage_pools_api_v1_admin_storage_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/sync-scenarios": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Upsert scenario YAML files from disk into the DB without restarting */
+        post: operations["sync_scenarios_endpoint_api_v1_admin_sync_scenarios_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2613,6 +2647,29 @@ export interface paths {
          * @description A leader appends an exercise note to the drill timeline.
          */
         post: operations["post_timeline_note_api_v2_drills__drill_id__timeline_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/drills/{drill_id}/vpn-config": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Vpn Config
+         * @description Return the caller's WireGuard client config as a downloadable file.
+         *
+         *     Players always receive their own side (their team's side in the running
+         *     round). Operators may request either side via ``?side=`` (defaults to red).
+         */
+        get: operations["get_vpn_config_api_v2_drills__drill_id__vpn_config_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -4859,6 +4916,39 @@ export interface operations {
             };
         };
     };
+    setup_readiness_api_v1_admin_setup_readiness_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Oxblood-Token"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     capture_snapshot_baselines_api_v1_admin_snapshot_baselines_from_run__run_id__post: {
         parameters: {
             query?: never;
@@ -4936,6 +5026,39 @@ export interface operations {
         };
     };
     storage_pools_api_v1_admin_storage_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Oxblood-Token"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    sync_scenarios_endpoint_api_v1_admin_sync_scenarios_post: {
         parameters: {
             query?: never;
             header?: {
@@ -8732,6 +8855,42 @@ export interface operations {
                 "application/json": components["schemas"]["TimelineNote"];
             };
         };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_vpn_config_api_v2_drills__drill_id__vpn_config_get: {
+        parameters: {
+            query?: {
+                /** @description Operators: which side's config to fetch (red or blue). */
+                side?: string | null;
+            };
+            header?: {
+                "X-Oxblood-Token"?: string | null;
+            };
+            path: {
+                drill_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {

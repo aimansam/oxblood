@@ -64,7 +64,7 @@ def _scenario(name: str = "test-scenario") -> Scenario:
         tags=["x"],
         spec={"apiVersion": "oxblood/v1", "kind": "Scenario"},
         authors=[{"handle": "tester"}],
-        source_path="examples/scenarios/test.scenario.yaml",
+        source_path="scenarios/test.scenario.yaml",
     )
 
 

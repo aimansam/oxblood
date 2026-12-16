@@ -4,8 +4,8 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-FLOPPY_FILE="$SCRIPT_DIR/windows-autounattend.vfd"
-AUTOUNATTEND_FILE="$SCRIPT_DIR/autounattend.xml"
+FLOPPY_FILE="$SCRIPT_DIR/../templates/windows/windows-autounattend.vfd"
+AUTOUNATTEND_FILE="$SCRIPT_DIR/../templates/windows/autounattend.xml"
 
 echo "🔧 Creating Windows autounattend floppy disk..."
 

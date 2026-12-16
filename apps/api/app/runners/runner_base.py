@@ -106,6 +106,7 @@ def _static_ip_configs(asset: dict, scenario_spec: dict) -> dict[int, str]:
         "log_aggregator": 30,
         "dc01": 10,
         "dc02": 10,
+        "vpn_gateway": 5,
     }
     host = host_by_role.get(base_role, 40)
     configs: dict[int, str] = {}
@@ -168,9 +169,15 @@ class RunnerBase:
     _active_tasks: dict[int, asyncio.Task] = {}
     _pve_lifecycle_locks: dict[int, asyncio.Lock] = {}
     _windows_setup_secrets: dict[int, str] = {}
+    _wireguard_secrets: dict[int, dict] = {}
 
     def __init__(self, adapter: ProxmoxAdapter) -> None:
         self._adapter = adapter
+
+    def _forget_run_secrets(self, run_id: int) -> None:
+        """Drop per-run generated secrets once a run reaches a terminal state."""
+        self._windows_setup_secrets.pop(run_id, None)
+        self._wireguard_secrets.pop(run_id, None)
 
     @classmethod
     def _pve_lifecycle_lock(cls) -> asyncio.Lock:

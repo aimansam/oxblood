@@ -70,7 +70,7 @@ class FlagSpec:
     """One entry from ``spec.flags[]``.
 
     The runner plants ``value`` on ``planted_on_role`` (the asset
-    role) via cloud-init user_data. The scorer uses
+    role) via the guest-agent seed. The scorer uses
     ``base_points`` and ``window_seconds`` to compute the award.
     """
 

@@ -66,7 +66,7 @@ services:
       # Traefik forwards the public scheme and client address; trust it on the Docker networks.
       FORWARDED_ALLOW_IPS: "10.0.0.0/8,172.16.0.0/12,192.168.0.0/16"
     volumes:
-      - ../examples/scenarios:/scenarios:ro
+      - ../scenarios:/scenarios:ro
     depends_on:
       postgres:
         condition: service_healthy

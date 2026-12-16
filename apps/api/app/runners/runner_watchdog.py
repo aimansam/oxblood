@@ -17,6 +17,7 @@ from app.observability import (
     inc_run_terminal,
 )
 from app.runners.runner_base import (
+    _PERSISTENT_APPLIANCE_BASELINE,
     RunnerBase,
     RunnerError,
     _adapter_label,
@@ -360,10 +361,21 @@ class WatchdogMixin(RunnerBase):
                             exc,
                         )
                     try:
-                        await self._adapter.destroy_vm(asset.pve_vmid, asset.pve_node)
+                        # A timed-out drill must return snapshot-baseline VMs
+                        # to their clean snapshot rather than destroy them:
+                        # the baseline VMID is a reusable, persistent range.
+                        baseline = await self._baseline_for_asset(session, asset)  # type: ignore[attr-defined]
+                        if baseline is not None:
+                            if baseline.snapshot_name != _PERSISTENT_APPLIANCE_BASELINE:
+                                await self._adapter.restore_vm_snapshot(
+                                    asset.pve_vmid, asset.pve_node, baseline.snapshot_name
+                                )
+                            await self._reapply_baseline_name(session, asset, baseline)  # type: ignore[attr-defined]
+                        else:
+                            await self._adapter.destroy_vm(asset.pve_vmid, asset.pve_node)
                     except Exception as exc:  # noqa: BLE001
                         log.warning(
-                            "runner.watchdog.destroy_failed vmid=%s err=%s",
+                            "runner.watchdog.teardown_failed vmid=%s err=%s",
                             asset.pve_vmid,
                             exc,
                         )

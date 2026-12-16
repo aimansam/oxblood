@@ -102,7 +102,7 @@ is. The next round cannot start while the reset is running or after it failed. S
 requires the earlier ones to be finished.
 
 Reset needs snapshot baselines for every machine. Set `provisioning.auto_baseline: true` in the
-scenario and the first prepare builds them (see `examples/scenarios/README.md`). A range cloned
+scenario and the first prepare builds them (see `scenarios/README.md`). A range cloned
 without baselines cannot be reset in place; the reset refuses and names the machines.
 
 ## What is not automatic yet

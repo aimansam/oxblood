@@ -35,7 +35,7 @@ def _check_cidr(value: object) -> bool:
 
 ROOT = Path(__file__).resolve().parent.parent
 SCHEMA_PATH = ROOT / "schemas" / "scenario.schema.json"
-EXAMPLES_DIR = ROOT / "examples" / "scenarios"
+SCENARIOS_DIR = ROOT / "scenarios"
 VALIDATOR_CLI = ROOT / "tools" / "validate_scenario.py"
 
 
@@ -54,14 +54,14 @@ def validator(schema) -> Draft202012Validator:
 
 @pytest.fixture(scope="module")
 def example_files() -> list[Path]:
-    return sorted(EXAMPLES_DIR.glob("*.scenario.yaml"))
+    return sorted(SCENARIOS_DIR.glob("*.scenario.yaml"))
 
 
 # --- positive ----------------------------------------------------------------
 
 
 def test_all_examples_exist() -> None:
-    assert list(EXAMPLES_DIR.glob("*.scenario.yaml")), "no example scenarios shipped"
+    assert list(SCENARIOS_DIR.glob("*.scenario.yaml")), "no example scenarios shipped"
 
 
 def test_examples_validate(validator, example_files) -> None:

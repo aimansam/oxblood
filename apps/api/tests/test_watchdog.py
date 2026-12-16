@@ -176,6 +176,102 @@ def test_watchdog_writes_run_timeout_audit(runner, seed_one_run):
     assert rows[0].details["timeout_min"] == pytest.approx(0.05, abs=0.01)
 
 
+def test_watchdog_restores_snapshot_baseline_instead_of_destroying():
+    """A timed-out run with snapshot baselines must restore them, not destroy them."""
+    import time
+
+    from app.runners.adapter import CloneSpec
+    from app.runners.mock_adapter import MockProxmoxAdapter
+    from app.runners.runner import Runner
+
+    name = f"watchdog-baseline-{int(time.time() * 1000) % 100000000}"
+
+    async def _go():
+        adapter = MockProxmoxAdapter()
+        adapter.seed_template("tpl-x", 9000)
+        await adapter.clone_vm(CloneSpec(source_vmid=9000, new_vmid=9100, node="pve", name="dc01"))
+        await adapter.stop_vm(9100, "pve")
+        await adapter.create_vm_snapshot(9100, "pve", "clean-baseline")
+        await adapter.start_vm(9100, "pve")
+
+        sm = get_sessionmaker()
+        async with sm() as session:
+            s = db_models.Scenario(
+                name=name,
+                title="Watchdog Baseline",
+                version=1,
+                difficulty="smoke",
+                duration_min=5,
+                tags=[],
+                spec={
+                    "apiVersion": "oxblood/v1",
+                    "kind": "Scenario",
+                    "metadata": {
+                        "name": name,
+                        "title": "Watchdog Baseline",
+                        "version": 1,
+                        "difficulty": "smoke",
+                        "duration_min": 5,
+                        "tags": [],
+                    },
+                    "spec": {
+                        "objectives": {"red": ["x"], "blue": ["y"]},
+                        "assets": [{"role": "dc01", "template": "tpl-x"}],
+                    },
+                },
+            )
+            session.add(s)
+            await session.flush()
+            r = db_models.Run(
+                scenario_id=s.id,
+                status=db_models.RunStatus.RUNNING,
+                started_by="alice",
+                started_at=datetime.now(UTC),
+            )
+            session.add(r)
+            await session.flush()
+            session.add(
+                db_models.Asset(
+                    run_id=r.id,
+                    role="dc01",
+                    kind="vm",
+                    template="tpl-x",
+                    status=db_models.AssetStatus.RUNNING,
+                    pve_vmid=9100,
+                    pve_node="pve",
+                )
+            )
+            session.add(
+                db_models.SnapshotBaseline(
+                    scenario_id=s.id,
+                    scenario_version=1,
+                    role="dc01",
+                    template="tpl-x",
+                    pve_vmid=9100,
+                    pve_node="pve",
+                    snapshot_name="clean-baseline",
+                    status="ready",
+                    source_run_id=r.id,
+                )
+            )
+            await session.commit()
+            run_id = r.id
+
+        runner = Runner(adapter=adapter)
+        await runner._watchdog_timeout_fire(
+            run_id=run_id,
+            node="pve",
+            timeout_min=0.05,
+            asset_count=1,
+        )
+        return adapter
+
+    adapter = asyncio.run(_go())
+    assert adapter.snapshots_restored == [(9100, "pve", "clean-baseline")]
+    assert adapter.destroyed == []
+    assert 9100 in adapter._vms
+
+
 def test_watchdog_disabled_does_not_schedule(monkeypatch):
     """drill_timeout_enabled=False → no task scheduled."""
     invocations = []

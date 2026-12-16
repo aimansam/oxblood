@@ -10,11 +10,11 @@ sys.path.insert(0, str(REPO / "tools"))
 
 from diagram_data import Asset, load_scenarios  # noqa: E402
 
-RANGES = load_scenarios(REPO / "examples" / "scenarios")
+RANGES = load_scenarios(REPO / "scenarios")
 
 
 def test_every_shipped_scenario_is_loaded():
-    files = sorted(p.name for p in (REPO / "examples" / "scenarios").glob("*.scenario.yaml"))
+    files = sorted(p.name for p in (REPO / "scenarios").glob("*.scenario.yaml"))
     assert len(RANGES) == len(files) >= 2
 
 

@@ -17,6 +17,12 @@ from app.runners.runner_base import (
     _static_ip_configs,
     _vm_name,
 )
+from app.runners.wireguard import (
+    build_forward_rules,
+    generate_run_wireguard,
+    resolve_entry_cidrs,
+    vpn_gateway_files_and_commands,
+)
 
 log = logging.getLogger("app.runners.runner")
 
@@ -489,6 +495,23 @@ class AssetSeedingMixin(RunnerBase):
                 f"oxblood scenario asset={base_role} event=ready\n"
             )
             runcmd.append(f"logger -t oxblood-{base_role} scenario_asset_ready || true")
+
+        # BYOM entry: the vpn_gateway runs the WireGuard server. Red peers land
+        # on the red overlay and route into the red entry VLAN; blue peers land
+        # on the blue overlay and route into the blue entry VLAN. Keys are
+        # generated once per run and kept on the runner so participant configs
+        # can be issued later (player flow).
+        if base_role == "vpn_gateway" and "win" not in template:
+            wg = self._wireguard_secrets.setdefault(asset.run_id, generate_run_wireguard())
+            wg_files, wg_commands = vpn_gateway_files_and_commands(wg)
+            files.update(wg_files)
+            runcmd.extend(wg_commands)
+            entry = scenario_spec.get("entry") or {}
+            if entry.get("mode") == "vpn":
+                red_cidrs, blue_cidrs = resolve_entry_cidrs(
+                    entry, scenario_spec.get("networks") or []
+                )
+                runcmd.extend(build_forward_rules(red_cidrs, blue_cidrs))
 
         # Attack-chain services: seed config/code and start the service.
         # Templates must have the packages pre-installed; commands are no-ops

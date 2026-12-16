@@ -38,7 +38,7 @@ jobs:
       - name: Install scenario validation deps
         run: pip install jsonschema pyyaml
       - name: Validate scenario YAML
-        run: python tools/validate_scenario.py examples/scenarios/
+        run: python tools/validate_scenario.py scenarios/
       - name: OpenAPI snapshot is current
         run: python tools/export_openapi.py --check
       - name: Pytest (API)

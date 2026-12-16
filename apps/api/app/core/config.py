@@ -84,7 +84,7 @@ class Settings(BaseSettings):
     proxmox: ProxmoxSettings = Field(default_factory=ProxmoxSettings)
 
     # Scenario catalog
-    scenarios_dir: str = "/workdir/examples/scenarios"
+    scenarios_dir: str = "/workdir/scenarios"
     sync_on_startup: bool = True
     extra_scenarios_dirs: list[str] = Field(default_factory=list)
 
@@ -105,6 +105,11 @@ class Settings(BaseSettings):
     # reverse-proxied deployments (subdomain, custom path) override
     # via OXBLOOD_PORTAL_PATH. Trailing slash is required.
     portal_path: str = "/"
+
+    # BYOM entry: the host:port where participants' WireGuard clients reach the
+    # vpn_gateway (e.g. "198.51.100.10:51820"). Empty means the endpoint is
+    # omitted from issued client configs (players fill it in by hand).
+    vpn_endpoint: str = ""
 
     # Drill lifecycle (L2 2.8) — legacy fallback for runs that do not carry
     # a scenario/drill duration. Normal runs use the explicit drill limit or

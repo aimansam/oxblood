@@ -89,8 +89,8 @@ describe('layout', () => {
     const assets: MapAsset[] = [
       { role: 'red_attacker', template: 'tpl-kali-gui-xrdp', networks: ['public_vlan'] },
       { role: 'router_fw', template: 'tpl-opnsense', networks: ['public_vlan', 'workstation_vlan', 'dc01_vlan'] },
-      { role: 'entry_workstation', template: 'tpl-win11', networks: ['public_vlan', 'workstation_vlan'] },
-      { role: 'victim_workstation', template: 'tpl-win11', networks: ['workstation_vlan'] },
+      { role: 'entry_workstation', template: 'tpl-win11-enterprise', networks: ['public_vlan', 'workstation_vlan'] },
+      { role: 'victim_workstation', template: 'tpl-win11-enterprise', networks: ['workstation_vlan'] },
       { role: 'dc_server', template: 'tpl-win2022', networks: ['dc01_vlan'] },
     ];
     const nets: MapNetwork[] = [{ name: 'public_vlan', vlan_id: 230 }, { name: 'workstation_vlan', vlan_id: 235 }, { name: 'dc01_vlan', vlan_id: 234 }];
