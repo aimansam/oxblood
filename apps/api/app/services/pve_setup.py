@@ -601,8 +601,8 @@ async def collect_readiness(
             "/"
         )
         try:
-            async with httpx.AsyncClient(timeout=5.0) as client:
-                response = await client.get(f"{base}/readyz")
+            async with httpx.AsyncClient(timeout=5.0) as http_client:
+                response = await http_client.get(f"{base}/readyz")
             if response.status_code == 200:
                 body = response.json()
                 status = str(body.get("status") or "?")
@@ -866,12 +866,12 @@ async def collect_readiness(
             details = []
             for storage_name, needed in sorted(needs_by_storage.items()):
                 try:
-                    status = _get_storage_status(client, node, storage_name)
+                    storage_status = _get_storage_status(client, node, storage_name)
                 except Exception as exc:  # noqa: BLE001
                     all_ok = False
                     details.append(f"cannot read {storage_name}: {exc}")
                     continue
-                free = int(status.get("avail") or 0)
+                free = int(storage_status.get("avail") or 0)
                 detail = (
                     f"bake needs {needed / 1024**3:.1f} GiB on {storage_name}; "
                     f"{free / 1024**3:.1f} GiB free"
@@ -1690,9 +1690,10 @@ def baseline_coverage(
             continue
         stale_versions = sorted(
             {
-                getattr(row, "scenario_version", None)
+                int(version)
                 for row in related
-                if getattr(row, "scenario_version", None) != scenario.version
+                if (version := getattr(row, "scenario_version", None)) is not None
+                and version != scenario.version
             }
         )
         if stale_versions:

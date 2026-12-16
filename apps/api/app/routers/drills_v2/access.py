@@ -214,7 +214,7 @@ async def get_vpn_config(
         raise HTTPException(status_code=404, detail="Drill not found")
     if token is None:
         raise HTTPException(status_code=401, detail="Authentication required")
-    viewer = await _competitor_token(db, drill_id, token)
+    viewer = await _competitor_token(db, drill_id, token) or token
     role = str(viewer.role or "").lower()
     if role in {"admin", "leader"}:
         effective = (side or "red").lower()

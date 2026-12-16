@@ -43,9 +43,8 @@ test('play a whole exercise: prepare, start, a player scores from the map, pause
     await expect(player).toHaveURL(/\/app\/mission$/);
     await player.getByRole('link', { name: 'Enter the map' }).click();
     await expect(player).toHaveURL(new RegExp(`/app/live/${id}`));
-    // A red player sees only the red side: the other zones are marked, not drawn empty.
-    await expect(player.getByText('Not visible to your team').first()).toBeVisible();
-    await expect(player.locator('.rm-node')).toHaveCount(1);
+    // BYOM: Red brings their own machine, so no VM is assigned to them on the map.
+    await expect(player.getByText('No machines are assigned to your team')).toBeVisible();
     const mission = player.getByRole('region', { name: 'Mission' });
     await expect(mission).toBeVisible();
     await expect(mission.getByText('Objectives')).toBeVisible();
