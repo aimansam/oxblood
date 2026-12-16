@@ -2979,6 +2979,7 @@ export interface components {
         Body_upload_qcow2_api_v1_admin_upload_qcow2_post: {
             /**
              * File
+             * Format: binary
              * @description The .qcow2 file to upload
              */
             file: string;

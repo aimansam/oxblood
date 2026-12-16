@@ -29,6 +29,7 @@
           "file": {
             "contentMediaType": "application/octet-stream",
             "description": "The .qcow2 file to upload",
+            "format": "binary",
             "title": "File",
             "type": "string"
           },
