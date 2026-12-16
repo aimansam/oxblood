@@ -517,21 +517,23 @@ def test_baseline_capacity_check_gates_on_memory_and_storage(monkeypatch) -> Non
 def test_parse_scenario_selection_accepts_numbers_names_and_all() -> None:
     catalog = [
         pve_setup.ScenarioInfo("bank-harimau", 11, Path("a.yaml"), {}, "Bank Harimau", 45),
-        pve_setup.ScenarioInfo("phish-to-ransom", 10, Path("b.yaml"), {}, "Phish", 60),
+        pve_setup.ScenarioInfo(
+            "hospital-pantai-damai", 1, Path("b.yaml"), {}, "Hospital Pantai Damai", 120
+        ),
     ]
     assert pve_setup.parse_scenario_selection("1", catalog) == ["bank-harimau"]
     assert pve_setup.parse_scenario_selection("2, 1", catalog) == [
         "bank-harimau",
-        "phish-to-ransom",
+        "hospital-pantai-damai",
     ]
     assert pve_setup.parse_scenario_selection("bank-harimau", catalog) == ["bank-harimau"]
     assert pve_setup.parse_scenario_selection("all", catalog) == [
         "bank-harimau",
-        "phish-to-ransom",
+        "hospital-pantai-damai",
     ]
     assert pve_setup.parse_scenario_selection("", catalog) == [
         "bank-harimau",
-        "phish-to-ransom",
+        "hospital-pantai-damai",
     ]
     assert pve_setup.parse_scenario_selection("9", catalog) is None
     assert pve_setup.parse_scenario_selection("nope", catalog) is None
@@ -551,14 +553,14 @@ def test_build_scenario_install_states_maps_statuses() -> None:
             120,
         ),
         pve_setup.ScenarioInfo(
-            "phish-to-ransom",
+            "hospital-pantai-damai",
             4,
             Path("b.yaml"),
             {
                 "provisioning": {"auto_baseline": False},
                 "assets": [{"role": "ws", "template": "tpl-win11-enterprise"}],
             },
-            "Phish",
+            "Hospital Pantai Damai",
             90,
         ),
     ]
@@ -585,10 +587,10 @@ def test_build_scenario_install_states_maps_statuses() -> None:
     assert bank["baselines"]["state"] == "ready"
     assert bank["ready"] is True
     assert bank["status"] == "ready"
-    phish = states["phish-to-ransom"]
-    assert phish["installed"] is False
-    assert phish["status"] == "available"
-    assert phish["baselines"]["state"] == "not_required"
+    hospital = states["hospital-pantai-damai"]
+    assert hospital["installed"] is False
+    assert hospital["status"] == "available"
+    assert hospital["baselines"]["state"] == "not_required"
 
     # missing baseline -> needs_baselines; missing auto template -> needs_templates
     states2 = {

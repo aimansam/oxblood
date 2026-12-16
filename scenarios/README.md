@@ -36,6 +36,27 @@ spec:
       cve_ids: []                      # add verified CVE IDs when applicable
 ```
 
+Optional `spec.seed` values let two scenarios share the same topology with different
+runtime seeds (the runner injects them into the DMZ Flask app, Samba share and
+rsyncd module; defaults match Bank Harimau):
+
+```yaml
+spec:
+  seed:
+    dmz:
+      api_key: "pantai-portal-2026"
+      db_host: "dc01.pantai.lab"
+      db_user: "svc_portal"
+      db_pass: "PortalSvc@2026!"
+    file_server:
+      workgroup: "PANTAI"
+      share_name: "PatientFiles"
+      share_comment: "Hospital patient records archive"
+    backup_server:
+      module: "patient-archives"
+      comment: "Hospital backup archives"
+```
+
 The page shows a short intended attack path and then separately lists verified
 weaknesses and any CVE IDs. Each `attack_path.asset` must match an asset role
 in the same scenario. A path step describes a goal, not a proven exploit.

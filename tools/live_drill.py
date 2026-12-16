@@ -23,7 +23,7 @@ spin up real VMs. Run inside the API container:
 
     docker compose -f deploy/docker-compose.yml --env-file deploy/.env \
         exec api python /workdir/tools/live_drill.py \\
-            --scenario phish-to-ransom --timeout 600
+            --scenario hospital-pantai-damai --timeout 600
 """
 
 from __future__ import annotations

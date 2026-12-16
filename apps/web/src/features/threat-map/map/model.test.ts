@@ -3,7 +3,7 @@ import { NODE_H, NODE_W, assetSide, deviceMeta, emptyZones, layoutTopology, live
 import type { MapAsset, MapNetwork } from './types';
 
 const simpleAssets: MapAsset[] = [
-  { role: 'red_workstation', template: 'tpl-kali-gui-xrdp', networks: ['red_vlan'] },
+  { role: 'red_workstation', template: 'tpl-debian-base', networks: ['red_vlan'] },
   { role: 'router_fw', template: 'tpl-opnsense', networks: ['red_vlan', 'blue_vlan'] },
   { role: 'blue_workstation', template: 'tpl-debian-blue', networks: ['blue_vlan'] },
 ];
@@ -70,7 +70,7 @@ describe('layout', () => {
   });
   it('keeps a dual-homed web host in the DMZ column, not with the router', () => {
     const assets: MapAsset[] = [
-      { role: 'red_workstation', template: 'tpl-kali-gui-xrdp', networks: ['public_vlan'] },
+      { role: 'red_workstation', template: 'tpl-debian-base', networks: ['public_vlan'] },
       { role: 'router_fw', template: 'tpl-opnsense', networks: ['public_vlan', 'dc01_vlan'] },
       { role: 'dmz_gateway', template: 'x', networks: ['public_vlan', 'dc01_vlan'] },
       { role: 'dc01', template: 'tpl-win2022', networks: ['dc01_vlan'] },
@@ -87,7 +87,7 @@ describe('layout', () => {
   });
   it('keeps a dual-homed workstation on the public network in the DMZ column', () => {
     const assets: MapAsset[] = [
-      { role: 'red_attacker', template: 'tpl-kali-gui-xrdp', networks: ['public_vlan'] },
+      { role: 'red_attacker', template: 'tpl-debian-base', networks: ['public_vlan'] },
       { role: 'router_fw', template: 'tpl-opnsense', networks: ['public_vlan', 'workstation_vlan', 'dc01_vlan'] },
       { role: 'entry_workstation', template: 'tpl-win11-enterprise', networks: ['public_vlan', 'workstation_vlan'] },
       { role: 'victim_workstation', template: 'tpl-win11-enterprise', networks: ['workstation_vlan'] },
@@ -105,7 +105,7 @@ describe('layout', () => {
   });
   it('puts machines on an internal network in the identity column', () => {
     const assets: MapAsset[] = [
-      { role: 'red_workstation', template: 'tpl-kali-gui-xrdp', networks: ['public_vlan'] },
+      { role: 'red_workstation', template: 'tpl-debian-base', networks: ['public_vlan'] },
       { role: 'router_fw', template: 'tpl-opnsense', networks: ['public_vlan', 'internal_vlan'] },
       { role: 'file_server', template: 'x', networks: ['internal_vlan'] },
     ];

@@ -53,7 +53,9 @@ def test_side_comes_from_the_role_prefix():
     assert Asset("file_server", "t", ("n",)).side == "neutral"
 
 
-def test_machine_counts_are_kept():
-    phish = next(r for r in RANGES if r.name == "phish-to-ransom")
-    assert next(a for a in phish.assets if a.role == "victim_workstation").count == 2
-    assert next(a for a in phish.assets if a.role == "entry_workstation").count == 1
+def test_hospital_pantai_damai_shares_bank_harimau_network_setup():
+    ranges = {r.name: r for r in RANGES}
+    bank = ranges["bank-harimau"]
+    hospital = ranges["hospital-pantai-damai"]
+    assert hospital.networks == bank.networks
+    assert hospital.assets == bank.assets

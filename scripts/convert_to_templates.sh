@@ -124,13 +124,10 @@ if converted:
     print()
     print("Required templates for scenarios:")
     required = [
-        'tpl-debian-cloudinit',
-        'tpl-kali-cloudinit',
+        'tpl-debian-base',
         'tpl-win11-enterprise',
-        'tpl-win2022-dc',
-        'tpl-win2022-member',
+        'tpl-win2022-ad-auto',
         'tpl-opnsense',
-        'tpl-debian-syslog',
     ]
     
     for name in required:
@@ -142,10 +139,8 @@ if converted:
     print()
     print("Playability:")
     scenarios = {
-        'first-live-drill': ['tpl-debian-cloudinit'],
-        'red-vs-blue-baseline': ['tpl-kali-cloudinit', 'tpl-opnsense', 'tpl-debian-cloudinit', 'tpl-debian-syslog'],
-        'lateral-movement-baseline': ['tpl-kali-cloudinit', 'tpl-win11-enterprise', 'tpl-win2022-dc'],
-        'phish-to-ransom': ['tpl-kali-cloudinit', 'tpl-win11-enterprise', 'tpl-win2022-dc', 'tpl-win2022-member'],
+        'bank-harimau': ['tpl-debian-base', 'tpl-win11-enterprise', 'tpl-win2022-ad-auto', 'tpl-opnsense'],
+        'hospital-pantai-damai': ['tpl-debian-base', 'tpl-win11-enterprise', 'tpl-win2022-ad-auto', 'tpl-opnsense'],
     }
     
     for scenario, needed in scenarios.items():

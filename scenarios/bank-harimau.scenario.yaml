@@ -131,6 +131,8 @@ spec:
       template: tpl-debian-base
       networks: [public_vlan, internal_vlan]
       vm_name: VPN01
+      resources:
+        ram_mb: 1024
 
     - role: router_fw
       kind: vm
@@ -138,12 +140,16 @@ spec:
       network_mode: trunk
       networks: [public_vlan, internal_vlan, backup_vlan]
       vm_name: FW01
+      resources:
+        ram_mb: 2048
 
     - role: dmz_gateway
       kind: vm
       template: tpl-debian-base
       networks: [public_vlan, internal_vlan]
       vm_name: DMZ01
+      resources:
+        ram_mb: 1024
 
     - role: normal_workstation
       kind: vm
@@ -167,6 +173,8 @@ spec:
             commands:
               - "New-Item -ItemType Directory -Force -Path 'C:\\oxblood' | Out-Null"
               - "Set-Content -Path 'C:\\oxblood\\ws_user.txt' -Value 'ws_user / WsUser!2026 (Remote Management Users)' -Force"
+      resources:
+        ram_mb: 4096
 
     - role: dc01
       kind: vm
@@ -220,9 +228,13 @@ spec:
               - "if (-not ($current | Where-Object IPAddress -eq $targetIp)) { Set-NetIPInterface -InterfaceIndex $ifIndex -Dhcp Disabled -ErrorAction SilentlyContinue; $current | Where-Object { $_.IPAddress -ne '127.0.0.1' } | Remove-NetIPAddress -Confirm:$false -ErrorAction SilentlyContinue; Get-NetRoute -InterfaceIndex $ifIndex -AddressFamily IPv4 -ErrorAction SilentlyContinue | Where-Object { $_.DestinationPrefix -ne '255.255.255.255/32' } | Remove-NetRoute -Confirm:$false -ErrorAction SilentlyContinue; New-NetIPAddress -InterfaceIndex $ifIndex -IPAddress $targetIp -PrefixLength 24 -DefaultGateway 10.30.40.1 -ErrorAction Stop }"
               - "Set-DnsClientServerAddress -InterfaceIndex $ifIndex -ServerAddresses 10.30.40.10"
           - name: create-service-account
-            timeout_seconds: 120
+            timeout_seconds: 900
             commands:
               - "$ErrorActionPreference = 'Stop'"
+              - "$adReady = $false"
+              - "$adError = ''"
+              - "for ($attempt = 0; $attempt -lt 300; $attempt++) { $adws = Get-Service ADWS -ErrorAction SilentlyContinue; if (-not $adws) { $adError = 'ADWS service not found'; Start-Sleep -Seconds 2; continue }; if ($adws.Status -ne 'Running') { try { Start-Service ADWS -ErrorAction Stop } catch { $adError = $_.Exception.Message } }; if ((Get-Service ADWS -ErrorAction SilentlyContinue).Status -eq 'Running') { try { Get-ADDomain -ErrorAction Stop | Out-Null; $adReady = $true; break } catch { $adError = $_.Exception.Message } }; Start-Sleep -Seconds 2 }"
+              - "if (-not $adReady) { throw ('ADWS did not become ready: ' + $adError) }"
               - "$svcPw = ConvertTo-SecureString 'AppSvc@2024!' -AsPlainText -Force"
               - "if (-not (Get-ADUser -Filter {SamAccountName -eq 'svc_app'} -ErrorAction SilentlyContinue)) { New-ADUser -SamAccountName svc_app -Name 'App Service Account' -AccountPassword $svcPw -PasswordNeverExpires $true -Enabled $true -ErrorAction Stop }"
               - "$wsPw = ConvertTo-SecureString 'WsUser!2026' -AsPlainText -Force"
@@ -230,18 +242,24 @@ spec:
               - "$adminPw = ConvertTo-SecureString 'ItAdmin!2026' -AsPlainText -Force"
               - "if (-not (Get-ADUser -Filter {SamAccountName -eq 'it_admin'} -ErrorAction SilentlyContinue)) { New-ADUser -SamAccountName it_admin -Name 'IT Admin' -AccountPassword $adminPw -PasswordNeverExpires $true -Enabled $true -ErrorAction Stop }"
               - "Add-ADGroupMember -Identity 'Remote Management Users' -Members svc_app, ws_user, it_admin -ErrorAction SilentlyContinue"
+      resources:
+        ram_mb: 4096
 
     - role: file_server
       kind: vm
       template: tpl-debian-base
       networks: [internal_vlan]
       vm_name: FS01
+      resources:
+        ram_mb: 1024
 
     - role: backup_server
       kind: vm
       template: tpl-debian-base
       networks: [backup_vlan]
       vm_name: BAK01
+      resources:
+        ram_mb: 1024
 
   flags:
     - id: red-dmz-foothold

@@ -19,6 +19,7 @@ from app.db.models_drill import (
 )
 from app.db.session import get_session
 from app.modules.drills.lifecycle import provision_run_id
+from app.runners.openvpn import build_client_config as build_openvpn_client_config
 from app.runners.runner import build_runner
 from app.runners.wireguard import build_peer_config, resolve_entry_cidrs
 from app.services import teams as team_service
@@ -248,4 +249,60 @@ async def get_vpn_config(
         conf,
         media_type="text/plain",
         headers={"Content-Disposition": f'attachment; filename="oxblood-{effective}.conf"'},
+    )
+
+
+@router.get("/{drill_id}/openvpn-config")
+async def get_openvpn_config(
+    drill_id: int,
+    side: str | None = Query(
+        None, description="Operators: which side's config to fetch (red or blue)."
+    ),
+    db: AsyncSession = Depends(get_session),
+    token: TokenData | None = Depends(current_token),
+):
+    """Return the caller's OpenVPN ``.ovpn`` profile as a downloadable file."""
+    drill = await get_drill(db, drill_id)
+    if not drill:
+        raise HTTPException(status_code=404, detail="Drill not found")
+    if token is None:
+        raise HTTPException(status_code=401, detail="Authentication required")
+    viewer = await _competitor_token(db, drill_id, token) or token
+    role = str(viewer.role or "").lower()
+    if role in {"admin", "leader"}:
+        effective = (side or "red").lower()
+        if effective not in {"red", "blue"}:
+            raise HTTPException(status_code=422, detail="side must be 'red' or 'blue'")
+    elif role in {"red", "blue"}:
+        if not await _participant_is_enrolled(db, drill_id, token):
+            raise HTTPException(status_code=403, detail="You are not enrolled in this drill.")
+        effective = role
+    else:
+        raise HTTPException(status_code=403, detail="Not allowed")
+
+    run_id = provision_run_id(drill)
+    if run_id is None:
+        raise HTTPException(status_code=409, detail="This drill has no prepared range.")
+    ovpn = build_runner()._openvpn_secrets.get(run_id)  # noqa: SLF001
+    if not ovpn:
+        raise HTTPException(status_code=409, detail="This drill's range has no OpenVPN gateway.")
+
+    scenario = await db.get(Scenario, drill.scenario_id) if drill.scenario_id else None
+    runtime = ((scenario.spec if scenario else None) or {}).get("spec") or (
+        (scenario.spec if scenario else None) or {}
+    )
+    entry = runtime.get("entry") or {}
+    red_cidrs, blue_cidrs = resolve_entry_cidrs(entry, runtime.get("networks") or [])
+    allowed = red_cidrs if effective == "red" else blue_cidrs
+    endpoint = settings.openvpn_endpoint or settings.vpn_endpoint
+    conf = build_openvpn_client_config(
+        side=effective,
+        server=ovpn,
+        allowed_ips=allowed,
+        endpoint=endpoint,
+    )
+    return PlainTextResponse(
+        conf,
+        media_type="application/x-openvpn-profile",
+        headers={"Content-Disposition": f'attachment; filename="oxblood-{effective}.ovpn"'},
     )

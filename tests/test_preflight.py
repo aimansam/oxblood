@@ -196,7 +196,7 @@ def test_custom_scenario_and_template_args(monkeypatch):
     rc = _run_with_handlers(
         handlers,
         monkeypatch,
-        argv=["--scenario", "phish-to-ransom", "--template", "tpl-ubuntu-2204"],
+        argv=["--scenario", "hospital-pantai-damai", "--template", "tpl-ubuntu-2204"],
     )
     # Just confirms we ran with the args -- not everything passes.
     assert rc == 1

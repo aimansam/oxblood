@@ -419,6 +419,17 @@ class BaselineMixin(RunnerBase):
                         exc,
                     )
             await self._adapter.start_vm(baseline.pve_vmid, baseline.pve_node)
+            scenario_spec = getattr(asset, "_oxblood_scenario_spec", {}) or {}
+            if str(asset.role) == "vpn_gateway" and "win" not in str(asset.template or "").lower():
+                vpn_seed = self._build_seed_spec(  # type: ignore[attr-defined]
+                    asset=asset,
+                    asset_spec=asset_spec,
+                    scenario_spec=scenario_spec,
+                )
+                if vpn_seed is not None:
+                    await self._adapter.apply_guest_seed(
+                        baseline.pve_vmid, baseline.pve_node, vpn_seed
+                    )
             restore_commands = asset_spec.get("restore_commands") or []
             if restore_commands:
                 await self._adapter.apply_guest_seed(

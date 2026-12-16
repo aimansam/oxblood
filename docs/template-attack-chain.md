@@ -8,8 +8,13 @@ config/services at drill start via the QEMU guest agent (`chmod -R 700
 /opt/oxblood`). Every service here runs as root so it can read those root-only
 flag files without changing permissions.
 
+**Scenarios:** `bank-harimau` and `hospital-pantai-damai` share this exact
+topology, templates and seed mechanism; `hospital-pantai-damai` supplies a
+different `spec.seed` block (DMZ portal key/DB credential, Samba share and rsync
+module), domain `pantai.lab`, Windows accounts/files and flag values.
+
 **Template set:** all Linux roles share `tpl-debian-base` (Debian 12 +
-`python3-flask`, `samba`, `rsync`, `wireguard-tools`, `iptables`, `nftables`,
+`python3-flask`, `samba`, `rsync`, `wireguard-tools`, `openvpn`, `iptables`, `nftables`,
 `qemu-guest-agent`); WS01 uses `tpl-win11-enterprise`; DC01 uses
 `tpl-win2022-ad-auto`; the router uses `tpl-opnsense`. Templates only carry the
 base OS, packages and agent — role configuration below is seeded at runtime by
@@ -20,12 +25,15 @@ base OS, packages and agent — role configuration below is seeded at runtime by
 ## VPN01 — `tpl-debian-base`
 
 **Purpose:** the bring-your-own-machine entry. Participants connect their own laptops to the
-range over WireGuard instead of using provisioned workstations.
+range over OpenVPN/WireGuard instead of using provisioned workstations.
 
-The runner seeds `/etc/wireguard/wg0.conf` with a per-run server key and a red and a blue
-peer, enables IPv4 forwarding, and masquerades each overlay. When the scenario declares an
-`entry` block it also installs per-side FORWARD rules: red peers reach only the red routes,
-blue peers reach only the blue routes, everything else is dropped.
+The runner seeds `/etc/wireguard/wg0.conf` and `/etc/openvpn/oxblood/server.conf` with a
+per-run server key/certificate and red and blue profiles. OpenVPN client profiles are issued as
+`oxblood-<side>.ovpn` from `/api/v2/drills/{id}/openvpn-config`; set
+`OXBLOOD_OPENVPN_ENDPOINT=<reachable-host>:1194` so the profile includes the `remote` line.
+It enables IPv4 forwarding and masquerades each overlay. When the scenario declares an `entry`
+block it also installs per-side FORWARD rules: red peers reach only the red routes, blue peers
+reach only the blue routes, everything else is dropped.
 
 **Overlay:** red `10.200.10.0/24`, blue `10.200.20.0/24` (server `.1`, first peer `.2`).
 **Networks:** dual-homed on `public_vlan` and `internal_vlan`.

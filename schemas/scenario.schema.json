@@ -524,6 +524,40 @@
             }
           }
         },
+        "seed": {
+          "description": "Scenario-specific values seeded into role services (DMZ portal, Samba share, rsyncd module). Defaults match the Bank Harimau seed.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "dmz": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "api_key": {"type": "string", "minLength": 1},
+                "db_host": {"type": "string", "minLength": 1},
+                "db_user": {"type": "string", "minLength": 1},
+                "db_pass": {"type": "string", "minLength": 1}
+              }
+            },
+            "file_server": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "workgroup": {"type": "string", "minLength": 1},
+                "share_name": {"type": "string", "minLength": 1},
+                "share_comment": {"type": "string", "minLength": 1}
+              }
+            },
+            "backup_server": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "module": {"type": "string", "minLength": 1},
+                "comment": {"type": "string", "minLength": 1}
+              }
+            }
+          }
+        },
         "telemetry": {
           "description": "Where events from this run are sent.",
           "type": "object",

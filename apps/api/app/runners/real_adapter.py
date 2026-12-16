@@ -512,21 +512,26 @@ class RealProxmoxAdapter(GuestSeedMixin, NetworkMixin, PreflightMixin):
 
         # Q27: Verify VM actually started. PVE may accept the start
         # command but the VM could fail to boot (e.g., storage issues).
-        # Wait briefly and check status.
-        await asyncio.sleep(2)
-
+        # The start task can take a few seconds to attach NICs and switch
+        # the VM to running, so poll instead of sampling once after 2s.
         def _check() -> dict:
             return self._get_client().nodes(node).qemu(vmid).status.current.get()
 
-        status = await self._call(_check)
-        log.info(
-            "pve_runner.vm_status_after_start vmid=%s status=%s qmpstatus=%s",
-            vmid,
-            status.get("status"),
-            status.get("qmpstatus"),
-        )
-
-        if status.get("status") != "running":
+        status: dict = {}
+        for attempt in range(1, 31):
+            status = await self._call(_check)
+            log.info(
+                "pve_runner.vm_status_after_start vmid=%s attempt=%s status=%s qmpstatus=%s",
+                vmid,
+                attempt,
+                status.get("status"),
+                status.get("qmpstatus"),
+            )
+            if status.get("status") == "running":
+                break
+            if attempt < 30:
+                await asyncio.sleep(1)
+        else:
             raise ProxmoxAPIError(
                 f"VM {vmid} failed to start: status={status.get('status')}, "
                 f"qmpstatus={status.get('qmpstatus')}"

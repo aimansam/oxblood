@@ -25,7 +25,27 @@ from app.core.config import ProxmoxSettings
 from app.runners.adapter import CloneSpec, SeedSpec
 from app.runners.mock_adapter import MockProxmoxAdapter
 from app.runners.real_adapter import RealProxmoxAdapter
+from app.runners.real_adapter_guest import _windows_image_state_ready
 from app.services.proxmox import ProxmoxAPIError, ProxmoxNotConfiguredError
+
+
+def test_windows_image_state_waits_for_sysprep_oobe_completion() -> None:
+    pending = (
+        "[State]\nImageState=IMAGE_STATE_GENERALIZE_RESEAL_TO_OOBE\n"
+        "OOBEInProgress    REG_DWORD    0x0\n"
+        "SystemSetupInProgress    REG_DWORD    0x0\n"
+    )
+    complete = (
+        "[State]\nImageState=IMAGE_STATE_COMPLETE\n"
+        "OOBEInProgress    REG_DWORD    0x0\n"
+        "SystemSetupInProgress    REG_DWORD    0x0\n"
+    )
+    still_setup = complete.replace("0x0", "0x1", 1)
+
+    assert not _windows_image_state_ready(pending)
+    assert _windows_image_state_ready(complete)
+    assert not _windows_image_state_ready(still_setup)
+
 
 # --- construction ----------------------------------------------------------
 
@@ -697,7 +717,7 @@ def test_seed_vm_continues_when_config_apply_fails():
     client.nodes("pve").qemu(9100).config.post.assert_called_once()
 
 
-def test_start_vm_raises_when_vm_fails_to_start():
+def test_start_vm_raises_when_vm_fails_to_start(monkeypatch):
     a = RealProxmoxAdapter(
         host="pve",
         port=8006,
@@ -714,10 +734,16 @@ def test_start_vm_raises_when_vm_fails_to_start():
         "qmpstatus": "stopped",
     }
 
-    with pytest.raises(Exception) as exc_info:
+    async def _noop_sleep(_):
+        return None
+
+    monkeypatch.setattr(asyncio, "sleep", _noop_sleep)
+
+    with pytest.raises(ProxmoxAPIError) as exc_info:
         asyncio.run(a.start_vm(9100, "pve"))
 
     assert "failed to start" in str(exc_info.value)
+    assert client.nodes("pve").qemu(9100).status.current.get.call_count == 30
 
 
 def test_start_vm_raises_when_vm_shuts_down_after_start(monkeypatch):

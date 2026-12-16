@@ -28,6 +28,7 @@ templates:
       - samba
       - rsync
       - wireguard-tools
+      - openvpn
       - iptables
       - nftables
     roles:

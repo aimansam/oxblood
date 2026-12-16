@@ -1,7 +1,7 @@
 # PVE Setup & Template Bake Plan
 
 Status: implemented — one shared `tpl-debian-base` (not per-role Debian
-templates; vmid 122, 20 GiB), guided interactive `setup` (detect → scenario
+templates; latest vmid 106, 20 GiB), guided interactive `setup` (detect → scenario
 select → plan → confirm → run all), `check`/`bake`/`verify`/`sync`/`baselines`/
 `ensure`, `templates/manifest.yaml`, the admin readiness/sync endpoints, the web
 scenario installer/uninstaller (**Organizations → Install scenario**), and the
@@ -189,7 +189,7 @@ UI files: `apps/web/src/features/scenarios/OrganizationsPage.tsx`,
   scenarios dir points at `/workdir/scenarios`.
 - `scenarios/bank-harimau.scenario.yaml` — done: four role templates replaced
   with `tpl-debian-base`; `tpl-win11` → `tpl-win11-enterprise`; version bumped
-  to 11. Old `tpl-debian-*` role templates are now retire candidates.
+  to 11. Old role templates were removed from PVE on 2026-12-16.
 - Tests: `tests/test_pve_setup.py` (manifest/requirements, mocked readiness,
   bake plan, seed ISO, scenario selection, baseline coverage/capacity,
   install/uninstall states and routes) and
@@ -214,27 +214,28 @@ unrelated VMs. Options: `--dry-run` (detect only), `--yes`, `--scenario NAME`
 ## Current gaps (live check 2026-12-16)
 
 Resolved:
-1. `tpl-debian-base` baked (vmid 122, 20 GiB, packages verified); `bank-harimau`
+1. `tpl-debian-base` baked (vmid 106, 20 GiB, packages verified); `bank-harimau`
    repointed from the four role templates to it and `tpl-win11-enterprise`.
 2. DB synced: `bank-harimau` v11 is in sync via startup sync /
    `POST /api/v1/admin/sync-scenarios`.
-3. Doctor/verify green for templates (8 required, 14 total, 6 unused); no
-   leftover bake VMs or seed ISOs.
+3. Doctor/verify green for templates (4 required now: `tpl-debian-base`,
+   `tpl-opnsense`, `tpl-win11-enterprise`, `tpl-win2022-ad-auto`; no leftover
+   bake VMs or seed ISOs).
 
 Still open:
 4. `OXBLOOD_VPN_ENDPOINT` is wired in compose/`.env.example` but still empty in
    `deploy/.env` → doctor FAIL until the real `host:port` is set.
-5. Host memory capacity: doctor reports FAIL — `phish-to-ransom` needs 34 GiB
-   and `bank-harimau` needs ~20 GiB; ~15.7 GiB available after reserve while
-   VM 121 (`windows11enterprise`) is running. Stop idle VMs or lower scenario
-   resources before starting a range.
+5. Host memory capacity: doctor reports FAIL — both `bank-harimau` and
+   `hospital-pantai-damai` need ~20 GiB RAM; only ~8 GiB is available after
+   reserve while VM 102 (`casaos`) and VM 121 (`windows11enterprise`) run.
+   Stop idle VMs or lower scenario resources before starting a range.
 6. `SSD-Backups` free 16.5 GiB vs 8 GiB linked-clone delta — currently PASS,
    but headroom is limited for larger ranges.
-7. Snapshot baselines not built yet (doctor WARN). `bank-harimau` baseline build
-   needs ~20 GiB RAM and `phish-to-ransom` needs 34 GiB; only ~15.7 GiB is
-   available while VM 121 runs, so `scripts/pve_setup.sh baselines` reports
-   `[BLOCK]` until idle VMs are stopped / scenario resources lowered. Once memory
-   is free: `scripts/pve_setup.sh baselines` (or `ensure --baselines`). Use
+7. Snapshot baselines not built yet (doctor WARN). Both scenarios need ~20 GiB
+   RAM to build; only ~8 GiB is available while VM 102/121 run, so
+   `scripts/pve_setup.sh baselines` reports `[BLOCK]` until idle VMs are stopped
+   / scenario resources lowered. Once memory is free:
+   `scripts/pve_setup.sh baselines` (or `ensure --baselines`). Use
    `baselines --retire-stale` after scenario version bumps.
 
 ## Minimal template set — what really needs baking
@@ -271,9 +272,18 @@ systemd service, not Docker.)
   restores snapshots after the first baseline build).
 - So: keep a small template set, bake once, clone per drill.
 
-**Retire candidates (BYOM main):** `tpl-kali-gui-xrdp`,
-`tpl-debian-blue-gui-xrdp` (only referenced by the phish-to-ransom scenario
-now), old `divide-template`-tagged VMs 106/107/108/109/116/117/118/170.
+**Unused templates cleaned (2026-12-16):** removed `tpl-win2022-dc`,
+`tpl-debian-file-server`, `tpl-debian-log-aggregator`,
+`tpl-debian-web-gateway-wazuh`, `tpl-debian-backup-server` and
+`tpl-debian-dmz-docker`, plus stale linked-clone VM 116 (FILE01) that pinned
+`tpl-debian-file-server`. After Hospital Pantai Damai moved to the Bank Harimau
+BYOM stack, the remaining legacy templates — `tpl-kali-gui-xrdp`,
+`tpl-debian-blue-gui-xrdp`, `tpl-win2022-ad-tools` and `tpl-win2022-member` —
+were also removed. The PVE template set is now exactly the 4 required
+templates: `tpl-debian-base`, `tpl-opnsense`, `tpl-win11-enterprise` and
+`tpl-win2022-ad-auto`. Old stopped range VMs 106 (RED01), 107 (FW01), 108
+(DMZ01), 109 (DC01), 117 (BAK01), 118 (BLUE01) and 170
+(cyberdrill-virtual-router) were also removed.
 
 **Control VM base:** reuse `tpl-debian-base` + first-boot cloud-init (Docker
 install) — one Debian base covers both range guests and the control VM; bake
@@ -332,3 +342,9 @@ qcow2 already in `tools/cloud-images/debian-cloud.qcow2`.
 - **Open choices:** app-image delivery (bake `docker save` image vs build on
   first boot vs pull from registry), template name, management bridge id,
   whether to keep the external docker-host deployment alongside it.
+
+## Optional host Wi-Fi AP
+
+If the PVE host has an AP-capable Wi-Fi adapter (checked by `scripts/pve_setup.sh ap check`),
+`scripts/pve_setup.sh ap setup` can provision a local WPA2 AP that forwards OpenVPN UDP 1194
+to VPN01 and serves the portal without a public IP. See [wifi-ap.md](wifi-ap.md).

@@ -15,7 +15,7 @@ Each check is independent -- we run them all so you see every red flag,
 not just the first. The summary at the end tells you what to fix.
 
     python tools/preflight.py
-    python tools/preflight.py --scenario phish-to-ransom
+    python tools/preflight.py --scenario hospital-pantai-damai
     python tools/preflight.py --template tpl-ubuntu-2204
 """
 

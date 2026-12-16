@@ -39,9 +39,11 @@ everything else using `scripts/cleanup.sh`. Set `OXBLOOD_DEMO_PORT` to use a por
 
 ## How it fits together
 
-![OxBlood architecture: browser, one API container with the web UI, REST API and runner, PostgreSQL, and Proxmox VE](assets/diagrams/architecture.png)
+![OxBlood architecture: participants enter through the PVE host Wi-Fi AP and OpenVPN (or Tailscale/relay), one API container with the web UI, REST API and runner, PostgreSQL, and Proxmox VE](assets/diagrams/architecture.png)
 
 One service serves both the UI and the API, plus a PostgreSQL database. Rate limits and wizard job progress live in the API's memory, so it runs a single worker. The old `/`, `/login` and `/drill/` URLs redirect to `/app/`.
+
+Participants bring their own machines through the PVE host Wi-Fi AP and OpenVPN (or an optional Tailscale/public-relay path), with WireGuard profiles still available when a reachable endpoint exists. The API runner drives Proxmox over its API to clone templates or restore seeded snapshot baselines. See [docs/architecture.md](docs/architecture.md) and [docs/wifi-ap.md](docs/wifi-ap.md).
 
 ## Quickstart
 
@@ -76,7 +78,7 @@ Proxmox credentials can also be entered in the web UI under Settings. A Proxmox 
 
 ## What you can do
 
-- **Scenarios.** Each is a YAML file validated against [schemas/scenario.schema.json](schemas/scenario.schema.json). Scenarios ship in [scenarios](scenarios): Bank Harimau ([range diagram](assets/diagrams/range-bank-harimau.png)) and a phishing-to-ransomware attack ([range diagram](assets/diagrams/range-phish-to-ransom.png)). The diagrams are generated from the YAML.
+- **Scenarios.** Each is a YAML file validated against [schemas/scenario.schema.json](schemas/scenario.schema.json). Scenarios ship in [scenarios](scenarios): Bank Harimau ([range diagram](assets/diagrams/range-bank-harimau.png)) and Hospital Pantai Damai ([range diagram](assets/diagrams/range-hospital-pantai-damai.png)) — same BYOM network setup, different seeded credentials/files/flags. The diagrams are generated from the YAML.
 - **New exercise wizard.** Catalog, details, play format, setup checks, snapshots, then provisioning, with live progress.
 - **Free play or team competition.** Teams, rounds with the sides swapped, a score ledger and a scoreboard. See [docs/competition.md](docs/competition.md).
 - **Players.** Add them from a pasted list; each gets a generated password that must be replaced at first sign-in.
@@ -102,9 +104,11 @@ After an API change, regenerate the typed client with `python3 tools/export_open
 
 | Document | What it covers |
 | --- | --- |
+| [Architecture](docs/architecture.md) | Components, participant VPN/AP access paths, setup, and security boundaries |
 | [Operations runbook](docs/operations.md) | What runs, deploying and upgrading, production, health and backups |
 | [Range preparation](docs/range-preparation.md) | Lifecycle, capacity checks and snapshot baselines |
 | [PVE setup and templates](docs/pve-setup-plan.md) | Guided setup, web install/uninstall, template baking, snapshot baselines, cleanup |
+| [Wi-Fi AP + OpenVPN](docs/wifi-ap.md) | Host AP setup/revert commands, interface checks, and CGNAT-friendly access |
 | [Running a team competition](docs/competition.md) | Teams, rounds, scoring and referees |
 | [Template attack chain](docs/template-attack-chain.md) | The Bank Harimau attack path |
 | [Enterprise file breach standard](docs/file-breach-enterprise-standard.md) | What the investigation scenario must provide |

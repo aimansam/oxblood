@@ -5,12 +5,17 @@ from __future__ import annotations
 import ipaddress
 import logging
 import secrets
+from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db import models
 from app.db.models import AssetStatus, AuditAction
 from app.runners.adapter import CloneSpec, SeedSpec
+from app.runners.openvpn import (
+    build_openvpn_gateway_files_and_commands,
+    generate_run_openvpn,
+)
 from app.runners.runner_base import (
     RunnerBase,
     RunnerError,
@@ -42,7 +47,11 @@ from flask import Flask, request, jsonify
 import subprocess
 
 app = Flask(__name__)
-_KEY = "oxblood-admin-2024"
+_KEY = __DMZ_API_KEY__
+_FLAG_PATH = __DMZ_FLAG_PATH__
+_DB_HOST = __DMZ_DB_HOST__
+_DB_USER = __DMZ_DB_USER__
+_DB_PASS = __DMZ_DB_PASS__
 
 
 def _auth():
@@ -54,7 +63,7 @@ def index():
     return (
         "<!DOCTYPE html><html><head><title>DMZ Operations Dashboard</title></head><body>"
         "<h1>Operations Dashboard</h1><p>Status: operational</p>"
-        "<!-- API key: oxblood-admin-2024 -->"
+        f"<!-- API key: {_KEY} -->"
         "</body></html>"
     )
 
@@ -64,7 +73,7 @@ def flag():
     if not _auth():
         return jsonify({"error": "unauthorized"}), 401
     try:
-        with open("/opt/oxblood/flags/red-dmz-foothold.txt") as fh:
+        with open(_FLAG_PATH) as fh:
             return jsonify({"flag": fh.read().strip()})
     except FileNotFoundError:
         return jsonify({"flag": "not_seeded"}), 503
@@ -75,7 +84,7 @@ def config():
     if not _auth():
         return jsonify({"error": "unauthorized"}), 401
     return jsonify(
-        {"db_host": "dc01.oxblood.lab", "db_user": "svc_app", "db_pass": "AppSvc@2024!", "env": "production"}
+        {"db_host": _DB_HOST, "db_user": _DB_USER, "db_pass": _DB_PASS, "env": "production"}
     )
 
 
@@ -99,6 +108,25 @@ if __name__ == "__main__":
     app.run(host="0.0.0.0", port=80)
 """
 
+
+def render_dmz_webapp(
+    *,
+    api_key: str = "oxblood-admin-2024",
+    flag_id: str = "red-dmz-foothold",
+    db_host: str = "dc01.oxblood.lab",
+    db_user: str = "svc_app",
+    db_pass: str = "AppSvc@2024!",
+) -> str:
+    """Render the DMZ Flask app with scenario-specific seed values."""
+    return (
+        _DMZ_WEBAPP.replace("__DMZ_API_KEY__", repr(api_key))
+        .replace("__DMZ_FLAG_PATH__", repr(f"/opt/oxblood/flags/{flag_id}.txt"))
+        .replace("__DMZ_DB_HOST__", repr(db_host))
+        .replace("__DMZ_DB_USER__", repr(db_user))
+        .replace("__DMZ_DB_PASS__", repr(db_pass))
+    )
+
+
 _DMZ_WEBAPP_UNIT = """\
 [Unit]
 Description=Oxblood DMZ Operations Dashboard
@@ -119,22 +147,39 @@ WantedBy=multi-user.target
 # credentials — a classic "readable root-owned share" misconfiguration.
 _FILE_SERVER_SMB_CONF = """\
 [global]
-    workgroup = OXBLOOD
-    server string = Enterprise File Server
+    workgroup = __SMB_WORKGROUP__
+    server string = __SMB_SERVER_STRING__
     security = user
     map to guest = Bad User
     log file = /var/log/samba/log.%m
     max log size = 50
 
-[CompanyFiles]
+[__SMB_SHARE__]
     path = /opt/oxblood/flags
-    comment = Company file archive
+    comment = __SMB_SHARE_COMMENT__
     read only = yes
     guest ok = yes
     force user = root
     force group = root
     browseable = yes
 """
+
+
+def render_file_server_smb_conf(
+    *,
+    workgroup: str = "OXBLOOD",
+    share_name: str = "CompanyFiles",
+    share_comment: str = "Company file archive",
+    server_string: str = "Enterprise File Server",
+) -> str:
+    """Render the Samba config with scenario-specific share names."""
+    return (
+        _FILE_SERVER_SMB_CONF.replace("__SMB_WORKGROUP__", workgroup)
+        .replace("__SMB_SERVER_STRING__", server_string)
+        .replace("__SMB_SHARE__", share_name)
+        .replace("__SMB_SHARE_COMMENT__", share_comment)
+    )
+
 
 # Backup server: rsyncd with an unauthenticated read-only module that serves
 # the flags directory.  Running the daemon as root lets it read root-owned
@@ -146,12 +191,24 @@ use chroot = yes
 uid = root
 gid = root
 
-[archives]
+[__RSYNC_MODULE__]
     path = /opt/oxblood/flags
-    comment = Backup Archives
+    comment = __RSYNC_COMMENT__
     read only = yes
     list = yes
 """
+
+
+def render_backup_rsyncd_conf(
+    *,
+    module: str = "archives",
+    comment: str = "Backup Archives",
+) -> str:
+    """Render the rsyncd config with scenario-specific module names."""
+    return _BACKUP_SERVER_RSYNCD_CONF.replace("__RSYNC_MODULE__", module).replace(
+        "__RSYNC_COMMENT__", comment
+    )
+
 
 # ---------------------------------------------------------------------------
 
@@ -507,17 +564,50 @@ class AssetSeedingMixin(RunnerBase):
             files.update(wg_files)
             runcmd.extend(wg_commands)
             entry = scenario_spec.get("entry") or {}
+            networks = scenario_spec.get("networks") or []
             if entry.get("mode") == "vpn":
-                red_cidrs, blue_cidrs = resolve_entry_cidrs(
-                    entry, scenario_spec.get("networks") or []
-                )
+                red_cidrs, blue_cidrs = resolve_entry_cidrs(entry, networks)
                 runcmd.extend(build_forward_rules(red_cidrs, blue_cidrs))
+            ovpn = self._openvpn_secrets.setdefault(asset.run_id, generate_run_openvpn())
+            ovpn_files, ovpn_commands = build_openvpn_gateway_files_and_commands(
+                ovpn, entry=entry, networks=networks
+            )
+            files.update(ovpn_files)
+            runcmd.extend(ovpn_commands)
 
         # Attack-chain services: seed config/code and start the service.
         # Templates must have the packages pre-installed; commands are no-ops
         # (|| true) if a package is missing so other seeding still completes.
+        def _seed_section(key: str) -> dict[str, Any]:
+            raw_seed = scenario_spec.get("seed")
+            if not isinstance(raw_seed, dict):
+                return {}
+            value = raw_seed.get(key)
+            return value if isinstance(value, dict) else {}
+
+        dmz_seed = _seed_section("dmz")
+        file_seed = _seed_section("file_server")
+        backup_seed = _seed_section("backup_server")
+
         if base_role == "dmz_gateway" and "win" not in template:
-            files["/opt/oxblood-webapp/app.py"] = _DMZ_WEBAPP
+            dmz_flag_id = (
+                next(
+                    (
+                        str(flag.get("id"))
+                        for flag in matched_flags
+                        if str(flag.get("side") or "red") == "red" and flag.get("id")
+                    ),
+                    "",
+                )
+                or "red-dmz-foothold"
+            )
+            files["/opt/oxblood-webapp/app.py"] = render_dmz_webapp(
+                api_key=str(dmz_seed.get("api_key") or "oxblood-admin-2024"),
+                flag_id=dmz_flag_id,
+                db_host=str(dmz_seed.get("db_host") or "dc01.oxblood.lab"),
+                db_user=str(dmz_seed.get("db_user") or "svc_app"),
+                db_pass=str(dmz_seed.get("db_pass") or "AppSvc@2024!"),
+            )
             files["/etc/systemd/system/oxblood-webapp.service"] = _DMZ_WEBAPP_UNIT
             runcmd.extend(
                 [
@@ -529,7 +619,11 @@ class AssetSeedingMixin(RunnerBase):
             )
 
         if base_role == "file_server" and "win" not in template:
-            files["/etc/samba/smb.conf"] = _FILE_SERVER_SMB_CONF
+            files["/etc/samba/smb.conf"] = render_file_server_smb_conf(
+                workgroup=str(file_seed.get("workgroup") or "OXBLOOD"),
+                share_name=str(file_seed.get("share_name") or "CompanyFiles"),
+                share_comment=str(file_seed.get("share_comment") or "Company file archive"),
+            )
             runcmd.extend(
                 [
                     "systemctl enable smbd nmbd || true",
@@ -538,7 +632,10 @@ class AssetSeedingMixin(RunnerBase):
             )
 
         if base_role == "backup_server" and "win" not in template:
-            files["/etc/rsyncd.conf"] = _BACKUP_SERVER_RSYNCD_CONF
+            files["/etc/rsyncd.conf"] = render_backup_rsyncd_conf(
+                module=str(backup_seed.get("module") or "archives"),
+                comment=str(backup_seed.get("comment") or "Backup Archives"),
+            )
             runcmd.extend(
                 [
                     "systemctl enable rsync || true",

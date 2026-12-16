@@ -1,12 +1,19 @@
 #!/usr/bin/env bash
 # Run tools/pve_setup.py inside the oxblood-api container.
-# Usage: scripts/pve_setup.sh [setup|check|bake|verify|sync|baselines|ensure] [options]
+# Usage: scripts/pve_setup.sh [setup|check|bake|verify|sync|baselines|ensure|ap] [options]
 # With no arguments it runs the guided interactive `setup` flow.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 CONTAINER="${OXBLOOD_API_CONTAINER:-oxblood-api}"
+
+# Host-level Wi-Fi AP provisioning runs over SSH on the PVE host and does not
+# need the API container.
+if [ "${1:-}" = "ap" ]; then
+    shift
+    exec bash "$SCRIPT_DIR/pve_ap.sh" "$@"
+fi
 
 if ! command -v docker >/dev/null 2>&1; then
     echo "error: docker is not installed or not in PATH" >&2

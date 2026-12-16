@@ -147,10 +147,8 @@ def plan_bridges(scenarios: Iterable[dict]) -> BridgePlan:
     Why per-(scenario, network) instead of per-scenario:
         The old naive scheme allocated ``vmbr100`` to each scenario's
         first network, which collided when two scenarios both
-        declared a single network with different CIDRs (e.g.
-        ``first-live-drill`` uses 10.50.0.0/24 but
-        ``phish-to-ransom`` uses 10.50.50.0/24 for its first
-        network). Per-pair allocation matches the F3 runner's
+        declared a single network with different CIDRs. Per-pair
+        allocation matches the F3 runner's
         semantics -- the runner clones one VM per asset per
         scenario, and each asset attaches to its scenario's
         networks -- and avoids those collisions.

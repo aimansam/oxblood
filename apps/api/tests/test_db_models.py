@@ -132,7 +132,7 @@ def test_audit_action_enum_members() -> None:
 @pytest.mark.asyncio
 async def test_full_lifecycle_round_trip(session: AsyncSession) -> None:
     """Insert scenario -> run -> 2 assets -> audit, read back."""
-    scenario = _scenario("phish-to-ransom")
+    scenario = _scenario("hospital-pantai-damai")
     session.add(scenario)
     await session.flush()
 
@@ -169,7 +169,7 @@ async def test_full_lifecycle_round_trip(session: AsyncSession) -> None:
 
     # Re-query
     got = (
-        await session.execute(select(Scenario).where(Scenario.name == "phish-to-ransom"))
+        await session.execute(select(Scenario).where(Scenario.name == "hospital-pantai-damai"))
     ).scalar_one()
     assert got.id == scenario.id
     assert got.title == "Test"

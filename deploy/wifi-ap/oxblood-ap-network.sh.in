@@ -1,0 +1,89 @@
+#!/bin/bash
+set -euo pipefail
+AP_IF=__WIFI_INTERFACE__
+AP_NETMASK=__AP_NETMASK__
+AP_IP=__AP_IP__/__AP_NETMASK__
+AP_CIDR=__AP_CIDR__
+DHCP_START=__DHCP_START__
+DHCP_END=__DHCP_END__
+VETH_HOST=__VETH_HOST__
+VETH_BR=__VETH_BR__
+VETH_IP=__VETH_IP__/__VETH_NETMASK__
+VPN_IP=__VPN_IP__
+VPN_PORT=__VPN_PORT__
+PORTAL_IP=__PORTAL_IP__
+PVE_BRIDGE=__PVE_BRIDGE__
+VLAN_ID=__VLAN_ID__
+
+up() {
+  sysctl -w net.ipv4.ip_forward=1 >/dev/null
+  if ! ip link show "$VETH_HOST" >/dev/null 2>&1; then
+    ip link add "$VETH_HOST" type veth peer name "$VETH_BR"
+  fi
+  ip link set "$VETH_BR" master "$PVE_BRIDGE" 2>/dev/null || true
+  bridge vlan add dev "$VETH_BR" vid "$VLAN_ID" pvid untagged 2>/dev/null || true
+  bridge vlan del dev "$VETH_BR" vid 1 2>/dev/null || true
+  ip addr replace "$VETH_IP" dev "$VETH_HOST"
+  ip link set "$VETH_BR" up
+  ip link set "$VETH_HOST" up
+
+  ip link set "$AP_IF" up
+  ip addr replace "$AP_IP" dev "$AP_IF"
+
+  iptables -t nat -N OXBLOOD-AP-PRE 2>/dev/null || true
+  iptables -t nat -F OXBLOOD-AP-PRE
+  iptables -t nat -C PREROUTING -i "$AP_IF" -j OXBLOOD-AP-PRE 2>/dev/null || iptables -t nat -I PREROUTING 1 -i "$AP_IF" -j OXBLOOD-AP-PRE
+  iptables -t nat -A OXBLOOD-AP-PRE -p udp --dport "$VPN_PORT" -j DNAT --to-destination "$VPN_IP:$VPN_PORT"
+
+  iptables -t nat -N OXBLOOD-AP-POST 2>/dev/null || true
+  iptables -t nat -F OXBLOOD-AP-POST
+  iptables -t nat -C POSTROUTING -s "$AP_CIDR" -j OXBLOOD-AP-POST 2>/dev/null || iptables -t nat -I POSTROUTING 1 -s "$AP_CIDR" -j OXBLOOD-AP-POST
+  iptables -t nat -A OXBLOOD-AP-POST -d "$VPN_IP" -p udp --dport "$VPN_PORT" -j MASQUERADE
+  iptables -t nat -A OXBLOOD-AP-POST -o vmbr0 -j MASQUERADE
+
+  iptables -N OXBLOOD-AP-FWD 2>/dev/null || true
+  iptables -F OXBLOOD-AP-FWD
+  iptables -C FORWARD -i "$AP_IF" -j OXBLOOD-AP-FWD 2>/dev/null || iptables -I FORWARD 1 -i "$AP_IF" -j OXBLOOD-AP-FWD
+  iptables -A OXBLOOD-AP-FWD -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
+  iptables -A OXBLOOD-AP-FWD -d "$VPN_IP" -p udp --dport "$VPN_PORT" -j ACCEPT
+  iptables -A OXBLOOD-AP-FWD -d "$PORTAL_IP"/32 -p tcp --dport 5000 -j ACCEPT
+  iptables -A OXBLOOD-AP-FWD -d 192.168.0.0/16 -j REJECT
+  iptables -A OXBLOOD-AP-FWD -d 10.0.0.0/8 -j REJECT
+  iptables -A OXBLOOD-AP-FWD -d 100.64.0.0/10 -j REJECT
+  iptables -A OXBLOOD-AP-FWD -o vmbr0 -j ACCEPT
+  iptables -A OXBLOOD-AP-FWD -j DROP
+
+  iptables -N OXBLOOD-AP-IN 2>/dev/null || true
+  iptables -F OXBLOOD-AP-IN
+  iptables -C INPUT -i "$AP_IF" -j OXBLOOD-AP-IN 2>/dev/null || iptables -I INPUT 1 -i "$AP_IF" -j OXBLOOD-AP-IN
+  iptables -A OXBLOOD-AP-IN -p udp --dport 67 -j ACCEPT
+  iptables -A OXBLOOD-AP-IN -p udp --dport 53 -j ACCEPT
+  iptables -A OXBLOOD-AP-IN -p tcp --dport 53 -j ACCEPT
+  iptables -A OXBLOOD-AP-IN -p tcp --dport 5000 -j ACCEPT
+  iptables -A OXBLOOD-AP-IN -p icmp -j ACCEPT
+  iptables -A OXBLOOD-AP-IN -j DROP
+}
+
+down() {
+  iptables -D INPUT -i "$AP_IF" -j OXBLOOD-AP-IN 2>/dev/null || true
+  iptables -F OXBLOOD-AP-IN 2>/dev/null || true
+  iptables -X OXBLOOD-AP-IN 2>/dev/null || true
+  iptables -D FORWARD -i "$AP_IF" -j OXBLOOD-AP-FWD 2>/dev/null || true
+  iptables -F OXBLOOD-AP-FWD 2>/dev/null || true
+  iptables -X OXBLOOD-AP-FWD 2>/dev/null || true
+  iptables -t nat -D PREROUTING -i "$AP_IF" -j OXBLOOD-AP-PRE 2>/dev/null || true
+  iptables -t nat -F OXBLOOD-AP-PRE 2>/dev/null || true
+  iptables -t nat -X OXBLOOD-AP-PRE 2>/dev/null || true
+  iptables -t nat -D POSTROUTING -s "$AP_CIDR" -j OXBLOOD-AP-POST 2>/dev/null || true
+  iptables -t nat -F OXBLOOD-AP-POST 2>/dev/null || true
+  iptables -t nat -X OXBLOOD-AP-POST 2>/dev/null || true
+  ip link del "$VETH_HOST" 2>/dev/null || true
+  ip addr flush dev "$AP_IF" 2>/dev/null || true
+  ip link set "$AP_IF" down 2>/dev/null || true
+}
+
+case "${1:-}" in
+  up) up ;;
+  down) down ;;
+  *) echo "usage: $0 up|down" >&2; exit 2 ;;
+esac

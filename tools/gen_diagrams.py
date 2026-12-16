@@ -146,95 +146,147 @@ def save(fig, name: str) -> None:
 
 def architecture() -> None:
     fig, ax = canvas(
-        14,
-        9.2,
+        15.5,
+        10.2,
         "OxBlood architecture",
-        "One API service serves the web UI and the REST API, runs the exercises, and drives Proxmox.",
+        "Participants enter through the host Wi-Fi AP and OpenVPN (or an optional Tailscale/relay path), while the API drives Proxmox.",
     )
 
-    pill(ax, 1.55, 5.3, 2.5, 1.5, "Browser\noperators, red and\nblue players", bold=True)
-    arrow(ax, 2.8, 5.55, 5.15, 5.55, color=TEXT, label="http :5000", at=(0, 0.2))
+    # Access layer: devices, Wi-Fi AP on the PVE host, and optional CGNAT relay.
     pill(
         ax,
-        3.95,
-        3.9,
-        1.9,
-        0.95,
-        "Traefik\nHTTPS, production only",
+        2.2,
+        8.45,
+        3.0,
+        1.1,
+        "Browser / BYOM devices\noperators · red · blue",
+        bold=True,
+    )
+    pill(
+        ax,
+        2.2,
+        6.45,
+        3.0,
+        1.4,
+        "Wi-Fi AP on PVE host\nhostapd + dnsmasq\nWPA2 · 192.168.50.0/24",
+        size=8,
+    )
+    pill(
+        ax,
+        2.2,
+        4.35,
+        3.0,
+        1.0,
+        "Optional: Tailscale / public relay\n(CGNAT internet) → VPN01",
         edge=MUTED,
         color=MUTED,
-        size=8,
+        size=7.6,
         dashed=True,
     )
-    arrow(ax, 2.2, 4.55, 3.2, 4.15, color=MUTED, dashed=True)
-    arrow(ax, 4.9, 3.95, 5.15, 4.2, color=MUTED, dashed=True)
+    arrow(ax, 2.2, 7.85, 2.2, 7.18, color=TEXT, label="Wi-Fi", at=(0.35, 0))
+    arrow(ax, 0.68, 7.9, 0.68, 4.88, color=MUTED, dashed=True)
+    arrow(
+        ax,
+        3.75,
+        6.55,
+        5.18,
+        6.65,
+        color=TEXT,
+        label="portal http :5000",
+        at=(0, 0.22),
+    )
 
-    zone(ax, 5.2, 2.75, 5.5, 4.9, "API container  (FastAPI, one worker)", edge=ACCENT)
-    pill(ax, 6.6, 6.35, 2.45, 1.0, "Web UI  /app/\nReact, baked into the image", size=8.5)
-    pill(ax, 9.3, 6.35, 2.45, 1.0, "REST API  /api/\nauth · exercises · scoring", size=8.5)
+    zone(ax, 5.2, 3.15, 5.7, 4.8, "API container  (FastAPI, one worker)", edge=ACCENT)
+    pill(ax, 6.6, 7.25, 2.35, 0.95, "Web UI  /app/\nReact, baked into the image", size=8.2)
+    pill(ax, 9.45, 7.25, 2.35, 0.95, "REST API  /api/\nauth · exercises · scoring", size=8.2)
     pill(
         ax,
-        7.95,
-        4.95,
-        5.0,
-        1.25,
+        8.05,
+        5.75,
+        4.9,
+        1.15,
         "Runner and competition\nprepare · start · stop an exercise\nflags · score ledger · referee",
         edge=ACCENT,
         face=RED_TINT,
         bold=True,
-        size=9,
+        size=8.5,
     )
-    pill(ax, 6.6, 3.55, 2.45, 1.0, "Scenario catalog\nYAML, read-only,\nsynced on start", size=8)
-    pill(ax, 9.3, 3.55, 2.45, 1.0, "In memory\nrate limits · job progress\nevent bus", size=8)
+    pill(ax, 6.6, 4.35, 2.35, 0.95, "Scenario catalog\nYAML, read-only,\nsynced on start", size=7.8)
+    pill(
+        ax,
+        9.45,
+        4.35,
+        2.35,
+        0.95,
+        "In memory\nrate limits · job progress\nevent bus",
+        size=7.8,
+    )
 
     pill(
         ax,
-        12.45,
-        6.2,
-        2.5,
-        1.5,
+        12.75,
+        6.95,
+        2.6,
+        1.35,
         "PostgreSQL\nexercises · players\nscore ledger · audit log",
         bold=True,
-        size=8.5,
+        size=8.2,
     )
-    arrow(ax, 10.7, 6.2, 11.2, 6.2, color=TEXT, both=True)
+    arrow(ax, 10.9, 6.95, 11.45, 6.95, color=TEXT, both=True)
     pill(
         ax,
-        12.45,
-        3.9,
-        2.5,
-        0.9,
+        12.75,
+        4.75,
+        2.6,
+        0.85,
         "your own scraper\n(optional)",
         edge=MUTED,
         color=MUTED,
-        size=8,
+        size=7.8,
         dashed=True,
     )
-    arrow(ax, 10.7, 3.2, 11.2, 3.65, color=MUTED, dashed=True, label="/metrics", at=(0.55, -0.3))
+    arrow(ax, 10.9, 4.15, 11.45, 4.45, color=MUTED, dashed=True, label="/metrics", at=(0.55, -0.25))
 
     zone(
         ax,
-        3.3,
+        3.4,
         0.3,
-        10.2,
-        1.95,
+        11.0,
+        2.35,
         "Proxmox VE",
         edge=BLUE,
         sub="the only thing the runner talks to besides the database",
     )
-    for x, text in zip(
-        (4.35, 6.35, 8.35, 10.35, 12.35),
-        (
-            "clone, or restore\na clean snapshot",
-            "bridges and\nSDN networks",
-            "guest agent\nseeds files, flags",
-            "console tickets\nfor VM access",
-            "drill VMs\n(Linux, Windows,\nOPNsense)",
-        ),
-        strict=True,
-    ):
-        pill(ax, x, 0.9, 1.8, 0.8, text, edge=BLUE, face=BLUE_TINT, size=7.8)
-    arrow(ax, 7.95, 2.75, 7.95, 2.25, color=BLUE, label="Proxmox API token", at=(1.2, 0))
+    pve_pills = (
+        "VPN01 gateway\nOpenVPN / WireGuard",
+        "clone, or restore\na clean snapshot",
+        "bridges and\nSDN networks",
+        "guest agent\nseeds files, flags",
+        "console tickets\nfor VM access",
+        "drill VMs\nLinux · Windows\nOPNsense",
+    )
+    for x, text in zip((4.35, 6.05, 7.75, 9.45, 11.15, 12.85), pve_pills, strict=True):
+        pill(ax, x, 1.05, 1.6, 0.95, text, edge=BLUE, face=BLUE_TINT, size=7.0)
+    arrow(
+        ax,
+        8.05,
+        3.15,
+        8.05,
+        2.65,
+        color=BLUE,
+        label="Proxmox API token",
+        at=(1.2, 0),
+    )
+    arrow(
+        ax,
+        3.45,
+        5.75,
+        4.05,
+        1.6,
+        color=ACCENT,
+        label="OpenVPN UDP 1194\nDNAT → VPN01",
+        at=(0.95, 0.15),
+    )
     save(fig, "architecture.png")
 
 

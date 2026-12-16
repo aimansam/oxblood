@@ -170,6 +170,7 @@ class RunnerBase:
     _pve_lifecycle_locks: dict[int, asyncio.Lock] = {}
     _windows_setup_secrets: dict[int, str] = {}
     _wireguard_secrets: dict[int, dict] = {}
+    _openvpn_secrets: dict[int, dict] = {}
 
     def __init__(self, adapter: ProxmoxAdapter) -> None:
         self._adapter = adapter
@@ -178,6 +179,7 @@ class RunnerBase:
         """Drop per-run generated secrets once a run reaches a terminal state."""
         self._windows_setup_secrets.pop(run_id, None)
         self._wireguard_secrets.pop(run_id, None)
+        self._openvpn_secrets.pop(run_id, None)
 
     @classmethod
     def _pve_lifecycle_lock(cls) -> asyncio.Lock:

@@ -856,7 +856,7 @@ def test_runner_skips_default_cloud_init_seed_for_windows_template() -> None:
 
 def test_linux_seed_forwards_syslog_to_the_log_aggregator() -> None:
     runner = Runner(MockProxmoxAdapter())
-    asset = models.Asset(run_id=1, role="blue_workstation", template="tpl-debian-blue-gui-xrdp")
+    asset = models.Asset(run_id=1, role="blue_workstation", template="tpl-debian-base")
     seed = runner._build_seed_spec(
         asset=asset,
         asset_spec={"role": asset.role, "template": asset.template},
@@ -871,7 +871,7 @@ def test_linux_seed_forwards_syslog_to_the_log_aggregator() -> None:
 
 def test_compact_blue_workstation_receives_investigation_bundle() -> None:
     runner = Runner(MockProxmoxAdapter())
-    asset = models.Asset(run_id=1, role="blue_workstation", template="tpl-debian-blue-gui-xrdp")
+    asset = models.Asset(run_id=1, role="blue_workstation", template="tpl-debian-base")
     seed = runner._build_seed_spec(
         asset=asset,
         asset_spec={"role": asset.role, "template": asset.template},
@@ -919,6 +919,45 @@ def test_runner_can_opt_windows_template_into_cloudbase_seed() -> None:
 
     assert seed is not None
     assert seed.role == "victim_workstation"
+
+
+@pytest.mark.asyncio
+async def test_start_run_spawns_primary_windows_controller_before_domain_member(
+    session: AsyncSession,
+) -> None:
+    dc = {
+        **_asset("dc01", "tpl-win-dc"),
+        "windows_setup": {
+            "verify": {
+                "ip": "10.10.0.10",
+                "domain": "lab.local",
+                "controller": "primary",
+            },
+            "phases": [{"name": "promote", "commands": ["Write-Output ok"]}],
+        },
+    }
+    workstation = {
+        **_asset("normal_workstation", "tpl-win-ws"),
+        "windows_setup": {
+            "verify": {
+                "ip": "10.10.0.20",
+                "domain": "lab.local",
+                "controller": "member",
+            },
+            "phases": [{"name": "join", "commands": ["Write-Output ok"]}],
+        },
+    }
+    scenario = _scenario_with("windows-spawn-order", [workstation, dc])
+    session.add(scenario)
+    await session.commit()
+    adapter = MockProxmoxAdapter()
+    adapter.seed_template("tpl-win-dc", 9000)
+    adapter.seed_template("tpl-win-ws", 9001)
+    runner = Runner(adapter=adapter)
+
+    await runner.start_run(RunRequest(scenario_id=scenario.id), session)
+
+    assert [spec.template_name for spec in adapter.cloned] == ["tpl-win-dc", "tpl-win-ws"]
 
 
 @pytest.mark.asyncio

@@ -20,10 +20,6 @@ TEMPLATES = [
     "tpl-opnsense",
     "tpl-win2022-ad-auto",
     "tpl-win11-enterprise",
-    "tpl-kali-gui-xrdp",
-    "tpl-debian-blue-gui-xrdp",
-    "tpl-win2022-ad-tools",
-    "tpl-win2022-member",
 ]
 
 mock = MockProxmoxAdapter()

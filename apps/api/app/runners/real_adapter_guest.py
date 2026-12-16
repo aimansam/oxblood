@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import logging
+import re
 from typing import Any
 
 from app.runners.adapter import (
@@ -14,6 +15,18 @@ from app.runners.real_adapter_core import _AdapterCore, _guest_error
 from app.services.proxmox import ProxmoxAPIError
 
 log = logging.getLogger("app.runners.real_adapter")
+
+
+def _windows_image_state_ready(output: str) -> bool:
+    """Return True once Windows Setup has completed and left OOBE/specialize."""
+    lowered = output.lower()
+    if "imagestate=image_state_complete" not in lowered:
+        return False
+    oobe = re.search(r"OOBEInProgress\s+REG_DWORD\s+(0x[0-9a-f]+)", output, re.I)
+    setup = re.search(r"SystemSetupInProgress\s+REG_DWORD\s+(0x[0-9a-f]+)", output, re.I)
+    if not oobe or not setup:
+        return False
+    return int(oobe.group(1), 16) == 0 and int(setup.group(1), 16) == 0
 
 
 class GuestSeedMixin(_AdapterCore):
@@ -76,19 +89,26 @@ class GuestSeedMixin(_AdapterCore):
         guest, then let the scenario phases begin only after OOBE is done.
         """
         # PowerShell can itself block during the final OOBE transition. The
-        # small built-in registry utility remains usable at that stage, so it
-        # gives us a bounded readiness probe rather than an indefinitely
-        # running guest-exec request.
+        # small built-in registry/setup-state utilities remain usable at that
+        # stage, so they give us a bounded readiness probe rather than an
+        # indefinitely running guest-exec request. A sysprepped template keeps
+        # ImageState=IMAGE_STATE_GENERALIZE_RESEAL_TO_OOBE until first boot
+        # finishes; OOBEInProgress/SystemSetupInProgress alone can already be
+        # zero while specialize is still running.
+        # QGA passes cmd.exe arguments directly; embedded quotes can make
+        # cmd's /c parsing fail silently, so the quote-free paths are deliberate.
         query = [
             "cmd.exe",
             "/c",
-            'reg query "HKLM\\SYSTEM\\Setup" /v OOBEInProgress 2>nul || echo OOBEInProgress    REG_DWORD    0x0',
+            "type C:\\Windows\\Setup\\State\\State.ini 2>nul & "
+            "reg query HKLM\\SYSTEM\\Setup /v OOBEInProgress 2>nul & "
+            "reg query HKLM\\SYSTEM\\Setup /v SystemSetupInProgress 2>nul",
         ]
 
         def _start_query() -> Any:
             return self._get_client().nodes(node).qemu(vmid).agent("exec").post(command=query)
 
-        deadline = asyncio.get_running_loop().time() + max(120, timeout_seconds)
+        deadline = asyncio.get_running_loop().time() + max(900, timeout_seconds)
         bypass_attempted = False
         while True:
             try:
@@ -125,11 +145,19 @@ class GuestSeedMixin(_AdapterCore):
                         break
                     raise
                 if status.get("exited"):
-                    output = str(status.get("out-data") or "").strip().lower()
-                    if "0x0" in output:
+                    output = str(status.get("out-data") or "").strip()
+                    lowered = output.lower()
+                    if _windows_image_state_ready(output):
                         log.info("pve_runner.windows_oobe_complete vmid=%s", vmid)
                         return
-                    if not bypass_attempted:
+                    oobe = re.search(r"OOBEInProgress\s+REG_DWORD\s+(0x[0-9a-f]+)", output, re.I)
+                    image_complete = "imagestate=image_state_complete" in lowered
+                    if (
+                        image_complete
+                        and oobe is not None
+                        and int(oobe.group(1), 16) != 0
+                        and not bypass_attempted
+                    ):
                         # Golden images occasionally reach the first-region
                         # screen even though QGA is online. Complete that
                         # machine-only OOBE step non-interactively so the
@@ -139,8 +167,10 @@ class GuestSeedMixin(_AdapterCore):
                         bypass = [
                             "cmd.exe",
                             "/c",
-                            'reg add "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\OOBE" /v SkipMachineOOBE /t REG_DWORD /d 1 /f '
-                            '&& reg add "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\OOBE" /v SkipUserOOBE /t REG_DWORD /d 1 /f',
+                            "reg add HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\OOBE "
+                            "/v SkipMachineOOBE /t REG_DWORD /d 1 /f && "
+                            "reg add HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\OOBE "
+                            "/v SkipUserOOBE /t REG_DWORD /d 1 /f",
                         ]
                         try:
                             await self._call(
@@ -401,28 +431,32 @@ class GuestSeedMixin(_AdapterCore):
                 f"Windows verification is missing expected_ip/domain for VM {vmid}"
             )
 
-        script = "\n".join(
-            [
-                "$ErrorActionPreference = 'Stop'",
-                "$ProgressPreference = 'SilentlyContinue'",
-                f"$expectedIp = '{expected_ip}'",
-                f"$expectedDomain = '{domain}'",
-                "$ips = @(Get-NetIPAddress -AddressFamily IPv4 | Select-Object -ExpandProperty IPAddress)",
-                'if ($ips -notcontains $expectedIp) { throw "expected IP $expectedIp not present" }',
-                "$computer = Get-CimInstance Win32_ComputerSystem",
-                'if (-not $computer.PartOfDomain -or $computer.Domain -ne $expectedDomain) { throw "domain is $($computer.Domain), expected $expectedDomain" }',
-                "$ready = $false",
-                "for ($attempt = 0; $attempt -lt 36; $attempt++) {",
-                "  $services = @(Get-Service DNS,NTDS -ErrorAction SilentlyContinue)",
-                "  if ($services.Count -ge 2 -and @($services | Where-Object Status -ne 'Running').Count -eq 0) { $ready = $true; break }",
-                "  Start-Sleep -Seconds 5",
-                "}",
-                "if (-not $ready) { throw 'DNS/NTDS did not become ready within 180 seconds' }",
-                "if (-not (Test-Path 'HKLM:\\SYSTEM\\CurrentControlSet\\Services\\NTDS\\Parameters')) { throw 'NTDS registry marker is missing' }",
-                f"if ('{controller}' -eq 'primary' -and -not (Test-Path 'HKLM:\\SYSTEM\\CurrentControlSet\\Services\\NTDS')) {{ throw 'primary controller service marker is missing' }}",
-                "Write-Output 'OXBLOOD_WINDOWS_READY'",
-            ]
-        )
+        lines = [
+            "$ErrorActionPreference = 'Stop'",
+            "$ProgressPreference = 'SilentlyContinue'",
+            f"$expectedIp = '{expected_ip}'",
+            f"$expectedDomain = '{domain}'",
+            "$ips = @(Get-NetIPAddress -AddressFamily IPv4 | Select-Object -ExpandProperty IPAddress)",
+            'if ($ips -notcontains $expectedIp) { throw "expected IP $expectedIp not present" }',
+            "$computer = Get-CimInstance Win32_ComputerSystem",
+            'if (-not $computer.PartOfDomain -or $computer.Domain -ne $expectedDomain) { throw "domain is $($computer.Domain), expected $expectedDomain" }',
+        ]
+        if str(controller).lower() == "primary":
+            lines.extend(
+                [
+                    "$ready = $false",
+                    "for ($attempt = 0; $attempt -lt 36; $attempt++) {",
+                    "  $services = @(Get-Service DNS,NTDS,ADWS -ErrorAction SilentlyContinue)",
+                    "  if ($services.Count -ge 3 -and @($services | Where-Object Status -ne 'Running').Count -eq 0) { $ready = $true; break }",
+                    "  Start-Sleep -Seconds 5",
+                    "}",
+                    "if (-not $ready) { throw 'DNS/NTDS did not become ready within 180 seconds' }",
+                    "if (-not (Test-Path 'HKLM:\\SYSTEM\\CurrentControlSet\\Services\\NTDS\\Parameters')) { throw 'NTDS registry marker is missing' }",
+                    "if (-not (Test-Path 'HKLM:\\SYSTEM\\CurrentControlSet\\Services\\NTDS')) { throw 'primary controller service marker is missing' }",
+                ]
+            )
+        lines.append("Write-Output 'OXBLOOD_WINDOWS_READY'")
+        script = "\n".join(lines)
         encoded = base64.b64encode(script.encode("utf-16le")).decode("ascii")
         command = [
             "powershell.exe",

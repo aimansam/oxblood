@@ -9363,6 +9363,81 @@
         ]
       }
     },
+    "/api/v2/drills/{drill_id}/openvpn-config": {
+      "get": {
+        "description": "Return the caller's OpenVPN ``.ovpn`` profile as a downloadable file.",
+        "operationId": "get_openvpn_config_api_v2_drills__drill_id__openvpn_config_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "drill_id",
+            "required": true,
+            "schema": {
+              "title": "Drill Id",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Operators: which side's config to fetch (red or blue).",
+            "in": "query",
+            "name": "side",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Operators: which side's config to fetch (red or blue).",
+              "title": "Side"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Oxblood-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Oxblood-Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Openvpn Config",
+        "tags": [
+          "Drills v2"
+        ]
+      }
+    },
     "/api/v2/drills/{drill_id}/participants": {
       "get": {
         "description": "Get all participants in a drill.",

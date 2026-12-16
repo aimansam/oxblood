@@ -499,8 +499,8 @@ def test_link_scenario_endpoint_returns_catalog_identity(sessionmaker):
     async def _seed():
         async with sessionmaker() as session:
             scenario = auth_models.Scenario(
-                name="phish-to-ransom",
-                title="Phish to Ransom",
+                name="hospital-pantai-damai",
+                title="Hospital Pantai Damai",
                 version=1,
                 difficulty="beginner",
                 duration_min=20,
@@ -537,8 +537,8 @@ def test_link_scenario_endpoint_returns_catalog_identity(sessionmaker):
     assert response.json()["scenario_id"] == scenario_id
     assert response.json()["link_id"]
     assert drill_body["scenario_id"] == scenario_id
-    assert scenarios_body["scenarios"][0]["name"] == "phish-to-ransom"
-    assert scenarios_body["scenarios"][0]["title"] == "Phish to Ransom"
+    assert scenarios_body["scenarios"][0]["name"] == "hospital-pantai-damai"
+    assert scenarios_body["scenarios"][0]["title"] == "Hospital Pantai Damai"
 
 
 def test_v2_prepare_provisions_without_starting_scenario_backed_drill(sessionmaker, monkeypatch):

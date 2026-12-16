@@ -110,6 +110,9 @@ class Settings(BaseSettings):
     # vpn_gateway (e.g. "198.51.100.10:51820"). Empty means the endpoint is
     # omitted from issued client configs (players fill it in by hand).
     vpn_endpoint: str = ""
+    # Public/LAN host:port for OpenVPN profiles (default port 1194). Falls
+    # back to vpn_endpoint when unset.
+    openvpn_endpoint: str = ""
 
     # Drill lifecycle (L2 2.8) — legacy fallback for runs that do not carry
     # a scenario/drill duration. Normal runs use the explicit drill limit or

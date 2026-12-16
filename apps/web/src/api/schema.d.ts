@@ -2076,6 +2076,26 @@ export interface paths {
         patch: operations["patch_objective_status_api_v2_drills__drill_id__objectives__objective_id__patch"];
         trace?: never;
     };
+    "/api/v2/drills/{drill_id}/openvpn-config": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Openvpn Config
+         * @description Return the caller's OpenVPN ``.ovpn`` profile as a downloadable file.
+         */
+        get: operations["get_openvpn_config_api_v2_drills__drill_id__openvpn_config_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v2/drills/{drill_id}/participants": {
         parameters: {
             query?: never;
@@ -7721,6 +7741,42 @@ export interface operations {
                 "application/json": components["schemas"]["ObjectiveStatusUpdate"];
             };
         };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_openvpn_config_api_v2_drills__drill_id__openvpn_config_get: {
+        parameters: {
+            query?: {
+                /** @description Operators: which side's config to fetch (red or blue). */
+                side?: string | null;
+            };
+            header?: {
+                "X-Oxblood-Token"?: string | null;
+            };
+            path: {
+                drill_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {

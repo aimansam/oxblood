@@ -11,7 +11,7 @@ import { missionFor } from './missionState';
 
 async function downloadVpnConfig(drillId: number): Promise<void> {
   const token = getToken();
-  const res = await fetch(`/api/v2/drills/${drillId}/vpn-config`, {
+  const res = await fetch(`/api/v2/drills/${drillId}/openvpn-config`, {
     headers: token ? { 'X-Oxblood-Token': token } : {},
   });
   if (!res.ok) throw new Error('VPN config download failed');
@@ -19,7 +19,7 @@ async function downloadVpnConfig(drillId: number): Promise<void> {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = 'oxblood-vpn.conf';
+  a.download = 'oxblood-vpn.ovpn';
   document.body.appendChild(a);
   a.click();
   a.remove();
@@ -65,7 +65,7 @@ export function MyMissionPage() {
             <Link to={`/live/${mission.drill.id}`}>Enter the map</Link>
           </Button>
           <Button size="md" variant="outline" onClick={() => downloadVpnConfig(mission.drill!.id).catch(() => window.alert('Failed to download VPN config'))}>
-            Download VPN config
+            Download OpenVPN config
           </Button>
         </div>
       )}

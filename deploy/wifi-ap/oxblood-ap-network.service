@@ -1,0 +1,14 @@
+[Unit]
+Description=OxBlood Wi-Fi AP host bridge/routing
+After=network-online.target
+Wants=network-online.target
+Before=oxblood-ap-hostapd.service oxblood-ap-dnsmasq.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/oxblood-ap-network.sh up
+ExecStop=/usr/local/sbin/oxblood-ap-network.sh down
+
+[Install]
+WantedBy=multi-user.target

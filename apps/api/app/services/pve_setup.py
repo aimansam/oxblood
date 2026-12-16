@@ -1034,16 +1034,21 @@ async def collect_readiness(
         report.add("prereq-iso", "templates", "fail", "PVE unavailable")
 
     # --- VPN endpoint -----------------------------------------------------
-    endpoint = str(settings.vpn_endpoint or "").strip()
+    endpoint = str(settings.openvpn_endpoint or settings.vpn_endpoint or "").strip()
     if endpoint:
-        report.add("vpn-endpoint", "vpn", "pass", f"OXBLOOD_VPN_ENDPOINT={endpoint}")
+        env_name = (
+            "OXBLOOD_OPENVPN_ENDPOINT" if settings.openvpn_endpoint else "OXBLOOD_VPN_ENDPOINT"
+        )
+        report.add("vpn-endpoint", "vpn", "pass", f"{env_name}={endpoint}")
     else:
         report.add(
             "vpn-endpoint",
             "vpn",
             "fail",
-            "OXBLOOD_VPN_ENDPOINT is empty; issued WireGuard configs omit the Endpoint",
-            "Set OXBLOOD_VPN_ENDPOINT=<reachable-host>:<port> in deploy/.env",
+            "OXBLOOD_OPENVPN_ENDPOINT/OXBLOOD_VPN_ENDPOINT is empty; "
+            "issued VPN configs omit/replace the remote endpoint",
+            "Set OXBLOOD_OPENVPN_ENDPOINT=<reachable-host>:1194 (or OXBLOOD_VPN_ENDPOINT) "
+            "in deploy/.env",
         )
 
     # --- scenario sync ----------------------------------------------------

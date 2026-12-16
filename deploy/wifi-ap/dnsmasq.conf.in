@@ -1,0 +1,8 @@
+interface=__WIFI_INTERFACE__
+bind-interfaces
+dhcp-range=__DHCP_START__,__DHCP_END__,255.255.255.0,12h
+dhcp-option=option:router,__AP_IP__
+dhcp-option=option:dns-server,__AP_IP__
+dhcp-authoritative
+cache-size=1000
+address=/oxblood/__PORTAL_IP__

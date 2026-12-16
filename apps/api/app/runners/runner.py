@@ -102,6 +102,14 @@ class RunResult:
     status: RunStatus
 
 
+def _asset_spawn_priority(asset_spec: dict) -> int:
+    """Spawn primary domain controllers before Windows domain members."""
+    windows_verify = (asset_spec.get("windows_setup") or {}).get("verify") or {}
+    if str(windows_verify.get("controller") or "").lower() == "primary":
+        return 0
+    return 1
+
+
 class Runner(AssetSeedingMixin, BaselineMixin, WatchdogMixin):
     """Orchestrates one run at a time."""
 
@@ -393,7 +401,8 @@ class Runner(AssetSeedingMixin, BaselineMixin, WatchdogMixin):
         # ``<declared>_<N>`` (count > 1, N is 1-indexed). The
         # _spawn_asset method receives both the asset row and the
         # original asset_spec so it knows the declaring YAML.
-        for asset_spec in assets_spec:
+        spawn_assets_spec = sorted(assets_spec, key=_asset_spawn_priority)
+        for asset_spec in spawn_assets_spec:
             count = int(asset_spec.get("count") or 1)
             base_role = asset_spec["role"]
             for instance_idx in range(count) if count > 1 else [0]:

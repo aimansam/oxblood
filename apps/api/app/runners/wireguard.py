@@ -121,7 +121,9 @@ def resolve_entry_cidrs(entry: dict, networks: list) -> tuple[list[str], list[st
     return cidrs("red"), cidrs("blue")
 
 
-def build_forward_rules(red_cidrs: list[str], blue_cidrs: list[str]) -> list[str]:
+def build_forward_rules(
+    red_cidrs: list[str], blue_cidrs: list[str], *, interface: str = "wg0"
+) -> list[str]:
     """iptables FORWARD rules: each overlay may only reach its own routes.
 
     Red peers reach only the red routes; blue peers reach only the blue routes;
@@ -129,12 +131,14 @@ def build_forward_rules(red_cidrs: list[str], blue_cidrs: list[str]) -> list[str
     so each side is isolated from the other's entry VLAN.
     """
     rules = [
-        f"iptables -A FORWARD -i wg0 -s {WG_RED_NET} -d {cidr} -j ACCEPT" for cidr in red_cidrs
+        f"iptables -A FORWARD -i {interface} -s {WG_RED_NET} -d {cidr} -j ACCEPT"
+        for cidr in red_cidrs
     ]
     rules += [
-        f"iptables -A FORWARD -i wg0 -s {WG_BLUE_NET} -d {cidr} -j ACCEPT" for cidr in blue_cidrs
+        f"iptables -A FORWARD -i {interface} -s {WG_BLUE_NET} -d {cidr} -j ACCEPT"
+        for cidr in blue_cidrs
     ]
-    rules.append("iptables -A FORWARD -i wg0 -s 10.200.0.0/16 -j DROP")
+    rules.append(f"iptables -A FORWARD -i {interface} -s 10.200.0.0/16 -j DROP")
     return rules
 
 
