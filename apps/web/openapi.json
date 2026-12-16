@@ -3481,6 +3481,28 @@
         "title": "TimelineNote",
         "type": "object"
       },
+      "UninstallScenarioRequest": {
+        "properties": {
+          "instance": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Instance"
+          },
+          "remove_templates": {
+            "default": false,
+            "title": "Remove Templates",
+            "type": "boolean"
+          }
+        },
+        "title": "UninstallScenarioRequest",
+        "type": "object"
+      },
       "UserPublic": {
         "description": "User row safe to return from the admin endpoint.\n\nNo password hash. ``id`` is included because drill participant\nassignment uses the numeric auth user id as its foreign key.\n``last_login_at`` is operational telemetry; everything else is\nwhat the admin needs to manage accounts.",
         "properties": {
@@ -4570,6 +4592,194 @@
           }
         },
         "summary": "Create the F3 bridges on PVE",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/scenarios/installable": {
+      "get": {
+        "operationId": "list_installable_scenarios_api_v1_admin_scenarios_installable_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Oxblood-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Oxblood-Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response List Installable Scenarios Api V1 Admin Scenarios Installable Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List scenarios on disk with install status",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/scenarios/{scenario_name}/install": {
+      "post": {
+        "operationId": "install_scenario_api_v1_admin_scenarios__scenario_name__install_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "scenario_name",
+            "required": true,
+            "schema": {
+              "title": "Scenario Name",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Oxblood-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Oxblood-Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Install Scenario Api V1 Admin Scenarios  Scenario Name  Install Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Install a scenario (sync + templates + baselines) as a background job",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/scenarios/{scenario_name}/uninstall": {
+      "post": {
+        "operationId": "uninstall_scenario_api_v1_admin_scenarios__scenario_name__uninstall_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "scenario_name",
+            "required": true,
+            "schema": {
+              "title": "Scenario Name",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Oxblood-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Oxblood-Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/UninstallScenarioRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Uninstall Scenario Api V1 Admin Scenarios  Scenario Name  Uninstall Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Uninstall a scenario (archive + retire baselines) as a background job",
         "tags": [
           "admin"
         ]

@@ -25,6 +25,13 @@ applies any pending database migrations, then syncs the scenario catalog from `s
     curl -s localhost:5000/readyz          # {"status":"ok","checks":{"postgres":"ok"}}
     docker logs oxblood-api | tail
 
+Admins can also install (or uninstall) a scenario from **Organizations → Install
+scenario** in the web UI: install syncs the YAML from `scenarios/`, bakes missing
+Linux templates and builds snapshot baselines when capacity allows; uninstall
+archives the scenario, removes its snapshot baselines and can optionally remove
+auto-bake templates used only by it. For the full PVE prep flow and CLI scripts
+(`scripts/pve_setup.sh`, `scripts/pve_cleanup.sh`) see `docs/pve-setup-plan.md`.
+
 **Upgrading.** Back up first (`scripts/backup_db.sh`, see `deploy/backup/README.md`), then run the command above.
 `--remove-orphans` removes containers that earlier versions started and the current compose file no longer
 defines. It never removes volumes; old ones such as `oxblood-cyber-drill_redis-data` stay until you
@@ -47,11 +54,29 @@ To restore a backup into a fresh install, see `deploy/backup/README.md`.
 ### Production (HTTPS)
 
 `deploy/docker-compose.production.yaml` puts Traefik in front of the API with a Let's Encrypt certificate and does not
-publish the API port. It runs a prebuilt image and reads its settings from an env file:
+publish the API port. It runs the published GHCR image and reads its settings from an env file:
 
     cp deploy/.env.example deploy/.env.production      # edit: secrets and the public hostname
-    docker build -f apps/api/Dockerfile -t oxblood/api:latest .
-    docker compose -f deploy/docker-compose.production.yaml --env-file deploy/.env.production up -d
+
+Images are published by `.github/workflows/release.yml` on `main` (`sha-<short>`, `main`) and
+`v*` tags (`vX.Y.Z`, `X.Y`, `latest`). Production deploys use the version tag:
+
+    # on the production host, after the GitHub `production` environment is approved
+    RELEASE_TAG=vX.Y.Z OXBLOOD_API_IMAGE=ghcr.io/aimansam/oxblood ./scripts/deploy_production.sh
+
+or manually:
+
+    export OXBLOOD_API_IMAGE=ghcr.io/aimansam/oxblood OXBLOOD_API_TAG=vX.Y.Z
+    docker compose -f deploy/docker-compose.production.yaml --env-file deploy/.env.production pull api
+    docker compose -f deploy/docker-compose.production.yaml --env-file deploy/.env.production up -d --no-deps api
+
+`.github/workflows/deploy.yml` runs the host script over SSH on published releases (or
+`workflow_dispatch` with a tag); configure the `production` GitHub Environment with required
+reviewers and secrets `DEPLOY_HOST`, `DEPLOY_USER`, `DEPLOY_SSH_KEY`, `DEPLOY_KNOWN_HOSTS`
+(optional variable `DEPLOY_PATH`, default `/opt/oxblood`). The host needs a clean checkout of
+this repo at that path, Docker Compose, and read access to the GHCR package (public, or
+`docker login ghcr.io` on the host). Deploys back up the DB, pull the pinned image, run migrations
+via `prestart.py`, health-gate `/readyz` + `/app/`, and roll back to the previous image on failure.
 
 Required values: `POSTGRES_PASSWORD`, `OXBLOOD_TOKEN_SECRET` (random, 32+ characters), `PROXMOX_HOST`,
 `PROXMOX_TOKEN_ID`, `PROXMOX_TOKEN_SECRET`, `OXBLOOD_BOOTSTRAP_ADMIN_SUB`, `OXBLOOD_BOOTSTRAP_ADMIN_PASSWORD`,

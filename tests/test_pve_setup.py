@@ -535,3 +535,204 @@ def test_parse_scenario_selection_accepts_numbers_names_and_all() -> None:
     ]
     assert pve_setup.parse_scenario_selection("9", catalog) is None
     assert pve_setup.parse_scenario_selection("nope", catalog) is None
+
+
+def test_build_scenario_install_states_maps_statuses() -> None:
+    catalog = [
+        pve_setup.ScenarioInfo(
+            "bank-harimau",
+            11,
+            Path("a.yaml"),
+            {
+                "provisioning": {"auto_baseline": True},
+                "assets": [{"role": "vpn_gateway", "template": "tpl-debian-base"}],
+            },
+            "Bank Harimau",
+            120,
+        ),
+        pve_setup.ScenarioInfo(
+            "phish-to-ransom",
+            4,
+            Path("b.yaml"),
+            {
+                "provisioning": {"auto_baseline": False},
+                "assets": [{"role": "ws", "template": "tpl-win11-enterprise"}],
+            },
+            "Phish",
+            90,
+        ),
+    ]
+    manifest = pve_setup.manifest_index(pve_setup.load_manifest())
+    db_scenarios = {"bank-harimau": SimpleNamespace(id=1, version=11, archived_at=None)}
+    rows = [
+        SimpleNamespace(
+            scenario_id=1, instance=1, scenario_version=11, role="vpn_gateway", status="ready"
+        )
+    ]
+    states = {
+        item["name"]: item
+        for item in pve_setup.build_scenario_install_states(
+            catalog,
+            db_scenarios,
+            rows,
+            manifest,
+            ["tpl-debian-base", "tpl-win11-enterprise"],
+        )
+    }
+    bank = states["bank-harimau"]
+    assert bank["installed"] is True
+    assert bank["templates"]["ready"] is True
+    assert bank["baselines"]["state"] == "ready"
+    assert bank["ready"] is True
+    assert bank["status"] == "ready"
+    phish = states["phish-to-ransom"]
+    assert phish["installed"] is False
+    assert phish["status"] == "available"
+    assert phish["baselines"]["state"] == "not_required"
+
+    # missing baseline -> needs_baselines; missing auto template -> needs_templates
+    states2 = {
+        item["name"]: item
+        for item in pve_setup.build_scenario_install_states(
+            catalog, db_scenarios, [], manifest, ["tpl-win11-enterprise"]
+        )
+    }
+    assert states2["bank-harimau"]["templates"]["missing"] == ["tpl-debian-base"]
+    assert states2["bank-harimau"]["templates"]["bakeable"] == ["tpl-debian-base"]
+    assert states2["bank-harimau"]["status"] == "needs_templates"
+
+    states3 = {
+        item["name"]: item
+        for item in pve_setup.build_scenario_install_states(
+            catalog, db_scenarios, [], manifest, ["tpl-debian-base", "tpl-win11-enterprise"]
+        )
+    }
+    assert states3["bank-harimau"]["baselines"]["state"] == "missing"
+    assert states3["bank-harimau"]["status"] == "needs_baselines"
+    assert states3["bank-harimau"]["ready"] is False
+
+    stale = [
+        SimpleNamespace(
+            scenario_id=1, instance=1, scenario_version=10, role="vpn_gateway", status="ready"
+        )
+    ]
+    states4 = {
+        item["name"]: item
+        for item in pve_setup.build_scenario_install_states(
+            catalog, db_scenarios, stale, manifest, ["tpl-debian-base", "tpl-win11-enterprise"]
+        )
+    }
+    assert states4["bank-harimau"]["baselines"]["state"] == "stale"
+
+
+def test_admin_scenario_install_routes(monkeypatch) -> None:
+    from app.core.auth import Role, sign_token
+    from app.main import app
+    from app.routers.admin import wizard
+    from fastapi.testclient import TestClient
+
+    token = sign_token("admin-test", Role.ADMIN.value, 3600)
+    headers = {"X-Oxblood-Token": token}
+
+    async def _fake_list(_session) -> dict:
+        return {
+            "scenarios": [{"name": "bank-harimau", "status": "ready"}],
+            "templates_error": None,
+            "errors": [],
+        }
+
+    monkeypatch.setattr(pve_setup, "list_installable_scenarios", _fake_list)
+    monkeypatch.setattr(
+        pve_setup,
+        "load_scenarios",
+        lambda *_a, **_k: (
+            [pve_setup.ScenarioInfo("bank-harimau", 11, Path("a.yaml"), {})],
+            [],
+        ),
+    )
+    calls: list[tuple[str, str, str]] = []
+
+    async def _fake_bg(name: str, actor: str, job_id: str) -> None:
+        calls.append((name, actor, job_id))
+
+    monkeypatch.setattr(wizard, "_install_scenario_bg", _fake_bg)
+
+    with TestClient(app) as client:
+        listed = client.get("/api/v1/admin/scenarios/installable", headers=headers)
+        assert listed.status_code == 200
+        assert listed.json()["scenarios"][0]["name"] == "bank-harimau"
+        missing = client.post("/api/v1/admin/scenarios/nope/install", headers=headers)
+        assert missing.status_code == 404
+        installed = client.post("/api/v1/admin/scenarios/bank-harimau/install", headers=headers)
+        assert installed.status_code == 200
+        body = installed.json()
+        assert body["scenario"] == "bank-harimau"
+        assert body["job_id"]
+        assert calls and calls[0][0] == "bank-harimau"
+        assert calls[0][1] == "admin-test"
+
+
+def test_templates_from_spec_reads_assets() -> None:
+    assert pve_setup.templates_from_spec(
+        {"spec": {"assets": [{"template": "tpl-debian-base"}, {"template": "tpl-opnsense"}]}}
+    ) == {"tpl-debian-base", "tpl-opnsense"}
+    assert pve_setup.templates_from_spec({"assets": [{"template": "tpl-x"}]}) == {"tpl-x"}
+    assert pve_setup.templates_from_spec(None) == set()
+
+
+def test_admin_scenario_uninstall_route(monkeypatch) -> None:
+    from app.core.auth import Role, sign_token
+    from app.db.session import get_session
+    from app.main import app
+    from app.routers.admin import wizard
+    from fastapi.testclient import TestClient
+
+    token = sign_token("admin-test", Role.ADMIN.value, 3600)
+    headers = {"X-Oxblood-Token": token}
+    exists = {"value": False}
+
+    class _Result:
+        def scalar_one_or_none(self):
+            if exists["value"]:
+                return SimpleNamespace(name="bank-harimau", archived_at=None)
+            return None
+
+    class _FakeSession:
+        async def execute(self, *_args, **_kwargs):
+            return _Result()
+
+    async def _override():
+        yield _FakeSession()
+
+    calls: list[tuple] = []
+
+    async def _fake_bg(name, actor, job_id, remove_templates, instance) -> None:
+        calls.append((name, actor, job_id, remove_templates, instance))
+
+    monkeypatch.setattr(wizard, "_uninstall_scenario_bg", _fake_bg)
+    app.dependency_overrides[get_session] = _override
+    try:
+        with TestClient(app) as client:
+            assert (
+                client.post(
+                    "/api/v1/admin/scenarios/bank-harimau/uninstall", headers=headers
+                ).status_code
+                == 404
+            )
+            exists["value"] = True
+            no_auth = client.post("/api/v1/admin/scenarios/bank-harimau/uninstall")
+            assert no_auth.status_code == 401
+            response = client.post(
+                "/api/v1/admin/scenarios/bank-harimau/uninstall",
+                headers=headers,
+                json={"remove_templates": True},
+            )
+            assert response.status_code == 200
+            body = response.json()
+            assert body["scenario"] == "bank-harimau"
+            assert body["job_id"]
+            assert calls and calls[0][0] == "bank-harimau"
+            assert calls[0][1] == "admin-test"
+            assert calls[0][3] is True
+    finally:
+        app.dependency_overrides.pop(get_session, None)

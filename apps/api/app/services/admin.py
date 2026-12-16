@@ -581,7 +581,7 @@ async def set_template_flag(vmid: int, node: str) -> None:
 # In-memory progress for the wizard UI
 # ---------------------------------------------------------------------------
 
-PROGRESS_KINDS = ("upload", "template", "baseline")
+PROGRESS_KINDS = ("upload", "template", "baseline", "scenario")
 _PROGRESS_TTL_S = 3600  # keep a finished job readable for an hour
 
 
