@@ -54,7 +54,7 @@ class FakeClient:
         return self._handle("DELETE", path)
 
 
-SCENARIOS = FakeResponse(200, [{"id": 7, "name": "enterprise-file-breach"}])
+SCENARIOS = FakeResponse(200, [{"id": 7, "name": "bank-harimau"}])
 PREFLIGHT_OK = FakeResponse(200, {"ready": True, "node": "pve", "checks": []})
 CREATED = FakeResponse(200, {"message": "Drill created", "drill_id": 42})
 READY_HEALTH = FakeResponse(
@@ -79,7 +79,7 @@ def _run(tool, routes):
     report = tool.Report()
     run = tool.RangeDryRun(client, report, timeout_s=5, poll_s=0, sleep=lambda _s: None)
     try:
-        scenario = run.resolve_scenario("enterprise-file-breach")
+        scenario = run.resolve_scenario("bank-harimau")
         run.preflight(scenario["id"], force=False)
         run.create_drill(scenario)
         if run.prepare():

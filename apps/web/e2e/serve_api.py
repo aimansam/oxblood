@@ -16,14 +16,14 @@ from app.runners import runner  # noqa: E402
 from app.runners.mock_adapter import MockProxmoxAdapter  # noqa: E402
 
 TEMPLATES = [
-    "tpl-kali-gui-xrdp",
+    "tpl-debian-base",
     "tpl-opnsense",
-    "tpl-debian-dmz-docker",
     "tpl-win2022-ad-auto",
-    "tpl-debian-file-server",
-    "tpl-debian-backup-server",
+    "tpl-win11-enterprise",
+    "tpl-kali-gui-xrdp",
     "tpl-debian-blue-gui-xrdp",
-    "tpl-debian-log-aggregator",
+    "tpl-win2022-ad-tools",
+    "tpl-win2022-member",
 ]
 
 mock = MockProxmoxAdapter()

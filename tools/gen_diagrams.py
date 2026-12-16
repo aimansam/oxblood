@@ -5,7 +5,7 @@
 Outputs:
     architecture.png          what runs and how the parts talk
     exercise-lifecycle.png    plan, prepare, play, finish
-    range-<scenario>.png      one per file in examples/scenarios, drawn from the YAML
+    range-<scenario>.png      one per file in scenarios, drawn from the YAML
     erd-<domain>.png          the database, one diagram per domain, drawn from the SQLAlchemy models
 
 The range diagrams read the scenario files, so they change when a scenario does. CI regenerates them and
@@ -263,7 +263,7 @@ def lifecycle() -> None:
     for x1, x2 in ((3.5, 4.05), (8.45, 9.0), (12.2, 12.75)):
         arrow(ax, x1, mid, x2, mid, color=TEXT)
 
-    pill(ax, 1.9, 4.85, 2.8, 0.9, "Scenario\nexamples/scenarios/*.yaml", size=8.2)
+    pill(ax, 1.9, 4.85, 2.8, 0.9, "Scenario\nscenarios/*.yaml", size=8.2)
     pill(
         ax,
         1.9,
@@ -640,7 +640,7 @@ def erd(group: Group, tables: dict[str, Table], edges: list[Edge]) -> None:
 def main() -> None:
     architecture()
     lifecycle()
-    for r in load_scenarios(REPO / "examples" / "scenarios"):
+    for r in load_scenarios(REPO / "scenarios"):
         range_diagram(r)
     tables, edges = load_tables()
     for g in GROUPS:

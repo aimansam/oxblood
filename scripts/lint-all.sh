@@ -8,7 +8,7 @@ cd "$(dirname "$0")/.."
 echo "==> ruff check";                 ruff check .
 echo "==> ruff format check";          ruff format --check .
 echo "==> mypy (api)";                 mypy apps/api/app
-echo "==> scenario YAML";              python3 tools/validate_scenario.py examples/scenarios/
+echo "==> scenario YAML";              python3 tools/validate_scenario.py scenarios/
 echo "==> OpenAPI snapshot";           python3 tools/export_openapi.py --check
 echo "==> pytest (api + repo)";        pytest apps/api/tests tests
 echo "==> web: types, lint, tests, build"

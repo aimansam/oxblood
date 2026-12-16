@@ -92,7 +92,7 @@ def scp_file(local_path, remote_path):
 
 def create_autounattend_files():
     """Create autounattend.xml files for Windows 11 and Server 2022."""
-    tools_dir = Path("/DATA/Storage/docker/divide-cyber-drill/tools")
+    templates_dir = Path("/DATA/Storage/docker/divide-cyber-drill/templates/windows")
 
     # Windows 11 autounattend
     win11_xml = """<?xml version="1.0" encoding="utf-8"?>
@@ -190,10 +190,10 @@ def create_autounattend_files():
     )
 
     # Write files
-    with open(tools_dir / "autounattend-win11.xml", "w") as f:
+    with open(templates_dir / "autounattend-win11.xml", "w") as f:
         f.write(win11_xml)
 
-    with open(tools_dir / "autounattend-server2022.xml", "w") as f:
+    with open(templates_dir / "autounattend-server2022.xml", "w") as f:
         f.write(server_xml)
 
     print("✅ Created autounattend.xml files")
@@ -207,7 +207,7 @@ def create_floppy_on_pve(vm_config):
     print(f"  Creating floppy disk for {vm_config['name']}...")
 
     # Copy autounattend.xml to PVE
-    local_path = f"/DATA/Storage/docker/divide-cyber-drill/tools/{autounattend_file}"
+    local_path = f"/DATA/Storage/docker/divide-cyber-drill/templates/windows/{autounattend_file}"
     remote_path = f"/tmp/{autounattend_file}"
 
     if not scp_file(local_path, remote_path):
@@ -295,7 +295,7 @@ def main():
         print("❌ SSH connection failed!")
         print()
         print("Please run the SSH setup first:")
-        print("  bash tools/setup_pve_ssh.sh")
+        print("  bash scripts/setup_pve_ssh.sh")
         print()
         sys.exit(1)
 

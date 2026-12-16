@@ -1,0 +1,69 @@
+version: 1
+
+# PVE template manifest used by tools/pve_setup.py.
+#
+# Each entry describes a template the scenario catalog can reference:
+#   kind: debian-cloud — Debian genericcloud qcow2, baked automatically via the PVE API
+#   kind: windows      — installed from a Windows ISO (manual / gated automation)
+#   kind: appliance    — installer appliance (manual)
+#
+# auto_bake: true means `pve_setup.py bake` can build it without SSH.
+templates:
+  - name: tpl-debian-base
+    kind: debian-cloud
+    description: Shared Debian 12 base for Linux range assets
+    auto_bake: true
+    base_image: tools/cloud-images/debian-cloud.qcow2
+    base_image_url: https://cloud.debian.org/images/cloud/bookworm/latest/debian-12-genericcloud-amd64.qcow2
+    disk_storage: local-lvm
+    upload_storage: local
+    bake_bridge: vmbr0
+    cores: 2
+    memory_mb: 2048
+    disk_gb: 20
+    packages:
+      - qemu-guest-agent
+      - python3
+      - python3-flask
+      - samba
+      - rsync
+      - wireguard-tools
+      - iptables
+      - nftables
+    roles:
+      - vpn_gateway
+      - dmz_gateway
+      - file_server
+      - backup_server
+
+  - name: tpl-win2022-ad-auto
+    kind: windows
+    description: Windows Server 2022 domain controller
+    auto_bake: false
+    iso: local:iso/SERVER_EVAL_x64FRE_en-us.iso
+    cores: 4
+    memory_mb: 4096
+    disk_gb: 60
+    roles:
+      - dc01
+
+  - name: tpl-win11-enterprise
+    kind: windows
+    description: Windows 11 Enterprise workstation
+    auto_bake: false
+    iso: local:iso/Windows.iso
+    cores: 4
+    memory_mb: 4096
+    disk_gb: 60
+    roles:
+      - normal_workstation
+
+  - name: tpl-opnsense
+    kind: appliance
+    description: OPNsense trunk router/firewall
+    auto_bake: false
+    cores: 2
+    memory_mb: 4096
+    disk_gb: 8
+    roles:
+      - router_fw

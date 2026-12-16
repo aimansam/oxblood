@@ -403,7 +403,7 @@ def _create_scenario_for_test(client, name: str) -> int:
                 tags=["test"],
                 spec=spec,
                 authors=[{"handle": "test", "name": "test"}],
-                source_path=f"/workdir/examples/scenarios/{name}.scenario.yaml",
+                source_path=f"/workdir/scenarios/{name}.scenario.yaml",
                 created_at=datetime.now(UTC),
                 updated_at=datetime.now(UTC),
             )

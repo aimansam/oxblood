@@ -157,6 +157,32 @@
             "blue": {"type": "array", "minItems": 1, "maxItems": 4, "items": {"type": "string", "minLength": 8, "maxLength": 180}}
           }
         },
+        "entry": {
+          "description": "How participants reach the range with their own machines (bring-your-own-machine). mode=console means participants use a provisioned workstation console; mode=vpn means their own laptop connects via the VPN gateway into the listed VLAN and can reach the listed routes.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "mode": {"type": "string", "enum": ["console", "vpn"], "default": "console"},
+            "red": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["vlan", "routes"],
+              "properties": {
+                "vlan": {"type": "string", "pattern": "^[a-z][a-z0-9_]{1,62}$"},
+                "routes": {"type": "array", "minItems": 1, "items": {"type": "string", "pattern": "^[a-z][a-z0-9_]{1,62}$"}}
+              }
+            },
+            "blue": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["vlan", "routes"],
+              "properties": {
+                "vlan": {"type": "string", "pattern": "^[a-z][a-z0-9_]{1,62}$"},
+                "routes": {"type": "array", "minItems": 1, "items": {"type": "string", "pattern": "^[a-z][a-z0-9_]{1,62}$"}}
+              }
+            }
+          }
+        },
         "vulnerabilities": {
           "description": "Documented weaknesses in the exercise. Only cite a CVE when the deployed vulnerable software/version has been verified; otherwise leave cve_ids empty.",
           "type": "array",
@@ -327,10 +353,6 @@
                     "maximum": 4096
                   }
                 }
-              },
-              "user_data": {
-                "description": "Path (relative to the scenario file) to a cloud-init user-data snippet. Optional.",
-                "type": "string"
               },
               "windows_setup": {
                 "description": "Optional PowerShell commands executed through QEMU Guest Agent after a Windows clone boots.",
@@ -791,7 +813,7 @@
                 "maxLength": 200
               },
               "planted_on_role": {
-                "description": "The role of the asset the flag is planted on (must match an entry in spec.assets[]). The runner audits intent; the actual filesystem write happens via cloud-init user_data on the target asset.",
+                "description": "The role of the asset the flag is planted on (must match an entry in spec.assets[]). The runner audits intent; the actual filesystem write happens during guest-agent seeding.",
                 "type": "string",
                 "pattern": "^[a-z][a-z0-9_]{1,62}$"
               },

@@ -76,7 +76,7 @@ Proxmox credentials can also be entered in the web UI under Settings. A Proxmox 
 
 ## What you can do
 
-- **Scenarios.** Each is a YAML file validated against [schemas/scenario.schema.json](schemas/scenario.schema.json). Two ship in [examples/scenarios](examples/scenarios): an enterprise file breach ([range diagram](assets/diagrams/range-enterprise-file-breach.png)) and a phishing-to-ransomware attack ([range diagram](assets/diagrams/range-phish-to-ransom.png)). The diagrams are generated from the YAML.
+- **Scenarios.** Each is a YAML file validated against [schemas/scenario.schema.json](schemas/scenario.schema.json). Scenarios ship in [scenarios](scenarios): Bank Harimau ([range diagram](assets/diagrams/range-bank-harimau.png)) and a phishing-to-ransomware attack ([range diagram](assets/diagrams/range-phish-to-ransom.png)). The diagrams are generated from the YAML.
 - **New exercise wizard.** Catalog, details, play format, setup checks, snapshots, then provisioning, with live progress.
 - **Free play or team competition.** Teams, rounds with the sides swapped, a score ledger and a scoreboard. See [docs/competition.md](docs/competition.md).
 - **Players.** Add them from a pasted list; each gets a generated password that must be replaced at first sign-in.
@@ -103,8 +103,9 @@ After an API change, regenerate the typed client with `python3 tools/export_open
 | --- | --- |
 | [Operations runbook](docs/operations.md) | What runs, deploying and upgrading, production, health and backups |
 | [Range preparation](docs/range-preparation.md) | Lifecycle, capacity checks and snapshot baselines |
+| [PVE setup and templates](docs/pve-setup-plan.md) | Guided setup, template baking, snapshot baselines, cleanup |
 | [Running a team competition](docs/competition.md) | Teams, rounds, scoring and referees |
-| [Template attack chain](docs/template-attack-chain.md) | The enterprise file breach attack path |
+| [Template attack chain](docs/template-attack-chain.md) | The Bank Harimau attack path |
 | [Enterprise file breach standard](docs/file-breach-enterprise-standard.md) | What the investigation scenario must provide |
 | [Ledger leak scenario](docs/scenario-ledger-leak.md) | A planned scenario: supplier portal leaks a ledger database |
 | [Database](docs/database.md) | Entity relationship diagrams of the 27 tables |

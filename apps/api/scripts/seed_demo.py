@@ -21,7 +21,7 @@ API = os.environ.get("OXBLOOD_DEMO_API", "http://localhost:8000").rstrip("/")
 ADMIN = os.environ.get("OXBLOOD_DEMO_ADMIN", "admin")
 ADMIN_PASSWORD = os.environ.get("OXBLOOD_DEMO_ADMIN_PASSWORD", "OxbloodDemo-2026")
 PLAYER_PASSWORD = os.environ.get("OXBLOOD_DEMO_PLAYER_PASSWORD", "Player-Demo-2026")
-SCENARIO = "enterprise-file-breach"
+SCENARIO = "bank-harimau"
 TITLE = "Bank Harimau: live-fire breach"
 
 # Team order matches the round plan: the first team plays red in round 1.

@@ -1,26 +1,62 @@
-# Enterprise File Breach — Template Attack Chain
+# Bank Harimau — Template Attack Chain
 
-![The enterprise file breach range: four networks joined by one router](../assets/diagrams/range-enterprise-file-breach.png)
+![The Bank Harimau range: three networks joined by one router](../assets/diagrams/range-bank-harimau.png)
 
-This describes what each VM template must have pre-baked so the `enterprise-file-breach`
-scenario attack chain works. The OxBlood runner plants flag files at drill start via the
-guest agent (`chmod -R 700 /opt/oxblood`). Every service here runs as root so it can read
-those root-only flag files without changing permissions.
+This describes what each VM template must provide for the `bank-harimau`
+scenario attack chain. The OxBlood runner plants flag files and drops role
+config/services at drill start via the QEMU guest agent (`chmod -R 700
+/opt/oxblood`). Every service here runs as root so it can read those root-only
+flag files without changing permissions.
+
+**Template set:** all Linux roles share `tpl-debian-base` (Debian 12 +
+`python3-flask`, `samba`, `rsync`, `wireguard-tools`, `iptables`, `nftables`,
+`qemu-guest-agent`); WS01 uses `tpl-win11-enterprise`; DC01 uses
+`tpl-win2022-ad-auto`; the router uses `tpl-opnsense`. Templates only carry the
+base OS, packages and agent — role configuration below is seeded at runtime by
+`apps/api/app/runners/runner_assets.py`.
 
 ---
 
-## DMZ01 — `tpl-debian-dmz-docker`
+## VPN01 — `tpl-debian-base`
 
-**Attack surface:** HTTP port 80 (Docker Flask app)
+**Purpose:** the bring-your-own-machine entry. Participants connect their own laptops to the
+range over WireGuard instead of using provisioned workstations.
 
-**Networks:** dual-homed. `net0` is on the public network (with the red workstation) and `net1` is on
+The runner seeds `/etc/wireguard/wg0.conf` with a per-run server key and a red and a blue
+peer, enables IPv4 forwarding, and masquerades each overlay. When the scenario declares an
+`entry` block it also installs per-side FORWARD rules: red peers reach only the red routes,
+blue peers reach only the blue routes, everything else is dropped.
+
+**Overlay:** red `10.200.10.0/24`, blue `10.200.20.0/24` (server `.1`, first peer `.2`).
+**Networks:** dual-homed on `public_vlan` and `internal_vlan`.
+
+---
+
+## WS01 — `tpl-win11-enterprise`
+
+**Purpose:** the normal domain-joined workstation that holds the lateral-move credential.
+
+`windows_setup` sets a static address (10.30.40.21) and joins `oxblood.lab`, then drops the
+stored `ws_user` credential at `C:\oxblood\ws_user.txt`. The template must include
+qemu-guest-agent for the PowerShell phases.
+
+---
+
+## DMZ01 — `tpl-debian-base`
+
+**Attack surface:** HTTP port 80 (runtime-seeded Flask app)
+
+**Networks:** dual-homed. `net0` is on the public network (where red VPN peers land) and `net1` is on
 `internal_vlan`. This is the pivot point: red has no route to the internal network except through this
 host. The runner gives each NIC a static address (10.30.10.40 and 10.30.40.40) and a default gateway on `net0`
 only, so the template must bring up both interfaces and must not hard-code a second default route.
 
-### Services to bake in
+### Seeded at runtime
 
-A Flask app in a Docker container (`/opt/oxblood-app/`), started by systemd unit `oxblood-webapp.service`, running as root (or the container privileged).
+The runner writes `/opt/oxblood-webapp/app.py` and the systemd unit
+`oxblood-webapp.service` (running `/usr/bin/python3 /opt/oxblood-webapp/app.py`
+as root), then enables and restarts the service. The only baked dependency is
+`python3-flask` in `tpl-debian-base`.
 
 **Endpoints:**
 
@@ -38,17 +74,8 @@ hard-coded secret left by a developer.
 **Logging:** nginx or the Flask app writes access logs. Blue sees every HTTP request with its
 source IP.
 
-### Minimal Dockerfile
-
-```dockerfile
-FROM python:3.11-slim
-RUN pip install flask
-COPY app.py /app.py
-CMD ["python", "-u", "/app.py"]
-```
-
-`app.py` reads flag paths at request time (not startup) so the runner can plant them after
-the container starts.
+`app.py` reads flag paths at request time (not startup) so the runner can plant
+them after seeding the files.
 
 ---
 
@@ -61,30 +88,30 @@ the container starts.
 The scenario YAML's `windows_setup` phases promote DC01 and set the Administrator password
 to `{{domain_password}}` (a per-run random value). No changes needed to the YAML.
 
-### Additional domain object to bake into the template
+### Domain objects created by the scenario
 
-After promotion (or in a final `windows_setup` phase), create a domain service account:
+After promotion the scenario's final `create-service-account` phase creates three domain
+accounts and adds them to **Remote Management Users**:
 
-```powershell
-$pw = ConvertTo-SecureString 'AppSvc@2024!' -AsPlainText -Force
-New-ADUser -Name svc_app -AccountPassword $pw -PasswordNeverExpires $true -Enabled $true
-Add-ADGroupMember -Identity 'Remote Management Users' -Members svc_app
-```
+| Account | Used for |
+|---------|----------|
+| `svc_app` / `AppSvc@2024!` | Red's DMZ-to-DC WinRM pivot (credential leaked by DMZ01) |
+| `ws_user` / `WsUser!2026` | The lateral-move credential stored on WS01 |
+| `it_admin` / `ItAdmin!2026` | Blue's handed-out investigation account |
 
-This account holds the fixed credential that red discovers from DMZ01's `/api/config`. Using
-a fixed password (not `{{domain_password}}`) keeps the attack chain deterministic — red can
-follow the play guide exactly.
+Fixed passwords keep the attack chain and Blue's access deterministic. The Administrator
+password is `{{domain_password}}` (a per-run random value) and is used for WS01's domain join.
 
 **Sysmon:** sysmon config on DC01 logs Event ID 4624 (logon) for WinRM sessions, so blue can
 trace the pivot in the Windows event log.
 
 ---
 
-## FILE01 — `tpl-debian-file-server`
+## FILE01 — `tpl-debian-base`
 
 **Attack surface:** Samba SMB port 445
 
-### `/etc/samba/smb.conf` additions to bake in
+### Samba config (seeded at runtime)
 
 ```ini
 [CompanyFiles]
@@ -96,8 +123,10 @@ trace the pivot in the Windows event log.
    force group = root
 ```
 
-`force user = root` makes the Samba daemon serve files as root, bypassing the `700`
-permissions on `/opt/oxblood/flags`. This is a classic real-world misconfiguration.
+The runner writes `/etc/samba/smb.conf` and enables/restarts `smbd nmbd` at
+drill start. `force user = root` makes the Samba daemon serve files as root,
+bypassing the `700` permissions on `/opt/oxblood/flags`. This is a classic
+real-world misconfiguration.
 
 Attack from internal_vlan (after pivoting through DC01):
 ```bash
@@ -107,11 +136,11 @@ smbclient //10.30.40.x/CompanyFiles -N -c 'get red-file-access.txt /tmp/flag.txt
 
 ---
 
-## BAK01 — `tpl-debian-backup-server`
+## BAK01 — `tpl-debian-base`
 
 **Attack surface:** rsync daemon port 873
 
-### `/etc/rsyncd.conf` to bake in
+### rsyncd config (seeded at runtime)
 
 ```ini
 [archives]
@@ -133,26 +162,30 @@ rsync rsync://10.30.60.x/archives/
 rsync rsync://10.30.60.x/archives/red-backup-access.txt /tmp/
 ```
 
-Enable the daemon: `systemctl enable rsync && systemctl start rsync`.
+The runner writes `/etc/rsyncd.conf` and enables/restarts `rsync` at drill
+start.
 
 **Logging:** the rsync daemon logs to syslog (source IP, module accessed). Blue sees the
 internal_vlan source IP hitting the archives module — the final detection in the chain.
 
 ---
 
-## Credentials summary (baked into templates, not runtime-generated)
+## Credentials summary (declared in the scenario)
 
 | Credential | Used for | Found at |
 |------------|----------|----------|
 | API key `oxblood-admin-2024` | DMZ01 web API | HTML comment on `http://DMZ01/` |
 | `svc_app` / `AppSvc@2024!` | DC01 WinRM (port 5985) | DMZ01 `GET /api/config` |
+| `ws_user` / `WsUser!2026` | DC01 WinRM (port 5985) | `C:\oxblood\ws_user.txt` on WS01 |
+| `it_admin` / `ItAdmin!2026` | DC01 investigation access | Handed to Blue |
 | Samba guest (no password) | FILE01 CompanyFiles share | Discovered via nmap/smbclient after reaching internal_vlan |
 | rsync unauthenticated | BAK01 archives module | Discovered via port scan after reaching internal_vlan |
 
 ---
 
-## Blue evidence planted by the runner
+## Blue evidence
 
-The runner already plants `/opt/oxblood/evidence/incident-timeline.log` on BLUE01 when blue
-flags are present. The timestamps in that file reference the attack path so blue has a
-starting point for the log investigation.
+Blue connects its own machine into `internal_vlan` over WireGuard and signs in to DC01 with
+`it_admin` to read the Windows Security / sysmon logs, then follows the pivot back through
+`normal_workstation`. This scenario has no dedicated Blue workstation, so the runner does not
+plant a static evidence bundle.

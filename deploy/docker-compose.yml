@@ -20,9 +20,9 @@ services:
       OXBLOOD_RANGE_HOST_RESERVE_MB: ${OXBLOOD_RANGE_HOST_RESERVE_MB:-2048}
       OXBLOOD_RANGE_SKIP_MEMORY_CHECK: ${OXBLOOD_RANGE_SKIP_MEMORY_CHECK:-false}
       OXBLOOD_DB_URL: postgresql+asyncpg://oxblood:${POSTGRES_PASSWORD:-oxblood}@postgres:5432/oxblood
-      # Scenario catalog. The repo's examples/ is mounted read-only so the
+      # Scenario catalog. The repo's scenarios/ is mounted read-only so the
       # API can sync them into the DB on startup.
-      OXBLOOD_SCENARIOS_DIR: ${OXBLOOD_SCENARIOS_DIR:-/workdir/examples/scenarios}
+      OXBLOOD_SCENARIOS_DIR: ${OXBLOOD_SCENARIOS_DIR:-/workdir/scenarios}
       OXBLOOD_SYNC_ON_STARTUP: ${OXBLOOD_SYNC_ON_STARTUP:-true}
       # F3-prep credential login. See README.md §8 for the operator
       # guide. Set BOTH to bootstrap the first admin user on API
@@ -33,6 +33,7 @@ services:
       # Token TTL for /api/v1/auth/login (default 8h).
       OXBLOOD_LOGIN_TOKEN_TTL_S: ${OXBLOOD_LOGIN_TOKEN_TTL_S:-28800}
       OXBLOOD_TOKEN_SECRET: ${OXBLOOD_TOKEN_SECRET:-}
+      OXBLOOD_VPN_ENDPOINT: ${OXBLOOD_VPN_ENDPOINT:-}
       PROXMOX_HOST: ${PROXMOX_HOST:-}
       PROXMOX_PORT: ${PROXMOX_PORT:-8006}
       PROXMOX_USER: ${PROXMOX_USER:-oxblood@pve}
@@ -53,7 +54,7 @@ services:
     networks: [oxblood-net]
     volumes:
       # Repo root mounted read-only so the api container can read scenario
-      # YAMLs from /workdir/examples/scenarios at startup.
+      # YAMLs from /workdir/scenarios at startup.
       - ${OXBLOOD_REPO_ROOT:-..}:/workdir:ro
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://localhost:8000/healthz"]

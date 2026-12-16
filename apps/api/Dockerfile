@@ -39,7 +39,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    libpq5 curl tini \
+    libpq5 curl tini genisoimage \
     && rm -rf /var/lib/apt/lists/* \
     && useradd --create-home --uid 1000 oxblood
 

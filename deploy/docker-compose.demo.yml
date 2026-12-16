@@ -44,7 +44,7 @@ services:
     ports:
       - "${OXBLOOD_DEMO_PORT:-5050}:8000"
     volumes:
-      - ../examples/scenarios:/scenarios:ro
+      - ../scenarios:/scenarios:ro
     depends_on:
       postgres:
         condition: service_healthy

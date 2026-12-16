@@ -1,6 +1,6 @@
 #!/bin/bash
 # Automated SSH setup using sshpass
-# Usage: PVE_ROOT_PASSWORD=yourpassword bash tools/setup_ssh_auto.sh
+# Usage: PVE_ROOT_PASSWORD=yourpassword bash scripts/setup_ssh_auto.sh
 
 set -euo pipefail
 
@@ -12,7 +12,7 @@ if [ -z "${PVE_ROOT_PASSWORD:-}" ]; then
     echo "❌ PVE_ROOT_PASSWORD environment variable not set"
     echo ""
     echo "Usage:"
-    echo "  PVE_ROOT_PASSWORD=yourpassword bash tools/setup_ssh_auto.sh"
+    echo "  PVE_ROOT_PASSWORD=yourpassword bash scripts/setup_ssh_auto.sh"
     echo ""
     echo "Or manually:"
     echo "  ssh-copy-id -o StrictHostKeyChecking=no root@192.168.0.10"

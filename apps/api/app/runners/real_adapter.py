@@ -548,10 +548,10 @@ class RealProxmoxAdapter(GuestSeedMixin, NetworkMixin, PreflightMixin):
         )
 
         if status_after_wait.get("status") != "running":
-            log.error(
-                "pve_runner.vm_shutdown_after_start vmid=%s status=%s",
-                vmid,
-                status_after_wait.get("status"),
+            raise ProxmoxAPIError(
+                f"VM {vmid} shut down shortly after start: "
+                f"status={status_after_wait.get('status')}, "
+                f"qmpstatus={status_after_wait.get('qmpstatus')}"
             )
 
     async def ensure_vm_running(self, name: str, node: str, timeout_s: float = 90.0) -> VmState:

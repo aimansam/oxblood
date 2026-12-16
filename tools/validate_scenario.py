@@ -3,7 +3,7 @@
 
 Usage:
     python tools/validate_scenario.py <scenario.yaml> [<more.yaml> ...]
-    python tools/validate_scenario.py examples/scenarios/
+    python tools/validate_scenario.py scenarios/
 
 Exit codes:
     0  all files valid

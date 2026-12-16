@@ -50,8 +50,9 @@ class GuestSeedMixin(_AdapterCore):
         try:
             await self._call(_do)
         except ProxmoxAPIError as exc:
-            log.warning(
-                "pve_runner.seed_config_failed_continue vmid=%s node=%s role=%s err=%s",
+            log.error(
+                "pve_runner.seed_config_failed vmid=%s node=%s role=%s err=%s; "
+                "the VM will boot with the template's default credentials and may be unreachable",
                 vmid,
                 node,
                 seed.role,
@@ -97,7 +98,8 @@ class GuestSeedMixin(_AdapterCore):
                     raise
                 if asyncio.get_running_loop().time() >= deadline:
                     raise ProxmoxAPIError(
-                        f"Windows guest agent did not become ready for OOBE check on VM {vmid}"
+                        f"Windows guest agent did not become ready for OOBE check on VM {vmid}; "
+                        "the template must have qemu-guest-agent installed"
                     ) from exc
                 await asyncio.sleep(5)
                 continue
@@ -304,7 +306,9 @@ class GuestSeedMixin(_AdapterCore):
                     raise
                 if asyncio.get_running_loop().time() >= deadline:
                     raise ProxmoxAPIError(
-                        f"guest agent did not become ready for VM {vmid}"
+                        f"guest agent did not become ready for VM {vmid}; the template "
+                        "must have qemu-guest-agent installed and the agent channel "
+                        "enabled (PVE option agent=enabled=1)"
                     ) from exc
                 log.info("pve_runner.waiting_guest_agent vmid=%s", vmid)
                 await asyncio.sleep(5)
@@ -443,7 +447,8 @@ class GuestSeedMixin(_AdapterCore):
                     raise
                 if asyncio.get_running_loop().time() >= deadline:
                     raise ProxmoxAPIError(
-                        f"Windows guest agent did not recover for verification on VM {vmid}"
+                        f"Windows guest agent did not recover for verification on VM {vmid}; "
+                        "the template must have qemu-guest-agent installed"
                     ) from exc
                 await asyncio.sleep(5)
 
@@ -539,6 +544,7 @@ class GuestSeedMixin(_AdapterCore):
                 )
             if asyncio.get_running_loop().time() >= deadline:
                 raise ProxmoxAPIError(
-                    f"guest agent did not accept commands after Windows reboot for VM {vmid}"
+                    f"guest agent did not accept commands after Windows reboot for VM {vmid}; "
+                    "the template must have qemu-guest-agent installed"
                 )
             await asyncio.sleep(5)
