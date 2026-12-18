@@ -545,8 +545,6 @@ part of the implementation, not a manual local-only step.
 
 Update:
 
-- `docs/dmz-web-challenges-plan.md` (rename/split to hospital DMZ plan and bank
-  challenge plan as appropriate)
 - `docs/template-attack-chain.md`
 - `docs/pve-setup-plan.md` status/notes
 - `README.md`
@@ -631,7 +629,6 @@ tests/test_hospital_scenario.py
 tests/test_dmz_web_runner.py
 tests/test_diagram_data.py
 tests/test_pve_setup.py
-docs/dmz-web-challenges-plan.md
 docs/template-attack-chain.md
 docs/pve-setup-plan.md
 README.md

@@ -7,8 +7,8 @@ Five Dockerized web applications, all under `*.pantaidamai.lab`:
 - **One flag**, on the `DMZ01` host only: `/opt/oxblood/flags/red-hospital-portal.txt`.
 
 The stack is prepared in files only. **Nothing has been deployed to the live DMZ.**
-The authoritative design and build/baseline/setup workflow are in
-[`docs/dmz-web-challenges-plan.md`](../../docs/dmz-web-challenges-plan.md).
+The authoritative migration, build/baseline/setup workflow and current status are in
+[`docs/dmz-scenario-migration-plan.md`](../../docs/dmz-scenario-migration-plan.md).
 The local bootstrap in this directory is for development only. Best practice for
 portable OxBlood deployment: publish source/clean images publicly, build a clean
 template from pinned images per PVE, create the seeded baseline automatically on

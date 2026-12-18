@@ -3,10 +3,11 @@
 ![The Bank Harimau range: three networks joined by one router](../assets/diagrams/range-bank-harimau.png)
 
 This describes what each VM template must provide for the `bank-harimau`
-scenario attack chain. The OxBlood runner plants flag files and drops role
-config/services at drill start via the QEMU guest agent (`chmod -R 700
-/opt/oxblood`). Every service here runs as root so it can read those root-only
-flag files without changing permissions.
+scenario attack chain. The OxBlood runner plants flag files and drops role config/services at drill
+start via the QEMU guest agent. Flag/evidence directories are kept at `0700`
+while stack bind mounts remain readable by their container users. Every service
+here runs as root so it can read those root-only flag files without changing
+permissions.
 
 **Scenarios:** `bank-harimau` and `hospital-pantai-damai` share this exact
 topology, templates and seed mechanism; `hospital-pantai-damai` supplies a
@@ -52,42 +53,40 @@ qemu-guest-agent for the PowerShell phases.
 
 ## DMZ01 — shared `tpl-debian-dmz-web-2026.12.2`
 
-> **Update:** Bank Harimau now uses the `challenges/bank-harimau-web` stack
-> (all four challenge.zip apps public on `10.30.10.40`, CMDI Docker escape to
-> host `/root/root.txt`). Hospital Pantai Damai now uses the five-app
-> `challenges/dmz-web` stack on `pantaidamai.lab`. The legacy Flask description
-> below is retained as historical context only.
+**Networks:** dual-homed. `net0` is on `public_vlan` (`10.30.10.40`) and `net1`
+is on `internal_vlan` (`10.30.40.40`), with the default gateway on `net0`. The
+clean template contains preloaded images and static stack directories for both
+scenarios; no `.env`, private keys, seeded databases or flags are baked in.
 
-**Networks:** dual-homed. `net0` is on the public network (where red VPN peers land) and `net1` is on
-`internal_vlan`. This is the pivot point: red has no route to the internal network except through this
-host. The runner gives each NIC a static address (10.30.10.40 and 10.30.40.40) and a default gateway on `net0`
-only, so the template must bring up both interfaces and must not hard-code a second default route.
+### Bank Harimau (`challenges/bank-harimau-web`)
 
-### Seeded at runtime
+All four web applications are public on `10.30.10.40`:
 
-The runner writes `/opt/oxblood-webapp/app.py` and the systemd unit
-`oxblood-webapp.service` (running `/usr/bin/python3 /opt/oxblood-webapp/app.py`
-as root), then enables and restarts the service. The only baked dependency is
-`python3-flask` in `tpl-debian-base`.
+| URL | App | Intended result |
+| --- | --- | --- |
+| `https://network.bankharimau.lab:31443` | Atlas Networks CMDI | `/api/lookup` command injection; read `/home/user/user.txt`; Docker-socket escape reads host-only `/root/root.txt` |
+| `https://portal.bankharimau.lab:31444` | Meridian SQLi | Dead end: synthetic employee/memo data only; no flag or useful credentials |
+| `https://files.bankharimau.lab:31445` | Horizon Vault traversal | `....//....//home/user/user.txt`; `documents/it-handover.txt` leaks `svc_app / AppSvc@2024! (dc01.oxblood.lab)` |
+| `https://news.bankharimau.lab:31446` | Pinnacle Press XSS | Stored XSS + admin bot; `/admin` exposes `user.txt` |
 
-**Endpoints:**
+The root flag is host-only at `/root/root.txt` (`red-root`); the user flag is
+`user.txt` (`red-user`). CMDI is the only container with `/var/run/docker.sock`.
+Both the public and internal resolvers return all four names as
+`10.30.10.40`; unknown names are NXDOMAIN, and the internal resolver forwards
+`oxblood.lab` to DC01.
 
-| Method | Path | Auth | Behaviour |
-|--------|------|------|-----------|
-| GET | `/` | none | HTML page with `<!-- API key: oxblood-admin-2024 -->` in source |
-| GET | `/api/status/flag` | `X-API-Key: oxblood-admin-2024` | Reads and returns `/opt/oxblood/flags/red-dmz-foothold.txt` |
-| GET | `/api/config` | `X-API-Key: oxblood-admin-2024` | Returns `{"db_host":"dc01.oxblood.lab","db_user":"svc_app","db_pass":"AppSvc@2024!"}` |
-| POST | `/api/exec` | `X-API-Key: oxblood-admin-2024` | Runs `request.json["cmd"]` via `subprocess.check_output(shell=True)` and returns stdout |
+### Hospital Pantai Damai (`challenges/dmz-web`)
 
-The `/api/exec` endpoint simulates a "DevOps sysadmin API" that was never locked down — a
-common misconfiguration in internal tooling. The API key in the HTML comment represents a
-hard-coded secret left by a developer.
-
-**Logging:** nginx or the Flask app writes access logs. Blue sees every HTTP request with its
-source IP.
-
-`app.py` reads flag paths at request time (not startup) so the runner can plant
-them after seeding the files.
+- Public: `careers.pantaidamai.lab:17321` (WordPress/WP File Manager) and
+  `investors.pantaidamai.lab:24683` (Drupal).
+- Internal: `chat.pantaidamai.lab:16373` (Rocket.Chat), `itadmin.pantaidamai.lab:30251`
+  (Webmin) and `nms.pantaidamai.lab:25991` (Cacti).
+- Rocket.Chat leaks Webmin admin credentials and the domain pivot credential
+  `svc_portal / PortalSvc@2026! (dc01.pantai.lab)`.
+- Webmin authenticated CMDI → Docker socket escape → host-only
+  `/opt/oxblood/flags/red-hospital-portal.txt`.
+- Public DNS resolves only the two public sites; internal DNS resolves all five
+  app names and forwards `pantai.lab` to DC01.
 
 ---
 
@@ -186,8 +185,8 @@ internal_vlan source IP hitting the archives module — the final detection in t
 
 | Credential | Used for | Found at |
 |------------|----------|----------|
-| API key `oxblood-admin-2024` | DMZ01 web API | HTML comment on `http://DMZ01/` |
-| `svc_app` / `AppSvc@2024!` | DC01 WinRM (port 5985) | DMZ01 `GET /api/config` |
+| `svc_app` / `AppSvc@2024!` | DC01 WinRM (port 5985), Bank Harimau | `documents/it-handover.txt` via Bank traversal |
+| `svc_portal` / `PortalSvc@2026!` | DC01 WinRM, Hospital Pantai Damai | Rocket.Chat `GENERAL` leak |
 | `ws_user` / `WsUser!2026` | DC01 WinRM (port 5985) | `C:\oxblood\ws_user.txt` on WS01 |
 | `it_admin` / `ItAdmin!2026` | DC01 investigation access | Handed to Blue |
 | Samba guest (no password) | FILE01 CompanyFiles share | Discovered via nmap/smbclient after reaching internal_vlan |
