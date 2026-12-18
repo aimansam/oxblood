@@ -337,8 +337,8 @@ function DetailsStep({
   return (
     <div className="space-y-4">
       {scenario && (
-        <div className="flex items-start gap-3 rounded-xl border border-border bg-muted/30 p-3.5">
-          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-xs font-extrabold text-primary ring-1 ring-inset ring-primary/20">{initials(scenario)}</span>
+        <div className="flex items-start gap-3 rounded-xl border border-primary bg-primary/[0.04] p-3.5 ring-1 ring-primary/20">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary text-xs font-extrabold text-primary-foreground ring-1 ring-inset ring-primary">{initials(scenario)}</span>
           <div className="min-w-0 flex-1">
             <div className="truncate text-sm font-semibold">{organization(scenario)}</div>
             <div className="line-clamp-2 text-xs leading-5 text-muted-foreground">{summary(scenario)}</div>
