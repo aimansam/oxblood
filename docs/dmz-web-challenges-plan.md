@@ -1,7 +1,8 @@
 # DMZ Web Challenge Plan — Bank Harimau
 
 Status: **images published to GHCR, local integration validated, clean Proxmox
-template built; seeded baseline and scenario integration still pending**. Challenge
+template built, OxBlood install/runner code updated in repo; live control-VM
+deployment and seeded baseline still pending**. Challenge
 source files exist under `challenges/dmz-web/`. Custom images were built/pushed by
 the `dmz-web-v2026.12.1` workflow (run 50257592284), all runtime images are
 available under private GHCR, and PVE VMID `150` has been converted to the clean
@@ -413,8 +414,9 @@ challenges/dmz-web/baseline.manifest.example.json
 Still pending before live deployment:
 
 - validate clean template boot (build VM contents were validated before conversion)
+- deploy updated API/runner code and scenario v12 to the control VM
 - create and verify a private/local seeded baseline on `DMZ01`
-- integrate the runner/scenario v12 (including DMZ-to-internal pivot credential handoff) and validate against live DMZ VMs
+- validate scenario v12 live (including DMZ-to-internal pivot credential handoff and VPN DNS push)
 - update OpenVPN DNS push and scenario docs
 - roll out clean-template/auto-baseline recipes to other Linux roles after DMZ validation; keep Windows/appliance builds local
 

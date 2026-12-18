@@ -92,6 +92,7 @@ class SeedSpec:
     runcmd: list[str] | None = None
     windows_commands: list[str] | None = None
     windows_phases: list[dict] | None = None
+    timeout_seconds: int | None = None
 
 
 @dataclass(frozen=True)

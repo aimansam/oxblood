@@ -12,6 +12,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db import models
 from app.db.models import AssetStatus, AuditAction
 from app.runners.adapter import CloneSpec, SeedSpec
+from app.runners.dmz_web import (
+    DMZ_WEB_SEED_TIMEOUT,
+    build_dmz_web_seed,
+    is_dmz_web_template,
+)
 from app.runners.openvpn import (
     build_openvpn_gateway_files_and_commands,
     generate_run_openvpn,
@@ -21,12 +26,6 @@ from app.runners.runner_base import (
     RunnerError,
     _static_ip_configs,
     _vm_name,
-)
-from app.runners.wireguard import (
-    build_forward_rules,
-    generate_run_wireguard,
-    resolve_entry_cidrs,
-    vpn_gateway_files_and_commands,
 )
 
 log = logging.getLogger("app.runners.runner")
@@ -315,7 +314,12 @@ class AssetSeedingMixin(RunnerBase):
             log.info("runner.vm_started role=%s vmid=%s", asset.role, result.vmid)
 
             if seed is not None:
-                await self._adapter.apply_guest_seed(result.vmid, result.node, seed)
+                await self._adapter.apply_guest_seed(
+                    result.vmid,
+                    result.node,
+                    seed,
+                    timeout_seconds=seed.timeout_seconds,
+                )
 
             windows_verify = (asset_spec.get("windows_setup") or {}).get("verify") or {}
             if windows_verify:
@@ -553,21 +557,14 @@ class AssetSeedingMixin(RunnerBase):
             )
             runcmd.append(f"logger -t oxblood-{base_role} scenario_asset_ready || true")
 
-        # BYOM entry: the vpn_gateway runs the WireGuard server. Red peers land
-        # on the red overlay and route into the red entry VLAN; blue peers land
-        # on the blue overlay and route into the blue entry VLAN. Keys are
-        # generated once per run and kept on the runner so participant configs
-        # can be issued later (player flow).
+        # BYOM entry: VPN01 runs the OpenVPN server. Red clients land on the
+        # red overlay and route into the red entry VLAN; blue clients land on
+        # the blue overlay and route into the blue entry VLAN. PKI is generated
+        # once per run and kept on the runner so participant profiles can be
+        # issued later.
         if base_role == "vpn_gateway" and "win" not in template:
-            wg = self._wireguard_secrets.setdefault(asset.run_id, generate_run_wireguard())
-            wg_files, wg_commands = vpn_gateway_files_and_commands(wg)
-            files.update(wg_files)
-            runcmd.extend(wg_commands)
             entry = scenario_spec.get("entry") or {}
             networks = scenario_spec.get("networks") or []
-            if entry.get("mode") == "vpn":
-                red_cidrs, blue_cidrs = resolve_entry_cidrs(entry, networks)
-                runcmd.extend(build_forward_rules(red_cidrs, blue_cidrs))
             ovpn = self._openvpn_secrets.setdefault(asset.run_id, generate_run_openvpn())
             ovpn_files, ovpn_commands = build_openvpn_gateway_files_and_commands(
                 ovpn, entry=entry, networks=networks
@@ -589,7 +586,8 @@ class AssetSeedingMixin(RunnerBase):
         file_seed = _seed_section("file_server")
         backup_seed = _seed_section("backup_server")
 
-        if base_role == "dmz_gateway" and "win" not in template:
+        dmz_web_mode = base_role == "dmz_gateway" and is_dmz_web_template(template)
+        if base_role == "dmz_gateway" and "win" not in template and not dmz_web_mode:
             dmz_flag_id = (
                 next(
                     (
@@ -617,6 +615,13 @@ class AssetSeedingMixin(RunnerBase):
                     "systemctl restart oxblood-webapp || true",
                 ]
             )
+
+        seed_timeout: int | None = None
+        if dmz_web_mode:
+            dmz_files, dmz_commands = build_dmz_web_seed(dmz_seed)
+            files.update(dmz_files)
+            runcmd.extend(dmz_commands)
+            seed_timeout = DMZ_WEB_SEED_TIMEOUT
 
         if base_role == "file_server" and "win" not in template:
             files["/etc/samba/smb.conf"] = render_file_server_smb_conf(
@@ -698,6 +703,7 @@ class AssetSeedingMixin(RunnerBase):
             runcmd=runcmd,
             windows_commands=windows_commands or None,
             windows_phases=windows_phases or None,
+            timeout_seconds=seed_timeout,
         )
 
     async def _attach_asset_networks(

@@ -21,14 +21,28 @@ def test_hospital_metadata_and_same_network_setup_as_bank_harimau() -> None:
     assert hospital["metadata"]["name"] == "hospital-pantai-damai"
     assert hospital["metadata"]["title"] == "Hospital Pantai Damai"
     assert hospital["metadata"]["organization"] == "Hospital Pantai Damai"
-    for key in ("entry", "networks", "routing_policy", "provisioning"):
+    for key in ("networks", "routing_policy", "provisioning"):
         assert hospital["spec"][key] == bank["spec"][key], key
+    for side in ("red", "blue"):
+        assert (
+            hospital["spec"]["entry"][side]["vlan"]
+            == bank["spec"]["entry"][side]["vlan"]
+        )
+        assert (
+            hospital["spec"]["entry"][side]["routes"]
+            == bank["spec"]["entry"][side]["routes"]
+        )
+    bank_assets = bank["spec"]["assets"]
+    hospital_assets = hospital["spec"]["assets"]
     assert [
-        (a["role"], a["template"], a["networks"], a.get("vm_name"))
-        for a in hospital["spec"]["assets"]
-    ] == [
-        (a["role"], a["template"], a["networks"], a.get("vm_name")) for a in bank["spec"]["assets"]
-    ]
+        (a["role"], a["networks"], a.get("vm_name")) for a in hospital_assets
+    ] == [(a["role"], a["networks"], a.get("vm_name")) for a in bank_assets]
+    for bank_asset, hospital_asset in zip(bank_assets, hospital_assets):
+        if bank_asset["role"] == "dmz_gateway":
+            assert bank_asset["template"] == "tpl-debian-dmz-web-2026.12.1"
+            assert hospital_asset["template"] == "tpl-debian-base"
+        else:
+            assert hospital_asset["template"] == bank_asset["template"]
 
 
 def test_hospital_seed_is_distinct_from_bank_harimau() -> None:

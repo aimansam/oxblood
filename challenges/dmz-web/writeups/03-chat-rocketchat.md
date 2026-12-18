@@ -33,7 +33,14 @@ Webmin: https://itadmin.bankharimau.lab:30251
 webmin admin: <WEBMIN_ADMIN_USER> / <WEBMIN_ADMIN_PASSWORD>
 ```
 
-- The credentials must match the Webmin seed and must not be a flag.
+- For the Bank Harimau scenario, the OxBlood runner also posts a second `GENERAL`
+  message with the domain pivot credential:
+
+```text
+Domain service account for WinRM maintenance: svc_app / AppSvc@2024! (dc01.oxblood.lab)
+```
+
+- The Webmin credentials must match the stack seed. Neither message contains a flag.
 
 ## Exploit outline (lab)
 

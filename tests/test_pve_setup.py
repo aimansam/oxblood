@@ -19,6 +19,7 @@ def test_manifest_has_minimal_template_set() -> None:
     index = pve_setup.manifest_index(manifest)
     assert set(index) == {
         "tpl-debian-base",
+        "tpl-debian-dmz-web-2026.12.1",
         "tpl-win2022-ad-auto",
         "tpl-win11-enterprise",
         "tpl-opnsense",
@@ -27,7 +28,12 @@ def test_manifest_has_minimal_template_set() -> None:
     assert debian["auto_bake"] is True
     assert debian["kind"] == "debian-cloud"
     assert "python3-flask" in debian["packages"]
-    for name in ("tpl-win2022-ad-auto", "tpl-win11-enterprise", "tpl-opnsense"):
+    for name in (
+        "tpl-debian-dmz-web-2026.12.1",
+        "tpl-win2022-ad-auto",
+        "tpl-win11-enterprise",
+        "tpl-opnsense",
+    ):
         assert index[name]["auto_bake"] is False
 
 
@@ -209,7 +215,7 @@ async def test_collect_readiness_reports_missing_debian_base_and_bake_plan(
 
     from app.core.config import get_settings
 
-    monkeypatch.setenv("OXBLOOD_VPN_ENDPOINT", "vpn.example.org:51820")
+    monkeypatch.setenv("OXBLOOD_OPENVPN_ENDPOINT", "vpn.example.org:1194")
     get_settings.cache_clear()
 
     import app.services.db as db_svc
@@ -357,7 +363,7 @@ def test_admin_setup_routes_require_admin_and_delegate(monkeypatch) -> None:
 async def test_collect_readiness_fails_when_vpn_endpoint_unset(monkeypatch) -> None:
     from app.core.config import get_settings
 
-    monkeypatch.setenv("OXBLOOD_VPN_ENDPOINT", "")
+    monkeypatch.setenv("OXBLOOD_OPENVPN_ENDPOINT", "")
     get_settings.cache_clear()
 
     import app.services.db as db_svc

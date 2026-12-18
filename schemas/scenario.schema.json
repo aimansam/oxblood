@@ -140,10 +140,21 @@
           "items": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["asset", "goal"],
+            "required": [
+              "asset",
+              "goal"
+            ],
             "properties": {
-              "asset": {"type": "string", "minLength": 1, "maxLength": 120},
-              "goal": {"type": "string", "minLength": 3, "maxLength": 160}
+              "asset": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120
+              },
+              "goal": {
+                "type": "string",
+                "minLength": 3,
+                "maxLength": 160
+              }
             }
           },
           "default": []
@@ -153,8 +164,26 @@
           "type": "object",
           "additionalProperties": false,
           "properties": {
-            "red": {"type": "array", "minItems": 1, "maxItems": 4, "items": {"type": "string", "minLength": 8, "maxLength": 180}},
-            "blue": {"type": "array", "minItems": 1, "maxItems": 4, "items": {"type": "string", "minLength": 8, "maxLength": 180}}
+            "red": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 4,
+              "items": {
+                "type": "string",
+                "minLength": 8,
+                "maxLength": 180
+              }
+            },
+            "blue": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 4,
+              "items": {
+                "type": "string",
+                "minLength": 8,
+                "maxLength": 180
+              }
+            }
           }
         },
         "entry": {
@@ -162,23 +191,88 @@
           "type": "object",
           "additionalProperties": false,
           "properties": {
-            "mode": {"type": "string", "enum": ["console", "vpn"], "default": "console"},
+            "mode": {
+              "type": "string",
+              "enum": [
+                "console",
+                "vpn"
+              ],
+              "default": "console"
+            },
             "red": {
               "type": "object",
               "additionalProperties": false,
-              "required": ["vlan", "routes"],
+              "required": [
+                "vlan",
+                "routes"
+              ],
               "properties": {
-                "vlan": {"type": "string", "pattern": "^[a-z][a-z0-9_]{1,62}$"},
-                "routes": {"type": "array", "minItems": 1, "items": {"type": "string", "pattern": "^[a-z][a-z0-9_]{1,62}$"}}
+                "vlan": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9_]{1,62}$"
+                },
+                "routes": {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "type": "string",
+                    "pattern": "^[a-z][a-z0-9_]{1,62}$"
+                  }
+                },
+                "dns": {
+                  "type": "array",
+                  "description": "Optional DNS server IPs pushed to this VPN side.",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "search": {
+                  "type": "array",
+                  "description": "Optional DNS search domains pushed to this VPN side.",
+                  "items": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?$"
+                  }
+                }
               }
             },
             "blue": {
               "type": "object",
               "additionalProperties": false,
-              "required": ["vlan", "routes"],
+              "required": [
+                "vlan",
+                "routes"
+              ],
               "properties": {
-                "vlan": {"type": "string", "pattern": "^[a-z][a-z0-9_]{1,62}$"},
-                "routes": {"type": "array", "minItems": 1, "items": {"type": "string", "pattern": "^[a-z][a-z0-9_]{1,62}$"}}
+                "vlan": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9_]{1,62}$"
+                },
+                "routes": {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "type": "string",
+                    "pattern": "^[a-z][a-z0-9_]{1,62}$"
+                  }
+                },
+                "dns": {
+                  "type": "array",
+                  "description": "Optional DNS server IPs pushed to this VPN side.",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "search": {
+                  "type": "array",
+                  "description": "Optional DNS search domains pushed to this VPN side.",
+                  "items": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?$"
+                  }
+                }
               }
             }
           }
@@ -189,15 +283,32 @@
           "items": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["asset", "issue"],
+            "required": [
+              "asset",
+              "issue"
+            ],
             "properties": {
-              "asset": {"type": "string", "minLength": 1, "maxLength": 120},
-              "issue": {"type": "string", "minLength": 3, "maxLength": 160},
-              "detail": {"type": "string", "maxLength": 1000},
+              "asset": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120
+              },
+              "issue": {
+                "type": "string",
+                "minLength": 3,
+                "maxLength": 160
+              },
+              "detail": {
+                "type": "string",
+                "maxLength": 1000
+              },
               "cve_ids": {
                 "type": "array",
                 "uniqueItems": true,
-                "items": {"type": "string", "pattern": "^CVE-[0-9]{4}-[0-9]{4,}$"}
+                "items": {
+                  "type": "string",
+                  "pattern": "^CVE-[0-9]{4}-[0-9]{4,}$"
+                }
               }
             }
           },
@@ -210,7 +321,10 @@
           "properties": {
             "mode": {
               "type": "string",
-              "enum": ["full_clone", "linked_clone"],
+              "enum": [
+                "full_clone",
+                "linked_clone"
+              ],
               "default": "full_clone"
             },
             "linked_clone_reserve_mb": {
@@ -284,7 +398,11 @@
                 "description": "Linux guest commands to run through QEMU Guest Agent after a snapshot baseline is restored and booted.",
                 "type": "array",
                 "maxItems": 8,
-                "items": {"type": "string", "minLength": 1, "maxLength": 300}
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 300
+                }
               },
               "kind": {
                 "description": "Asset type. Only 'vm' is implemented in Phase 1.",
@@ -373,7 +491,9 @@
                     "items": {
                       "type": "object",
                       "additionalProperties": false,
-                      "required": ["commands"],
+                      "required": [
+                        "commands"
+                      ],
                       "properties": {
                         "name": {
                           "type": "string",
@@ -406,7 +526,10 @@
                     "description": "Readiness checks for a Windows role after setup completes.",
                     "type": "object",
                     "additionalProperties": false,
-                    "required": ["ip", "domain"],
+                    "required": [
+                      "ip",
+                      "domain"
+                    ],
                     "properties": {
                       "ip": {
                         "type": "string",
@@ -418,7 +541,11 @@
                       },
                       "controller": {
                         "type": "string",
-                        "enum": ["member", "primary", "secondary"],
+                        "enum": [
+                          "member",
+                          "primary",
+                          "secondary"
+                        ],
                         "default": "member"
                       }
                     }
@@ -494,7 +621,10 @@
           "properties": {
             "default_forward": {
               "type": "string",
-              "enum": ["accept", "drop"],
+              "enum": [
+                "accept",
+                "drop"
+              ],
               "default": "drop"
             },
             "rules": {
@@ -503,19 +633,41 @@
               "items": {
                 "type": "object",
                 "additionalProperties": false,
-                "required": ["from", "to", "protocol", "ports"],
+                "required": [
+                  "from",
+                  "to",
+                  "protocol",
+                  "ports"
+                ],
                 "properties": {
-                  "from": {"type": "string"},
-                  "to": {"type": "string"},
-                  "protocol": {"type": "string", "enum": ["tcp", "udp"]},
+                  "from": {
+                    "type": "string"
+                  },
+                  "to": {
+                    "type": "string"
+                  },
+                  "protocol": {
+                    "type": "string",
+                    "enum": [
+                      "tcp",
+                      "udp"
+                    ]
+                  },
                   "ports": {
                     "type": "array",
                     "minItems": 1,
                     "maxItems": 32,
                     "items": {
                       "anyOf": [
-                        {"type": "integer", "minimum": 1, "maximum": 65535},
-                        {"type": "string", "pattern": "^[1-9][0-9]{0,4}-[1-9][0-9]{0,4}$"}
+                        {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 65535
+                        },
+                        {
+                          "type": "string",
+                          "pattern": "^[1-9][0-9]{0,4}-[1-9][0-9]{0,4}$"
+                        }
                       ]
                     }
                   }
@@ -533,27 +685,54 @@
               "type": "object",
               "additionalProperties": false,
               "properties": {
-                "api_key": {"type": "string", "minLength": 1},
-                "db_host": {"type": "string", "minLength": 1},
-                "db_user": {"type": "string", "minLength": 1},
-                "db_pass": {"type": "string", "minLength": 1}
+                "api_key": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "db_host": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "db_user": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "db_pass": {
+                  "type": "string",
+                  "minLength": 1
+                }
               }
             },
             "file_server": {
               "type": "object",
               "additionalProperties": false,
               "properties": {
-                "workgroup": {"type": "string", "minLength": 1},
-                "share_name": {"type": "string", "minLength": 1},
-                "share_comment": {"type": "string", "minLength": 1}
+                "workgroup": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "share_name": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "share_comment": {
+                  "type": "string",
+                  "minLength": 1
+                }
               }
             },
             "backup_server": {
               "type": "object",
               "additionalProperties": false,
               "properties": {
-                "module": {"type": "string", "minLength": 1},
-                "comment": {"type": "string", "minLength": 1}
+                "module": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "comment": {
+                  "type": "string",
+                  "minLength": 1
+                }
               }
             }
           }

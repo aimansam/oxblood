@@ -27,7 +27,6 @@ templates:
       - python3-flask
       - samba
       - rsync
-      - wireguard-tools
       - openvpn
       - iptables
       - nftables
@@ -36,6 +35,21 @@ templates:
       - dmz_gateway
       - file_server
       - backup_server
+
+  - name: tpl-debian-dmz-web-2026.12.1
+    kind: debian-cloud
+    description: Clean DMZ web challenge template with Docker, pinned GHCR images and the challenges/dmz-web stack
+    auto_bake: false
+    base_image: tools/cloud-images/debian-cloud.qcow2
+    base_image_url: https://cloud.debian.org/images/cloud/bookworm/latest/debian-12-genericcloud-amd64.qcow2
+    disk_storage: local-lvm
+    upload_storage: local
+    bake_bridge: vmbr0
+    cores: 4
+    memory_mb: 6144
+    disk_gb: 40
+    roles:
+      - dmz_gateway
 
   - name: tpl-win2022-ad-auto
     kind: windows

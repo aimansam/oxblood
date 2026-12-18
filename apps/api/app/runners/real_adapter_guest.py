@@ -349,8 +349,11 @@ class GuestSeedMixin(_AdapterCore):
         # Role setup can include Windows feature installation or AD
         # promotion.  Let those commands finish instead of reporting a
         # false provisioning failure while PowerShell is still running.
+        effective_timeout = timeout_seconds if timeout_seconds is not None else seed.timeout_seconds
         deadline = asyncio.get_running_loop().time() + (
-            max(60, int(timeout_seconds or 900)) if windows_commands else 45
+            max(60, int(effective_timeout or 900))
+            if windows_commands
+            else max(45, int(effective_timeout or 45))
         )
         while True:
 

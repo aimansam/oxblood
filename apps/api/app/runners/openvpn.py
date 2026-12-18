@@ -1,7 +1,7 @@
 """OpenVPN PKI, gateway config, and downloadable ``.ovpn`` profile generation.
 
 The ``vpn_gateway`` runs one dual-side OpenVPN server on UDP 1194. Red clients
-receive a static overlay address in 10.200.10.0/24 and Blue in 10.200.20.0/24;
+receive a static overlay address in 10.201.10.0/24 and Blue in 10.201.20.0/24;
 client configs only route the side's declared VLAN CIDRs through the tunnel.
 """
 
@@ -11,18 +11,52 @@ import ipaddress
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from app.runners.wireguard import build_forward_rules, resolve_entry_cidrs
-
 OPENVPN_PORT = 1194
-OPENVPN_NET = "10.200.0.0/16"
-OPENVPN_SERVER_IP = "10.200.0.1"
-OPENVPN_RED_NET = "10.200.10.0/24"
-OPENVPN_BLUE_NET = "10.200.20.0/24"
-OPENVPN_RED_CLIENT_IP = "10.200.10.2"
-OPENVPN_BLUE_CLIENT_IP = "10.200.20.2"
+OPENVPN_NET = "10.201.0.0/16"
+OPENVPN_SERVER_IP = "10.201.0.1"
+OPENVPN_RED_NET = "10.201.10.0/24"
+OPENVPN_BLUE_NET = "10.201.20.0/24"
+OPENVPN_RED_CLIENT_IP = "10.201.10.2"
+OPENVPN_BLUE_CLIENT_IP = "10.201.20.2"
 
 _PKI_DIR = "/etc/openvpn/oxblood"
 _CCD_DIR = f"{_PKI_DIR}/ccd"
+
+
+def resolve_entry_cidrs(entry: dict, networks: list) -> tuple[list[str], list[str]]:
+    """Resolve each side's ``routes`` (network names) to their CIDRs."""
+    by_name = {
+        str(net.get("name")): str(net.get("cidr"))
+        for net in networks
+        if isinstance(net, dict) and net.get("name") and net.get("cidr")
+    }
+
+    def cidrs(side: str) -> list[str]:
+        names = ((entry.get(side) or {}).get("routes")) or []
+        return [by_name[name] for name in names if name in by_name]
+
+    return cidrs("red"), cidrs("blue")
+
+
+def build_forward_rules(
+    red_cidrs: list[str],
+    blue_cidrs: list[str],
+    *,
+    interface: str = "tun0",
+    red_net: str = OPENVPN_RED_NET,
+    blue_net: str = OPENVPN_BLUE_NET,
+    drop_net: str = OPENVPN_NET,
+) -> list[str]:
+    """iptables FORWARD rules: each overlay may only reach its own routes."""
+    rules = [
+        f"iptables -A FORWARD -i {interface} -s {red_net} -d {cidr} -j ACCEPT" for cidr in red_cidrs
+    ]
+    rules += [
+        f"iptables -A FORWARD -i {interface} -s {blue_net} -d {cidr} -j ACCEPT"
+        for cidr in blue_cidrs
+    ]
+    rules.append(f"iptables -A FORWARD -i {interface} -s {drop_net} -j DROP")
+    return rules
 
 
 def _ec_key_pem() -> tuple[Any, str]:
@@ -184,11 +218,39 @@ def build_server_config(server: dict) -> str:
     )
 
 
-def build_ccd_files(server: dict) -> dict[str, str]:
-    """Static per-side overlay addresses keyed by client certificate CN."""
+def _side_dns_options(entry: dict | None, side: str) -> list[str]:
+    """Per-side DNS/search directives pushed through the client-config-dir."""
+    if not isinstance(entry, dict):
+        return []
+    side_cfg = entry.get(side) or {}
+    if not isinstance(side_cfg, dict):
+        return []
+    lines: list[str] = []
+    for server in side_cfg.get("dns") or []:
+        value = str(server or "").strip()
+        if value:
+            lines.append(f'push "dhcp-option DNS {value}"')
+    search_domains = [
+        str(domain or "").strip()
+        for domain in (side_cfg.get("search") or [])
+        if str(domain or "").strip()
+    ]
+    if search_domains:
+        lines.append(f'push "dhcp-option DOMAIN {search_domains[0]}"')
+        for domain in search_domains:
+            lines.append(f'push "dhcp-option DOMAIN-ROUTE {domain}"')
+    return lines
+
+
+def build_ccd_files(server: dict, *, entry: dict | None = None) -> dict[str, str]:
+    """Static per-side overlay addresses and side DNS/search settings."""
+    red_lines = [f"ifconfig-push {server['red']['ip']} 255.255.0.0"]
+    red_lines.extend(_side_dns_options(entry, "red"))
+    blue_lines = [f"ifconfig-push {server['blue']['ip']} 255.255.0.0"]
+    blue_lines.extend(_side_dns_options(entry, "blue"))
     return {
-        f"{_CCD_DIR}/red": f"ifconfig-push {server['red']['ip']} 255.255.0.0\n",
-        f"{_CCD_DIR}/blue": f"ifconfig-push {server['blue']['ip']} 255.255.0.0\n",
+        f"{_CCD_DIR}/red": "\n".join(red_lines) + "\n",
+        f"{_CCD_DIR}/blue": "\n".join(blue_lines) + "\n",
     }
 
 
@@ -205,7 +267,7 @@ def build_openvpn_gateway_files_and_commands(
         f"{_PKI_DIR}/ca.crt": server["ca_cert"],
         f"{_PKI_DIR}/server.crt": server["server_cert"],
         f"{_PKI_DIR}/server.key": server["server_key"],
-        **build_ccd_files(server),
+        **build_ccd_files(server, entry=entry),
         "/etc/systemd/system/oxblood-openvpn.service": (
             "[Unit]\n"
             "Description=OxBlood OpenVPN Gateway\n"
@@ -223,6 +285,11 @@ def build_openvpn_gateway_files_and_commands(
     }
     commands = [
         "sysctl -w net.ipv4.ip_forward=1",
+        # OpenVPN is the only BYOM entry; remove older WireGuard configs/routes
+        # that may still exist in baseline snapshots.
+        "systemctl disable --now wg-quick@wg0 >/dev/null 2>&1 || true",
+        "rm -f /etc/wireguard/wg0.conf",
+        "ip link del wg0 >/dev/null 2>&1 || true",
         "mkdir -p /var/log/openvpn /etc/openvpn/oxblood/ccd",
         "chmod 700 /etc/openvpn/oxblood && chmod 600 /etc/openvpn/oxblood/server.key",
         "systemctl daemon-reload",
@@ -232,7 +299,14 @@ def build_openvpn_gateway_files_and_commands(
         "systemctl is-active --quiet oxblood-openvpn",
         f"iptables -t nat -A POSTROUTING -s {OPENVPN_RED_NET} -j MASQUERADE || true",
         f"iptables -t nat -A POSTROUTING -s {OPENVPN_BLUE_NET} -j MASQUERADE || true",
-        *build_forward_rules(red_cidrs, blue_cidrs, interface="tun0"),
+        *build_forward_rules(
+            red_cidrs,
+            blue_cidrs,
+            interface="tun0",
+            red_net=OPENVPN_RED_NET,
+            blue_net=OPENVPN_BLUE_NET,
+            drop_net=OPENVPN_NET,
+        ),
     ]
     return files, commands
 

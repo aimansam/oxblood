@@ -435,7 +435,11 @@ class BaselineMixin(RunnerBase):
                 await self._adapter.apply_guest_seed(
                     baseline.pve_vmid,
                     baseline.pve_node,
-                    SeedSpec(role=asset.role, runcmd=list(restore_commands)),
+                    SeedSpec(
+                        role=asset.role,
+                        runcmd=list(restore_commands),
+                        timeout_seconds=180,
+                    ),
                 )
             state = await self._adapter.get_vm_state(baseline.pve_vmid, baseline.pve_node)
         asset.pve_vmid = baseline.pve_vmid

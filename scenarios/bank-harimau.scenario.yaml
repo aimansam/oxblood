@@ -4,8 +4,8 @@ metadata:
   name: bank-harimau
   title: "Bank Harimau"
   organization: "Bank Harimau"
-  summary: "Participants bring their own machines over WireGuard; Red pivots from the DMZ through a normal workstation into AD while Blue traces and contains the movement."
-  version: 11
+  summary: "Participants bring their own machines over OpenVPN; Red pivots from the DMZ through a normal workstation into AD while Blue traces and contains the movement."
+  version: 12
   difficulty: advanced
   duration_min: 120
   tags:
@@ -27,13 +27,17 @@ spec:
     red:
       vlan: public_vlan
       routes: [public_vlan]
+      dns: [10.30.10.40]
+      search: [bankharimau.lab]
     blue:
       vlan: internal_vlan
       routes: [internal_vlan, backup_vlan]
+      dns: [10.30.40.40]
+      search: [bankharimau.lab, oxblood.lab]
 
   attack_path:
     - asset: dmz_gateway
-      goal: "leaked service credential in the DMZ web app"
+      goal: "DMZ web challenges: internal chat leaks Webmin admin auth; authenticated CMDI escapes Docker to capture the host flag and domain pivot credential"
     - asset: normal_workstation
       goal: "WinRM pivot into the internal VLAN"
     - asset: dc01
@@ -45,23 +49,27 @@ spec:
 
   play_guide:
     red:
-      - "Connect your own machine to the WireGuard range and reach the DMZ gateway."
-      - "Enumerate the DMZ web service for the leaked service credential."
+      - "Connect your own machine to the OpenVPN range and reach the DMZ gateway."
+      - "Exploit the public corporate sites and internal-only app chain; recover the host-only flag and domain pivot credential."
       - "Pivot into the internal VLAN and compromise the normal workstation."
       - "Use the workstation's lateral-move credential to reach the domain controller."
     blue:
-      - "Connect your own machine to the internal WireGuard range."
+      - "Connect your own machine to the internal OpenVPN range."
       - "Sign in to the domain controller with the investigation account."
       - "Correlate DC Security and workstation logs to trace the attack."
       - "Trace the pivot and lateral movement, then contain the backup path."
 
   vulnerabilities:
     - asset: dmz_gateway
-      issue: "Leaked service credential"
+      issue: "Public unauth-RCE sites and internal challenge chain"
       detail: >
-        The DMZ web app embeds the API key (X-API-Key: oxblood-admin-2024) in an HTML comment on
-        the index page. Authenticated GET /api/config returns the domain service-account
-        credential (svc_app / AppSvc@2024!) and POST /api/exec runs commands as root.
+        Public careers (WordPress + WP File Manager 6.0, CVE-2020-25213) and investors
+        (Drupal 7.57, CVE-2018-7600) provide unauthenticated RCE. Internal-only Rocket.Chat
+        (CVE-2021-48022) leaks the Webmin admin credential and domain service-account pivot
+        credential (svc_app / AppSvc@2024!) from GENERAL. Webmin 2.104 (CVE-2024-12828) gives
+        authenticated root CMDI; its Docker socket allows escape to the host flag. Cacti
+        1.2.22 (CVE-2022-46169) is an independent internal command-injection target. One flag
+        red-dmz-foothold exists only on the DMZ host.
     - asset: normal_workstation
       issue: "Stored lateral-move credential"
       detail: >
@@ -90,7 +98,8 @@ spec:
 
   objectives:
     red:
-      - "Foothold the DMZ gateway and pivot into the internal network."
+      - "Capture the host-only DMZ flag through the web challenge chain and pivot into the internal network."
+      - "Pivot into the internal network with the leaked service credential."
       - "Compromise the normal workstation and extract the lateral-move credential."
       - "Move laterally into the domain controller using the workstation credential."
       - "Reach the file server and backup server."
@@ -145,11 +154,13 @@ spec:
 
     - role: dmz_gateway
       kind: vm
-      template: tpl-debian-base
+      template: tpl-debian-dmz-web-2026.12.1
       networks: [public_vlan, internal_vlan]
       vm_name: DMZ01
+      restore_commands:
+        - "cd /opt/oxblood/dmz-web && COMPOSE_FILE=compose.registry.yaml docker compose --env-file .env up -d --pull never --no-build"
       resources:
-        ram_mb: 1024
+        ram_mb: 6144
 
     - role: normal_workstation
       kind: vm
@@ -266,7 +277,7 @@ spec:
       side: red
       value: "FLAG{dmz_foothold}"
       planted_on_role: dmz_gateway
-      objective: "Foothold the DMZ gateway and pivot into the internal network."
+      objective: "Capture the host-only DMZ flag through the web challenge chain and pivot into the internal network."
       decay_window_seconds: 3600
       base_points: 100
     - id: red-workstation-lateral
@@ -351,7 +362,7 @@ spec:
   validation:
     probes:
       - id: vpn-online
-        label: "WireGuard gateway is running"
+        label: "OpenVPN gateway is running"
         type: role_running
         role: vpn_gateway
       - id: dc-running
