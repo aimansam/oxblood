@@ -3050,10 +3050,21 @@ export interface components {
              */
             snapshot_name: string;
         };
+        /** BulkPlayerRow */
+        BulkPlayerRow: {
+            /** Name */
+            name: string;
+            /** Side */
+            side: string;
+            /** Team Id */
+            team_id?: number | null;
+        };
         /** BulkPlayers */
         BulkPlayers: {
             /** Names */
-            names: string[];
+            names?: string[] | null;
+            /** Rows */
+            rows?: components["schemas"]["BulkPlayerRow"][] | null;
             /**
              * Side
              * @default red

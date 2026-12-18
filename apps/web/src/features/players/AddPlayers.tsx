@@ -7,7 +7,7 @@ import { Select, Textarea } from '@/components/ui/field';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { type CreatedPlayer, teamsApi } from '../teams/api';
 import { Credentials } from './Credentials';
-import { groupRoster, parseRoster } from './parseRoster';
+import { parseRoster } from './parseRoster';
 import { addTestPlayers } from './testPlayers';
 
 export interface TeamTarget {
@@ -56,10 +56,11 @@ export function AddPlayers({ drillId, teams, maxParticipants, enrolled }: { dril
 
   const create = () =>
     act(async () => {
-      const made: CreatedPlayer[] = [];
-      for (const group of groupRoster(parsed.rows)) {
-        made.push(...(await teamsApi.bulkCreate(drillId, { names: group.names, side: group.side, team_id: group.teamId })).players);
-      }
+      const made = (
+        await teamsApi.bulkCreate(drillId, {
+          rows: parsed.rows.map((r) => ({ name: r.name, side: r.side, team_id: r.teamId ?? null })),
+        })
+      ).players;
       setCreated(made);
       setNames('');
     });

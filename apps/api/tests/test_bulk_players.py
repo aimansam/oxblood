@@ -13,7 +13,7 @@ from app.routers.drills_v2.participants import router
 from app.services.users import authenticate
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from .pgutil import isolated_engine
@@ -104,3 +104,96 @@ def test_it_refuses_what_does_not_fit_and_who_may_not(world):
         client.post(url, json={"names": ["a"], "side": "green"}, headers=admin()).status_code == 422
     )
     assert client.post(url, json={"names": []}, headers=admin()).status_code == 422
+
+
+def test_rows_create_people_across_teams_in_one_request(world):
+    client, maker = world
+
+    async def add_team():
+        async with maker() as db:
+            db.add(DrillTeam(drill_id=1, name="Bravo", position=2))
+            await db.commit()
+
+    run(add_team())
+    res = client.post(
+        "/api/v2/drills/1/participants/bulk",
+        json={
+            "rows": [
+                {"name": "Ana Smith", "side": "red", "team_id": 1},
+                {"name": "Ben Lee", "side": "red", "team_id": 2},
+                {"name": "Cara Jones", "side": "blue", "team_id": None},
+            ]
+        },
+        headers=admin(),
+    )
+    assert res.status_code == 201, res.text
+    players = res.json()["players"]
+    assert [p["team_id"] for p in players] == [1, 2, None]
+
+    async def check():
+        async with maker() as db:
+            parts = {p.user_id: p for p in (await db.execute(select(DrillParticipant))).scalars()}
+            users = {u.id: u.sub for u in (await db.execute(select(User))).scalars()}
+            by_sub = {users[uid]: p for uid, p in parts.items()}
+            alpha = await db.get(DrillTeam, 1)
+            bravo = await db.get(DrillTeam, 2)
+            return (
+                by_sub["ana.smith"].drill_team_id,
+                by_sub["ben.lee"].drill_team_id,
+                by_sub["cara.jones"].drill_team_id,
+                alpha.captain_user_id,
+                bravo.captain_user_id,
+            )
+
+    ana_team, ben_team, cara_team, alpha_captain, bravo_captain = run(check())
+    assert (ana_team, ben_team, cara_team) == (1, 2, None)
+    assert alpha_captain is not None and bravo_captain is not None
+
+
+def test_invalid_row_team_rolls_back_everything(world):
+    client, maker = world
+    res = client.post(
+        "/api/v2/drills/1/participants/bulk",
+        json={
+            "rows": [
+                {"name": "Ana Smith", "side": "red", "team_id": 1},
+                {"name": "Ben Lee", "side": "red", "team_id": 99},
+            ]
+        },
+        headers=admin(),
+    )
+    assert res.status_code == 404
+
+    async def count():
+        async with maker() as db:
+            return (
+                await db.scalar(select(func.count(User.id))),
+                await db.scalar(select(func.count(DrillParticipant.id))),
+            )
+
+    assert run(count()) == (1, 0)
+
+
+def test_enrolling_an_existing_account_can_place_it_on_a_team_atomically(world):
+    client, maker = world
+    res = client.post(
+        "/api/v2/drills/1/participants",
+        json={"user_id": 1, "role": "red", "team_id": 1},
+        headers=admin(),
+    )
+    assert res.status_code == 200, res.text
+    assert res.json()["team_id"] == 1
+
+    async def team_of_ana():
+        async with maker() as db:
+            row = (
+                await db.execute(
+                    select(DrillParticipant).where(
+                        DrillParticipant.drill_id == 1, DrillParticipant.user_id == 1
+                    )
+                )
+            ).scalar_one()
+            team = await db.get(DrillTeam, 1)
+            return row.drill_team_id, team.captain_user_id
+
+    assert run(team_of_ana()) == (1, 1)

@@ -135,3 +135,17 @@ export function describeAssignments(round: Round, teams: Team[]): { red: string[
 
 /** The round players are in right now, if any. */
 export const activeRound = (rounds: Round[] | undefined) => rounds?.find((r) => r.status === 'active');
+
+/** The side each team plays in the reference round: running round, else next pending, else last/default. */
+export function teamSides(teams: Team[], rounds: Round[] | undefined): Record<number, 'red' | 'blue'> {
+  const reference =
+    rounds?.find((r) => r.status === 'active') ??
+    rounds?.find((r) => r.status === 'pending') ??
+    rounds?.[rounds.length - 1];
+  return Object.fromEntries(
+    teams.map((team, i) => {
+      const side = (reference?.assignments?.[String(team.id)] as { side?: string } | undefined)?.side;
+      return [team.id, side === 'red' || side === 'blue' ? side : i < teams.length / 2 ? 'red' : 'blue'];
+    }),
+  );
+}

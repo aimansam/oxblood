@@ -11,6 +11,7 @@ from app.db.models import User
 from app.db.models_drill import (
     Drill,
     DrillParticipant,
+    DrillStatus,
 )
 from app.db.session import get_session
 from app.routers.drills_v2.competition import router
@@ -424,3 +425,47 @@ def test_format_sets_teams_rounds_layout_and_keep_accounts_in_one_call(api):
     # Once a range exists the format is locked.
     _set_env(maker, provision_run_id=5)
     assert client.put(url, json={"mode": "free"}, headers=ref()).status_code == 409
+
+
+def test_team_roster_mutations_are_locked_after_the_drill_ends(api):
+    client, maker = api
+    teams = setup_four_teams(client)
+    alpha = teams[0]["id"]
+    assert client.put(f"/api/v2/drills/1/teams/{alpha}/members/1", headers=ref()).status_code == 200
+    assert (
+        client.put(
+            f"/api/v2/drills/1/teams/{alpha}/captain", json={"user_id": 1}, headers=ref()
+        ).status_code
+        == 200
+    )
+
+    async def finish():
+        async with maker() as db:
+            drill = await db.get(Drill, 1)
+            drill.status = DrillStatus.COMPLETED
+            await db.commit()
+
+    run(finish())
+    assert (
+        client.post("/api/v2/drills/1/teams", json={"count": 4}, headers=ref()).status_code == 409
+    )
+    assert (
+        client.put(
+            f"/api/v2/drills/1/teams/{alpha}", json={"name": "Falcons"}, headers=ref()
+        ).status_code
+        == 409
+    )
+    assert client.put(f"/api/v2/drills/1/teams/{alpha}/members/2", headers=ref()).status_code == 409
+    assert (
+        client.delete(f"/api/v2/drills/1/teams/{alpha}/members/1", headers=ref()).status_code == 409
+    )
+    assert (
+        client.put(
+            f"/api/v2/drills/1/teams/{alpha}/captain", json={"user_id": 1}, headers=ref()
+        ).status_code
+        == 409
+    )
+    assert (
+        client.put("/api/v2/drills/1/matches", json={"mode": "shared"}, headers=ref()).status_code
+        == 409
+    )

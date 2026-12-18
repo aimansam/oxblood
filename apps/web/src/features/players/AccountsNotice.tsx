@@ -38,7 +38,7 @@ export function AccountsNotice({ drillId, status, env, isAdmin }: { drillId: num
           type="checkbox"
           className="mt-1"
           checked={!keep}
-          disabled={busy || finished}
+          disabled={busy || (finished && roster.length > 0)}
           onChange={(e) =>
             act(async () => {
               await http.put(`/api/v2/drills/${drillId}/accounts`, { keep: !e.target.checked });
@@ -48,7 +48,7 @@ export function AccountsNotice({ drillId, status, env, isAdmin }: { drillId: num
         />
         <span>
           <b className="font-medium">Destroy the accounts made for this exercise</b> when its range is cleaned up
-          <span className="block text-xs text-muted-foreground">Covers invite links, pasted names and test players. Accounts picked from the existing list are never removed. Each player's points are saved in a final roster first.</span>
+          <span className="block text-xs text-muted-foreground">Covers pasted names, test players and other accounts created for this exercise. Accounts picked from the existing list are never removed. Each player's points are saved in a final roster first.</span>
         </span>
       </label>
       {finished && isAdmin && !keep && roster.length === 0 && (

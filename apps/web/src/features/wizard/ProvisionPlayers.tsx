@@ -1,4 +1,4 @@
-import { useTeams } from '../competition/api';
+import { teamSides, useRounds, useTeams } from '../competition/api';
 import { AddPlayers, type TeamTarget } from '../players/AddPlayers';
 import { Progress } from '../players/Progress';
 import { useRoster } from '../teams/api';
@@ -7,10 +7,12 @@ import { useRoster } from '../teams/api';
 export function ProvisionPlayers({ drillId, maxParticipants, destroyAccounts }: { drillId: number; maxParticipants: number; destroyAccounts: boolean }) {
   const roster = useRoster(drillId);
   const teams = useTeams(drillId);
+  const rounds = useRounds(drillId);
   const teamList = teams.data ?? [];
   const people = roster.data?.participants ?? [];
   const sideCount = (side: string) => people.filter((p) => String(p.role).toLowerCase() === side).length;
-  const targets: TeamTarget[] = teamList.map((t, i) => ({ id: t.id, name: t.name, members: t.member_count, side: i < teamList.length / 2 ? 'red' : 'blue' }));
+  const sides = teamSides(teamList, rounds.data);
+  const targets: TeamTarget[] = teamList.map((t) => ({ id: t.id, name: t.name, members: t.member_count, side: sides[t.id] ?? 'red' }));
 
   return (
     <section aria-label="Add players while the range builds" className="mt-6 space-y-3 border-t border-border pt-4">

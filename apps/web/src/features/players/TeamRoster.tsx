@@ -1,13 +1,12 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { toast } from 'sonner';
-import { http } from '@/api/http';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Select } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
-import { useRoster } from '../teams/api';
+import { teamsApi, useRoster } from '../teams/api';
 import { competitionApi, useMatchMode, useTeams } from '../competition/api';
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : 'Request failed');
@@ -32,6 +31,7 @@ export function TeamRoster({ drillId, scheduled, rosterEditable }: { drillId: nu
       await refresh();
     } catch (e) {
       toast.error(errText(e));
+      await refresh().catch(() => undefined);
     } finally {
       setBusy(false);
     }
@@ -53,9 +53,10 @@ export function TeamRoster({ drillId, scheduled, rosterEditable }: { drillId: nu
       const userId = Number(id);
       if (kind === 'new') {
         const candidate = candidates.find((c) => c.id === userId);
-        await http.post(`/api/v2/drills/${drillId}/participants`, { user_id: userId, role: candidate?.role ?? 'red' });
+        await teamsApi.assign(drillId, userId, candidate?.role === 'blue' ? 'blue' : 'red', teamId);
+      } else {
+        await competitionApi.assign(drillId, teamId, userId);
       }
-      await competitionApi.assign(drillId, teamId, userId);
       setPick((s) => ({ ...s, [teamId]: '' }));
     }, 'Player added');
 
@@ -94,7 +95,7 @@ export function TeamRoster({ drillId, scheduled, rosterEditable }: { drillId: nu
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
                 <span className="h-3 w-3 rounded-full" style={{ background: team.color ?? 'currentColor' }} aria-hidden />
-                <TeamName name={team.name} disabled={busy} onSave={(name) => act(() => competitionApi.renameTeam(drillId, team.id, name), 'Team renamed')} />
+                <TeamName name={team.name} disabled={busy || !rosterEditable} onSave={(name) => act(() => competitionApi.renameTeam(drillId, team.id, name), 'Team renamed')} />
               </CardTitle>
               <span className="text-xs text-muted-foreground">
                 {matchMode === 'separate' && <>Match {team.match_number} · </>}
@@ -125,8 +126,13 @@ export function TeamRoster({ drillId, scheduled, rosterEditable }: { drillId: nu
                           </Button>
                         )}
                         {rosterEditable && (
-                          <Button size="sm" variant="ghost" disabled={busy} onClick={() => act(() => competitionApi.unassign(drillId, team.id, m.user_id), 'Player removed')}>
-                            Remove
+                          <Button size="sm" variant="ghost" disabled={busy} onClick={() => act(() => competitionApi.unassign(drillId, team.id, m.user_id), 'Player removed from team')}>
+                            Remove from team
+                          </Button>
+                        )}
+                        {rosterEditable && (
+                          <Button size="sm" variant="ghost" disabled={busy} onClick={() => act(() => teamsApi.remove(drillId, m.user_id), 'Player removed from exercise')}>
+                            Remove from exercise
                           </Button>
                         )}
                       </span>
@@ -167,7 +173,7 @@ function TeamName({ name, disabled, onSave }: { name: string; disabled: boolean;
   const [value, setValue] = useState(name);
   if (!editing) {
     return (
-      <button className="text-left hover:underline" title="Rename" onClick={() => { setValue(name); setEditing(true); }}>
+      <button className="text-left hover:underline disabled:cursor-not-allowed disabled:no-underline disabled:opacity-70" title="Rename" disabled={disabled} onClick={() => { setValue(name); setEditing(true); }}>
         {name}
       </button>
     );

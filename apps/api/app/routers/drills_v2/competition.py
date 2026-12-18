@@ -42,6 +42,12 @@ router = APIRouter()
 _OPERATORS = (Role.ADMIN, Role.LEADER)
 # What a referee may record by hand. Flag and first-blood points come from the submission flow.
 _MANUAL_KINDS = {"award", "penalty", "report", "detection"}
+_ROSTER_EDITABLE_STATUSES = {DrillStatus.SCHEDULED, DrillStatus.ACTIVE, DrillStatus.PAUSED}
+
+
+def _require_roster_editable(drill) -> None:
+    if drill.status not in _ROSTER_EDITABLE_STATUSES:
+        raise HTTPException(status_code=409, detail="Roster is locked after the drill ends.")
 
 
 def _is_operator(token: TokenData | None) -> bool:
@@ -144,7 +150,11 @@ async def create_teams(
     db: AsyncSession = Depends(get_session),
     token: TokenData = Depends(require_role(*_OPERATORS)),
 ):
-    await _drill_or_404(db, drill_id)
+    drill = await _drill_or_404(db, drill_id)
+    if drill.status != DrillStatus.SCHEDULED:
+        raise HTTPException(
+            status_code=409, detail="Teams can only be created before the exercise starts."
+        )
     try:
         teams = await svc.ensure_teams(db, drill_id, body.count)
     except svc.TeamError as exc:
@@ -161,7 +171,8 @@ async def update_team(
     db: AsyncSession = Depends(get_session),
     token: TokenData = Depends(require_role(*_OPERATORS)),
 ):
-    await _drill_or_404(db, drill_id)
+    drill = await _drill_or_404(db, drill_id)
+    _require_roster_editable(drill)
     try:
         team = await svc.update_team(db, drill_id, team_id, name=body.name, color=body.color)
     except svc.TeamError as exc:
@@ -177,7 +188,8 @@ async def put_team_member(
     db: AsyncSession = Depends(get_session),
     token: TokenData = Depends(require_role(*_OPERATORS)),
 ):
-    await _drill_or_404(db, drill_id)
+    drill = await _drill_or_404(db, drill_id)
+    _require_roster_editable(drill)
     try:
         await svc.assign_member(db, drill_id, user_id, team_id)
     except svc.TeamError as exc:
@@ -194,6 +206,10 @@ async def put_match_mode(
 ):
     """Choose one shared range or one range copy per match. Only before a range is prepared."""
     drill = await _drill_or_404(db, drill_id)
+    if drill.status != DrillStatus.SCHEDULED:
+        raise HTTPException(
+            status_code=409, detail="The range layout is fixed once the exercise starts."
+        )
     if body.mode not in {"shared", "separate"}:
         raise HTTPException(status_code=422, detail="mode must be 'shared' or 'separate'.")
     if matches.run_ids(drill):
@@ -286,7 +302,8 @@ async def put_team_captain(
     db: AsyncSession = Depends(get_session),
     token: TokenData = Depends(require_role(*_OPERATORS)),
 ):
-    await _drill_or_404(db, drill_id)
+    drill = await _drill_or_404(db, drill_id)
+    _require_roster_editable(drill)
     try:
         team = await svc.set_captain(db, drill_id, team_id, body.user_id)
     except svc.TeamError as exc:
@@ -302,7 +319,8 @@ async def delete_team_member(
     db: AsyncSession = Depends(get_session),
     token: TokenData = Depends(require_role(*_OPERATORS)),
 ):
-    await _drill_or_404(db, drill_id)
+    drill = await _drill_or_404(db, drill_id)
+    _require_roster_editable(drill)
     row = await db.execute(
         select(DrillParticipant).where(
             DrillParticipant.drill_id == drill_id,

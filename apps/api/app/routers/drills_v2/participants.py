@@ -170,8 +170,23 @@ async def post_participant(
             status_code=422,
             detail=f"Account {user.sub!r} has role {user.role!r}; enroll it on the matching side.",
         )
+    team = None
+    if data.team_id is not None:
+        try:
+            team = await team_service.get_team(db, drill_id, data.team_id)
+        except team_service.TeamError as e:
+            raise HTTPException(status_code=404, detail=str(e)) from e
     try:
-        participant = await add_participant(db, drill_id, data.user_id, data.team_id, side)
+        participant = await add_participant(
+            db,
+            drill_id,
+            data.user_id,
+            None,
+            side,
+            drill_team_id=team.id if team else None,
+        )
+        if team is not None and await team_service.team_captain(db, team) is None:
+            await team_service.elect_captain(db, team)
         db.add(
             DrillEvent(
                 drill_id=drill_id,
@@ -183,15 +198,26 @@ async def post_participant(
             )
         )
         await db.commit()
-        return {"message": "Participant added", "participant_id": participant.id}
+        return {
+            "message": "Participant added",
+            "participant_id": participant.id,
+            "team_id": team.id if team else None,
+        }
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
 
 
+class BulkPlayerRow(BaseModel):
+    name: str
+    side: str = Field(pattern="^(red|blue)$")
+    team_id: int | None = None
+
+
 class BulkPlayers(BaseModel):
-    names: list[str] = Field(min_length=1, max_length=40)
+    names: list[str] | None = None
     side: str = Field(default="red", pattern="^(red|blue)$")
     team_id: int | None = None
+    rows: list[BulkPlayerRow] | None = None
 
 
 _PASSWORD_ALPHABET = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789"
@@ -350,13 +376,31 @@ async def post_participants_bulk(
         raise HTTPException(status_code=404, detail="Drill not found")
     if _roster_locked(drill):
         raise HTTPException(status_code=409, detail="Roster is locked after the drill ends.")
-    names = [n.strip() for n in data.names if n and n.strip()]
-    if not names:
+    entries: list[tuple[str, str, int | None]] = []
+    if data.rows is not None:
+        entries = [
+            (row.name.strip(), row.side, row.team_id)
+            for row in data.rows
+            if row.name and row.name.strip()
+        ]
+    elif data.names is not None:
+        entries = [
+            (name.strip(), data.side, data.team_id) for name in data.names if name and name.strip()
+        ]
+    if not entries:
         raise HTTPException(status_code=422, detail="Give at least one name.")
-    team = None
-    if data.team_id is not None:
-        team = await db.get(DrillTeam, data.team_id)
-        if team is None or team.drill_id != drill_id:
+    if len(entries) > 40:
+        raise HTTPException(status_code=422, detail="At most 40 players can be created at once.")
+    team_ids = {team_id for _, _, team_id in entries if team_id is not None}
+    teams: dict[int, DrillTeam] = {}
+    if team_ids:
+        rows = (
+            await db.execute(
+                select(DrillTeam).where(DrillTeam.drill_id == drill_id, DrillTeam.id.in_(team_ids))
+            )
+        ).scalars()
+        teams = {team.id: team for team in rows}
+        if len(teams) != len(team_ids):
             raise HTTPException(status_code=404, detail="Team not found in this drill.")
     enrolled = int(
         await db.scalar(
@@ -365,21 +409,26 @@ async def post_participants_bulk(
         or 0
     )
     limit = drill.max_participants or 10
-    if enrolled + len(names) > limit:
+    if enrolled + len(entries) > limit:
         raise HTTPException(
             status_code=409,
-            detail=f"{len(names)} players do not fit: {enrolled} of {limit} seats are taken.",
+            detail=f"{len(entries)} players do not fit: {enrolled} of {limit} seats are taken.",
         )
     taken: set[str] = set()
-    for base in {re.sub(r"[^a-z0-9]+", ".", n.lower()).strip(".")[:24] or "player" for n in names}:
+    for base in {
+        re.sub(r"[^a-z0-9]+", ".", name.lower()).strip(".")[:24] or "player"
+        for name, _, _ in entries
+    }:
         rows = await db.execute(select(User.sub).where(User.sub.like(f"{base}%")))
         taken.update(sub.lower() for sub in rows.scalars())
     created = [
-        await _enroll_new(db, drill_id, name, data.side, team, taken, token.sub) for name in names
+        await _enroll_new(db, drill_id, name, side, teams.get(team_id), taken, token.sub)
+        for name, side, team_id in entries
     ]
     await db.flush()
-    if team is not None and await team_service.team_captain(db, team) is None:
-        await team_service.elect_captain(db, team)
+    for team in teams.values():
+        if await team_service.team_captain(db, team) is None:
+            await team_service.elect_captain(db, team)
     await db.commit()
     return {"players": created}
 

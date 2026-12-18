@@ -356,6 +356,8 @@ async def add_participant(
     user_id: int,
     team_id: int | None = None,
     role: str = "participant",
+    *,
+    drill_team_id: int | None = None,
 ) -> DrillParticipant:
     """Add a participant to a drill."""
     drill = await get_drill(db, drill_id)
@@ -381,6 +383,7 @@ async def add_participant(
         team_id=team_id,
         role=role,
         status="registered",
+        drill_team_id=drill_team_id,
     )
     db.add(participant)
     await db.commit()

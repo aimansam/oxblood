@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { activeRound, describeAssignments } from './api';
+import { activeRound, describeAssignments, teamSides } from './api';
 import type { Round, Team } from './api';
 
 const teams = [
@@ -24,5 +24,14 @@ describe('competition helpers', () => {
     expect(activeRound(rounds)?.number).toBe(2);
     expect(activeRound([round(1, 'pending', {})])).toBeUndefined();
     expect(activeRound(undefined)).toBeUndefined();
+  });
+
+  it('uses the current round side and swaps with it', () => {
+    const rounds = [
+      round(1, 'finished', { '1': { side: 'red' }, '2': { side: 'red' }, '3': { side: 'blue' } }),
+      round(2, 'active', { '1': { side: 'blue' }, '2': { side: 'blue' }, '3': { side: 'red' } }),
+    ];
+    expect(teamSides(teams, rounds)).toEqual({ 1: 'blue', 2: 'blue', 3: 'red' });
+    expect(teamSides(teams, undefined)).toEqual({ 1: 'red', 2: 'red', 3: 'blue' });
   });
 });

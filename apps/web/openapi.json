@@ -87,16 +87,65 @@
         "title": "BuildBaselinesRequest",
         "type": "object"
       },
+      "BulkPlayerRow": {
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "side": {
+            "pattern": "^(red|blue)$",
+            "title": "Side",
+            "type": "string"
+          },
+          "team_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Team Id"
+          }
+        },
+        "required": [
+          "name",
+          "side"
+        ],
+        "title": "BulkPlayerRow",
+        "type": "object"
+      },
       "BulkPlayers": {
         "properties": {
           "names": {
-            "items": {
-              "type": "string"
-            },
-            "maxItems": 40,
-            "minItems": 1,
-            "title": "Names",
-            "type": "array"
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Names"
+          },
+          "rows": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/BulkPlayerRow"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rows"
           },
           "side": {
             "default": "red",
@@ -116,9 +165,6 @@
             "title": "Team Id"
           }
         },
-        "required": [
-          "names"
-        ],
         "title": "BulkPlayers",
         "type": "object"
       },

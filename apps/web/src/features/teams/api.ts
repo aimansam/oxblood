@@ -18,11 +18,19 @@ export interface CreatedPlayer {
 
 export const participantName = (p: Participant) => p.username || p.sub || `User ${p.user_id}`;
 
+export interface BulkCreateBody {
+  names?: string[];
+  side?: 'red' | 'blue';
+  team_id?: number | null;
+  rows?: { name: string; side: 'red' | 'blue'; team_id?: number | null }[];
+}
+
 export const teamsApi = {
   /** Accounts from a pasted list of names. Passwords come back once, in this response. Admin only. */
-  bulkCreate: (drillId: number, body: { names: string[]; side: 'red' | 'blue'; team_id?: number }) =>
+  bulkCreate: (drillId: number, body: BulkCreateBody) =>
     http.post<{ players: CreatedPlayer[] }>(`/api/v2/drills/${drillId}/participants/bulk`, body),
-  assign: (drillId: number, userId: number, role: 'red' | 'blue') => http.post<unknown>(`/api/v2/drills/${drillId}/participants`, { user_id: userId, role }),
+  assign: (drillId: number, userId: number, role: 'red' | 'blue', teamId?: number) =>
+    http.post<unknown>(`/api/v2/drills/${drillId}/participants`, { user_id: userId, role, ...(teamId !== undefined ? { team_id: teamId } : {}) }),
   remove: (drillId: number, userId: number) => http.delete<unknown>(`/api/v2/drills/${drillId}/participants/${userId}`),
 };
 
