@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-BANK_WEB_SEED_TIMEOUT = 420
+BANK_WEB_SEED_TIMEOUT = 900
 
 _ENV_DEFAULTS: dict[str, str] = {
     "COMPOSE_PROJECT_NAME": "oxblood-bank-web",

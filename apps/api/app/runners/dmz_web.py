@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 DMZ_WEB_TEMPLATE_PREFIX = "tpl-debian-dmz-web"
-DMZ_WEB_SEED_TIMEOUT = 420
+DMZ_WEB_SEED_TIMEOUT = 900
 
 _ENV_DEFAULTS: dict[str, str] = {
     "COMPOSE_PROJECT_NAME": "oxblood-dmz-web",

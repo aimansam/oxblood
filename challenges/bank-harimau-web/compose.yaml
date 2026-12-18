@@ -44,8 +44,8 @@ services:
       test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p\"$$MARIADB_ROOT_PASSWORD\" --silent"]
       interval: 5s
       timeout: 10s
-      retries: 40
-      start_period: 120s
+      retries: 60
+      start_period: 60s
     networks:
       - dmz_public
 
