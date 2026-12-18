@@ -13,6 +13,9 @@ bake_bridge: vmbr0
 cores: 4
 memory_mb: 6144
 disk_gb: 40
+compose_plugin:
+  version: v2.29.7
+  path: /usr/local/lib/docker/cli-plugins/docker-compose
 packages:
   - qemu-guest-agent
   - ca-certificates
@@ -22,7 +25,6 @@ packages:
   - git
   - python3
   - docker.io
-  - docker-compose-v2
   - jq
   - zstd
 stack_path: /opt/oxblood/dmz-web
