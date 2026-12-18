@@ -1,13 +1,14 @@
 # DMZ Web Challenge Plan — Bank Harimau
 
-Status: **local implementation and integration validation complete; live
-environment untouched**. Challenge source files exist under `challenges/dmz-web/`.
-Registry compose, image workflow, template metadata/cloud-init,
-clean-template/build/baseline/start/seed/export scripts and offline loader have
-been added. The full five-app stack seeded and ran locally; all five CVEs were
-exercised or verified at their vulnerability paths. No Docker images have been
-published, no template or baseline has been built, and no live DMZ, scenario or
-Proxmox environment has been changed.
+Status: **images published to GHCR, local integration validated, clean Proxmox
+template built; seeded baseline and scenario integration still pending**. Challenge
+source files exist under `challenges/dmz-web/`. Custom images were built/pushed by
+the `dmz-web-v2026.12.1` workflow (run 50257592284), all runtime images are
+available under private GHCR, and PVE VMID `150` has been converted to the clean
+template `tpl-debian-dmz-web-2026.12.1` containing the preloaded images and static
+stack with no seed, secrets, CA keys or flag. The full five-app stack seeded and
+ran locally; all five CVEs were exercised or verified at their vulnerability
+paths. No live DMZ drill, seeded baseline or scenario v12 has been created yet.
 
 This document is the authoritative plan for the DMZ web challenge stack, the
 open-source OxBlood deployment model, and the build/template/baseline/setup
@@ -411,11 +412,9 @@ challenges/dmz-web/baseline.manifest.example.json
 
 Still pending before live deployment:
 
-- run the image publish workflow and verify GHCR digests
-- build/validate clean template and automatic baseline on Proxmox
-- run a clean template build on a Proxmox host/runner
-- create and verify a local/private seeded baseline
-- integrate the runner/scenario v12 and validate against live DMZ VMs
+- validate clean template boot (build VM contents were validated before conversion)
+- create and verify a private/local seeded baseline on `DMZ01`
+- integrate the runner/scenario v12 (including DMZ-to-internal pivot credential handoff) and validate against live DMZ VMs
 - update OpenVPN DNS push and scenario docs
 - roll out clean-template/auto-baseline recipes to other Linux roles after DMZ validation; keep Windows/appliance builds local
 
