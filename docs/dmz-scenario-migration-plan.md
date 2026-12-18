@@ -1,6 +1,6 @@
 # DMZ Challenge Reassignment Plan — Hospital Pantai Damai & Bank Harimau
 
-Status: **Implemented, deployed, and baselines ready. CI image publish succeeded; clean shared template `tpl-debian-dmz-web-2026.12.2` built as PVE VM 155; bank-harimau v13 and hospital-pantai-damai v2 baselines are ready; `pve_setup.py check` passes (memory warning only: 20.4 GiB available vs 19.0 GiB needed).**
+Status: **Implemented, deployed, and baselines ready. CI image publish succeeded; clean shared template `tpl-debian-dmz-web-2026.12.2` built as PVE VM 157; bank-harimau v13 and hospital-pantai-damai v2 baselines are ready; `pve_setup.py check` passes (memory warning only: 20.4 GiB available vs 19.0 GiB needed).**
 Date: 2026-12-18  
 Revision: 2026-12-18 — updated per decisions: **all Bank Harimau web applications are public/external; CMDI hostname is `network.bankharimau.lab`; CMDI runs in Docker with a deliberate Docker-socket escape path; CI image/template builds are included; Bank Harimau uses Hack The Box style `user.txt` + `root.txt` flags; SQLi is a dead-end challenge that reveals no useful information, flags, or credentials.**
 
