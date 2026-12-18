@@ -54,7 +54,7 @@ scripts/install.sh
 ```
 
 The script takes no arguments and needs Docker with Compose v2. It creates `deploy/.env` (readable only by you) with a generated database
-password, token secret and first admin, builds and starts the stack, waits until it is ready, and prints the admin's
+password, token secret and first admin, pulls the published GHCR API image (falling back to a local build if needed), starts the stack, waits until it is ready, and prints the admin's
 password once. It never overwrites an existing `deploy/.env`, so running it again is safe. Then open
 <http://localhost:5000/app/>, sign in, and add your Proxmox host and API token under Settings.
 
@@ -63,8 +63,10 @@ image, the data and `deploy/.env`, after first writing a backup of the database 
 backup cannot be made, it deletes nothing.
 
 Prefer to do it by hand? `cp deploy/.env.example deploy/.env`, set `POSTGRES_PASSWORD`, `OXBLOOD_TOKEN_SECRET` and the
-`OXBLOOD_BOOTSTRAP_ADMIN_*` pair, then `docker compose -f deploy/docker-compose.yml up -d --build`. The bootstrap only
-creates an admin that does not exist yet; it never changes an existing password.
+`OXBLOOD_BOOTSTRAP_ADMIN_*` pair, then `docker compose -f deploy/docker-compose.yml pull api` and
+`docker compose -f deploy/docker-compose.yml up -d --no-build`. The default `OXBLOOD_API_IMAGE` is
+`ghcr.io/aimansam/oxblood:latest`; set `OXBLOOD_API_IMAGE=oxblood/api` and `OXBLOOD_API_TAG=dev` to build locally
+instead. The bootstrap only creates an admin that does not exist yet; it never changes an existing password.
 
 Three compose files, all under `deploy/`:
 

@@ -28,12 +28,16 @@ Run from the repo host with the API container available:
    Debian repository, clones the repository into `/opt/oxblood`, writes
    `/opt/oxblood/deploy/.env` (`0600`) from `deploy/.env` with control-VM
    overrides (`OXBLOOD_SCENARIOS_DIR=/workdir/scenarios` (the path inside the API container),
-   `OXBLOOD_SYNC_ON_STARTUP=true`, `OXBLOOD_REPO_ROOT=..`), then runs
-   `docker compose -f deploy/docker-compose.yml up -d --build`.
+   `OXBLOOD_SYNC_ON_STARTUP=true`, `OXBLOOD_REPO_ROOT=..`), writes the published image settings
+   (`OXBLOOD_API_IMAGE`, `OXBLOOD_API_TAG`), then runs `docker compose -f deploy/docker-compose.yml pull api`
+   followed by `up -d --no-build`. If the pull fails it falls back to a local `up -d --build`.
 4. Waits for `http://<ip>:5000/readyz`.
 
 Options: `--name`, `--vmid`, `--template`, `--bridge`, `--dns`, `--cores`,
-`--memory-mb`, `--disk-gb`, `--repo-url`, `--repo-ref`, `--recreate`. Secrets
+`--memory-mb`, `--disk-gb`, `--repo-url`, `--repo-ref`, `--image`, `--image-tag`, `--recreate`. The image
+defaults to `ghcr.io/aimansam/oxblood:latest`; pin an immutable `sha-<short>` or release tag for deployments.
+For later upgrades, update `OXBLOOD_API_TAG` in `/opt/oxblood/deploy/.env`, then run `pull api` and
+`up -d --no-build api`. Secrets
 are read from `deploy/.env` inside the API container and written only to the
 VM; they are never printed.
 

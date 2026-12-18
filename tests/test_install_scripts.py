@@ -28,7 +28,10 @@ case "$1" in
   compose)
     case "$2" in
       version) [ "${STUB_NO_COMPOSE:-0}" = 1 ] && exit 1; echo "v2.99.0" ;;
-      -f) case " $* " in *" up "*) [ "${STUB_UP_FAIL:-0}" = 1 ] && exit 1 ;; esac ;;
+      -f)
+        case " $* " in *" pull "*) [ "${STUB_PULL_FAIL:-0}" = 1 ] && exit 1 ;; esac
+        case " $* " in *" up "*) [ "${STUB_UP_FAIL:-0}" = 1 ] && exit 1 ;; esac
+        ;;
     esac ;;
   ps) case " ${STUB_CONTAINERS:-} " in *" $project "*) echo "abc123" ;; esac ;;
   volume) case " ${STUB_VOLUMES:-} " in *" $project "*) echo "${project}_postgres-data" ;; esac ;;
@@ -123,12 +126,17 @@ def test_install_creates_an_env_file_with_generated_secrets_and_starts(sandbox):
     assert values["POSTGRES_PASSWORD"] != "changeme" and len(values["POSTGRES_PASSWORD"]) == 32
     assert len(values["OXBLOOD_TOKEN_SECRET"]) == 64
     assert values["OXBLOOD_BOOTSTRAP_ADMIN_SUB"] == "admin"
+    assert values["OXBLOOD_API_IMAGE"] == "ghcr.io/aimansam/oxblood"
+    assert values["OXBLOOD_API_TAG"] == "latest"
     password = values["OXBLOOD_BOOTSTRAP_ADMIN_PASSWORD"]
     assert len(password) == 24
     assert len({values["POSTGRES_PASSWORD"], values["OXBLOOD_TOKEN_SECRET"], password}) == 3
     assert f"admin / {password}" in result.stdout
     assert "http://localhost:5000/app/" in result.stdout
-    assert any("docker-compose.yml up -d --build --wait" in c for c in calls(log))
+    seen = calls(log)
+    assert any("docker-compose.yml pull api" in c for c in seen)
+    assert any("docker-compose.yml up -d --no-build --wait" in c for c in seen)
+    assert not any("--build" in c for c in seen)
 
 
 def test_install_only_changes_the_four_secret_lines(sandbox):
@@ -166,6 +174,33 @@ def test_install_explains_a_failed_start(sandbox):
     result = run(INSTALL, env={**env, "STUB_UP_FAIL": "1"})
     assert result.returncode == 1
     assert "port 5000" in result.stderr
+
+
+def test_install_falls_back_to_local_build_when_pull_fails(sandbox):
+    env, log, _, _ = sandbox
+    result = run(INSTALL, env={**env, "STUB_PULL_FAIL": "1"})
+    assert result.returncode == 0, result.stderr
+    assert "falling back to a local build" in result.stdout
+    seen = calls(log)
+    assert any("docker-compose.yml pull api" in c for c in seen)
+    assert any("docker-compose.yml up -d --build --wait" in c for c in seen)
+
+
+def test_install_can_disable_the_local_build_fallback(sandbox):
+    env, log, _, _ = sandbox
+    result = run(INSTALL, env={**env, "STUB_PULL_FAIL": "1", "OXBLOOD_NO_BUILD_FALLBACK": "1"})
+    assert result.returncode == 1
+    assert "could not pull" in result.stderr
+    assert not any(" up " in f" {c} " for c in calls(log))
+
+
+def test_install_uses_local_build_for_a_local_image_override(sandbox):
+    env, log, _, _ = sandbox
+    result = run(INSTALL, env={**env, "OXBLOOD_API_IMAGE": "oxblood/api", "OXBLOOD_API_TAG": "dev"})
+    assert result.returncode == 0, result.stderr
+    seen = calls(log)
+    assert not any(" pull " in f" {c} " for c in seen)
+    assert any("docker-compose.yml up -d --build --wait" in c for c in seen)
 
 
 def test_install_needs_compose_v2(sandbox):
@@ -267,3 +302,11 @@ def test_cleanup_keeps_an_image_that_is_still_in_use(sandbox):
     result = run(CLEANUP, env={**env, **FULL, "STUB_IMAGE_RM_FAIL": "1"})
     assert result.returncode == 0
     assert "Kept the image" in result.stdout
+
+
+def test_cleanup_removes_the_configured_pulled_image(sandbox):
+    env, log, env_file, _ = sandbox
+    env_file.write_text("OXBLOOD_API_IMAGE=ghcr.io/aimansam/oxblood\nOXBLOOD_API_TAG=sha-abc1234\n")
+    result = run(CLEANUP, env={**env, **FULL})
+    assert result.returncode == 0, result.stderr
+    assert any("image rm ghcr.io/aimansam/oxblood:sha-abc1234" in c for c in calls(log))

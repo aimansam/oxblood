@@ -45,6 +45,26 @@ def test_parse_ip_requires_ipv4() -> None:
         pve_control._parse_ip("fd00::1")
 
 
+def test_render_control_env_applies_image_overrides() -> None:
+    source = "POSTGRES_PASSWORD=secret\nOXBLOOD_TOKEN_SECRET=tok\n"
+    rendered = pve_control.render_control_env(
+        source,
+        overrides={
+            "OXBLOOD_API_IMAGE": "ghcr.io/aimansam/oxblood",
+            "OXBLOOD_API_TAG": "sha-abc1234",
+        },
+    )
+    assert "OXBLOOD_API_IMAGE=ghcr.io/aimansam/oxblood" in rendered
+    assert "OXBLOOD_API_TAG=sha-abc1234" in rendered
+
+
+def test_compose_start_script_pulls_and_falls_back_to_build() -> None:
+    script = pve_control._compose_start_script()
+    assert "docker compose -f deploy/docker-compose.yml pull api" in script
+    assert "up -d --no-build --wait" in script
+    assert "up -d --build --wait" in script
+
+
 def test_bootstrap_script_contains_docker_repo_and_repo_clone() -> None:
     script = pve_control._bootstrap_script("https://github.com/aimansam/oxblood.git", "main")
     assert "download.docker.com/linux/debian" in script

@@ -13,13 +13,17 @@ no monitoring servers.
 ## Deploying
 
 The everyday stack lives in `deploy/docker-compose.yml`. Settings come from `deploy/.env` (git-ignored).
-`scripts/install.sh` creates it with generated secrets on the first run, starts the stack and waits until it is
-ready; it never overwrites an existing `deploy/.env`. By hand:
+`scripts/install.sh` creates it with generated secrets on the first run, pulls the published GHCR API image
+(`ghcr.io/aimansam/oxblood:<tag>`), starts the stack and waits until it is ready; it never overwrites an existing
+`deploy/.env`. It falls back to a local build if the pull fails (set `OXBLOOD_NO_BUILD_FALLBACK=1` to reject that,
+or `OXBLOOD_INSTALL_SOURCE=build` / a local `OXBLOOD_API_IMAGE=oxblood/api` to build locally). By hand:
 
     cp deploy/.env.example deploy/.env                 # first time only; set the secrets
-    docker compose -f deploy/docker-compose.yml up -d --build --remove-orphans
+    docker compose -f deploy/docker-compose.yml pull api
+    docker compose -f deploy/docker-compose.yml up -d --no-build --remove-orphans
 
-The API image builds the web UI in a first stage, so a rebuild ships UI changes too. On start the API
+The API image includes the web UI build; pulling a newer tag ships both API and UI changes. To build from the local
+checkout instead, set `OXBLOOD_API_IMAGE=oxblood/api` and `OXBLOOD_API_TAG=dev` and use `up -d --build`. On start the API
 applies any pending database migrations, then syncs the scenario catalog from `scenarios`. Check it:
 
     curl -s localhost:5000/readyz          # {"status":"ok","checks":{"postgres":"ok"}}
@@ -32,7 +36,8 @@ archives the scenario, removes its snapshot baselines and can optionally remove
 auto-bake templates used only by it. For the full PVE prep flow and CLI scripts
 (`scripts/pve_setup.sh`, `scripts/pve_cleanup.sh`) see `docs/pve-setup-plan.md`.
 
-**Upgrading.** Back up first (`scripts/backup_db.sh`, see `deploy/backup/README.md`), then run the command above.
+**Upgrading.** Back up first (`scripts/backup_db.sh`, see `deploy/backup/README.md`), pull the new image tag and
+recreate the API (`docker compose -f deploy/docker-compose.yml pull api && docker compose -f deploy/docker-compose.yml up -d --no-build api`).
 `--remove-orphans` removes containers that earlier versions started and the current compose file no longer
 defines. It never removes volumes; old ones such as `oxblood-cyber-drill_redis-data` stay until you
 `docker volume rm` them. To go back, restore the dump and run the previous commit.
@@ -45,7 +50,7 @@ team competition, on port 5050 (see the README). It needs no `.env` and keeps no
     scripts/cleanup.sh
 
 No arguments, no questions. It removes this project's containers, network and data volumes for the everyday stack and
-the demo, the built `oxblood/api` image, and `deploy/.env`. Since that deletes the database, it writes a backup first
+the demo, the configured API image (default `oxblood/api:dev`) and `deploy/.env`. Since that deletes the database, it writes a backup first
 to `~/oxblood-backups/oxblood-<date>.sql.gz` (set `OXBLOOD_BACKUP_DIR` to put it elsewhere). If the database is
 stopped it starts it just long enough to dump it, and if the dump cannot be made or is empty it stops **before
 deleting anything**. The image is kept if something else still uses it, and the production stack is never touched.

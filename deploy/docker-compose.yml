@@ -9,7 +9,7 @@ services:
     build:
       context: ..
       dockerfile: apps/api/Dockerfile
-    image: oxblood/api:dev
+    image: ${OXBLOOD_API_IMAGE:-oxblood/api}:${OXBLOOD_API_TAG:-dev}
     container_name: oxblood-api
     restart: unless-stopped
     ports:

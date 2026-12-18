@@ -3,7 +3,7 @@
 #
 #   scripts/cleanup.sh
 #
-# It removes the everyday stack and the demo stack (containers, network, data volumes), the built image and
+# It removes the everyday stack and the demo stack (containers, network, data volumes), the API image and
 # deploy/.env. Because that deletes the database, it first writes a backup of it to ~/oxblood-backups
 # (override with OXBLOOD_BACKUP_DIR) and stops without deleting anything if that backup cannot be made.
 # Only this project's resources are touched. The production stack (docker-compose.production.yaml) is never
@@ -26,7 +26,17 @@ DEV_PROJECT=oxblood-cyber-drill
 DEMO_FILE="$DEPLOY/docker-compose.demo.yml"
 DEMO_PROJECT=oxblood-demo
 DB_CONTAINER=oxblood-postgres
-IMAGE=oxblood/api:dev
+env_value() {
+  local key="$1"
+  [ -f "$ENV_FILE" ] || return 0
+  grep -m1 "^${key}=" "$ENV_FILE" 2>/dev/null | cut -d= -f2- | tr -d '\r' |
+    sed -E 's/[[:space:]]+#.*$//; s/^[[:space:]]+//; s/[[:space:]]+$//' || true
+}
+
+IMAGE_REPO="$(env_value OXBLOOD_API_IMAGE)"
+IMAGE_TAG="$(env_value OXBLOOD_API_TAG)"
+IMAGE="${IMAGE_REPO:+${IMAGE_REPO}:${IMAGE_TAG:-latest}}"
+IMAGE="${IMAGE:-oxblood/api:dev}"
 
 say() { printf '%s\n' "$*"; }
 die() { printf 'error: %s\n' "$*" >&2; exit 1; }

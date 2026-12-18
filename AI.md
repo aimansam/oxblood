@@ -55,8 +55,10 @@ Short, repeatable workflow for making changes in this repo with minimal rework. 
    ```
 
 7. **Update the control VM for runtime changes.** A committed/pushed change is not deployed until the
-   control VM has the new source and the API image is rebuilt/restarted (the image includes the web
-   build). Docs-only changes do not need a VM rebuild. See the control VM section below.
+   control VM pulls the published GHCR API image (which includes the web build; wait for `Publish image`
+   to finish first) and restarts the API. Setup scripts and the control VM pull from
+   `ghcr.io/aimansam/oxblood:<tag>` by default, with local build as a fallback. Docs-only changes do not
+   need a VM rebuild. See the control VM section below.
 
 ## Important repo invariants and gotchas
 
@@ -180,46 +182,70 @@ IP addresses or credentials in this repo.
 - Checkout: `/opt/oxblood`
 - App is served on port `5000` (`/app/`); API health is `/healthz`
 
-The API image builds the React UI in a first stage, so rebuilding `api` ships both backend and web
-changes. Never deploy with `git reset --hard` on the control VM because `/opt/oxblood` has
+The API image is built and published to GHCR by `.github/workflows/release.yml` on `main`
+(`sha-<short>`, `main`, `latest`) and `v*` tags (`vX.Y.Z`, `X.Y`, `latest`). It builds the React UI in
+a first stage, so pulling the image ships both backend and web changes. `scripts/install.sh`,
+`tools/pve_control.py`, and the control VM pull from GHCR by default; they fall back to a local build
+if the pull fails. Never deploy with `git reset --hard` on the control VM because `/opt/oxblood` has
 deployment-local modifications and an existing `deploy/.env`.
 
-Typical flow:
+Typical control VM deploy flow:
 
 1. Add a temporary SSH public key to the control VM through the PVE host's QGA interface, or use the
    existing operator SSH path.
-2. Fetch and apply only the files changed by the commit (do not reset unrelated local changes):
+2. Wait for `Publish image` to finish for the target commit, then fetch and apply only the
+   config/compose/scenario files changed by the commit (do not reset unrelated local changes):
 
    ```bash
    ssh root@<control-vm> '
      cd /opt/oxblood &&
      git fetch origin main &&
-     git checkout origin/main -- <changed paths...>
+     git checkout origin/main -- <changed non-image paths...>
    '
    ```
 
-3. Rebuild and restart the API, then verify health and UI:
+3. Pin the immutable image tag in `/opt/oxblood/deploy/.env` (preserve all secrets and other values):
+
+   ```bash
+   OXBLOOD_API_IMAGE=ghcr.io/aimansam/oxblood
+   OXBLOOD_API_TAG=sha-<short-commit>
+   ```
+
+4. Pull and restart the API from GHCR, then verify health, UI, and favicon:
 
    ```bash
    ssh root@<control-vm> '
      cd /opt/oxblood &&
-     docker compose -f deploy/docker-compose.yml build api &&
-     docker compose -f deploy/docker-compose.yml up -d api &&
-     docker ps --format "{{.Names}} {{.Status}}" &&
+     docker compose -f deploy/docker-compose.yml pull api &&
+     docker compose -f deploy/docker-compose.yml up -d --no-build api &&
+     docker ps --format "{{.Names}} {{.Status}}" | grep oxblood &&
      curl -fsS http://localhost:5000/healthz &&
-     curl -fsS -o /dev/null -w "%{http_code}\n" http://localhost:5000/app/
+     curl -fsS -o /dev/null -w "%{http_code}\n" http://localhost:5000/app/ &&
+     curl -fsS -o /dev/null -w "%{http_code}\n" http://localhost:5000/app/favicon.svg
    '
    ```
 
-4. Remove the temporary SSH key from `/root/.ssh/authorized_keys` when done (the VM normally has an
+   If GHCR is unreachable, fall back explicitly with
+   `docker compose -f deploy/docker-compose.yml up -d --build api`.
+
+5. Remove the temporary SSH key from `/root/.ssh/authorized_keys` when done (the VM normally has an
    empty `authorized_keys`; add a key through the PVE host QGA only for the deploy, then remove it).
+
+Fresh setup scripts:
+- `scripts/install.sh`: pulls the published image by default (`OXBLOOD_API_IMAGE` /
+  `OXBLOOD_API_TAG` in `deploy/.env`, default `ghcr.io/aimansam/oxblood:latest`), with local build
+  fallback (`OXBLOOD_INSTALL_SOURCE=build` or a local image repo forces build;
+  `OXBLOOD_NO_BUILD_FALLBACK=1` rejects fallback).
+- `tools/pve_control.py` / `scripts/pve_setup.sh control setup`: renders the image values into the
+  control VM env, pulls first, and falls back to a local build if pull fails.
 
 Safety rules:
 - Do not disrupt live drill VMs or the running baseline; only restart the API container for a normal
   code deploy.
 - Preserve `/opt/oxblood/deploy/.env` and local deployment changes.
-- If backend or web code changed, syncing changed source files + rebuilding the image is required;
-  editing files alone does not affect the running container.
+- If backend or web code changed, wait for the new GHCR image and pull that immutable tag on the
+  control VM; syncing source files alone does not change the running container. Compose/config changes
+  still need their changed paths synced.
 - Do not commit credentials or secrets.
 
 ## Definition of done
@@ -230,5 +256,5 @@ Safety rules:
 - [ ] Web typecheck, lint, tests, build pass.
 - [ ] Changes committed and pushed to `main`.
 - [ ] CI green (and `Publish image` green for runtime changes).
-- [ ] If runtime behavior changed: control VM updated, image rebuilt/restarted, health verified,
-      temporary access removed.
+- [ ] If runtime behavior changed: published image pulled/restarted on the control VM (or local build
+      fallback), health/UI verified, temporary access removed.

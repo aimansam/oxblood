@@ -46,6 +46,8 @@ DEFAULT_REPO_URL = os.environ.get(
     "OXBLOOD_CONTROL_REPO_URL", "https://github.com/aimansam/oxblood.git"
 )
 DEFAULT_REPO_REF = os.environ.get("OXBLOOD_CONTROL_REPO_REF", "main")
+DEFAULT_IMAGE = os.environ.get("OXBLOOD_CONTROL_IMAGE", "ghcr.io/aimansam/oxblood")
+DEFAULT_IMAGE_TAG = os.environ.get("OXBLOOD_CONTROL_IMAGE_TAG", "latest")
 DEFAULT_ENV_FILE = Path(os.environ.get("OXBLOOD_CONTROL_ENV_FILE", "/workdir/deploy/.env"))
 REQUIRED_ENV = ("POSTGRES_PASSWORD", "OXBLOOD_TOKEN_SECRET")
 CONTROL_ENV_OVERRIDES = {
@@ -256,6 +258,20 @@ fi
 """
 
 
+def _compose_start_script() -> str:
+    """Pull the published API image, falling back to a local build if pull fails."""
+    compose = "docker compose -f deploy/docker-compose.yml"
+    return (
+        "cd /opt/oxblood && "
+        f"if {compose} pull api; then "
+        f"{compose} up -d --no-build --wait --wait-timeout 240; "
+        "else "
+        "echo 'warning: image pull failed; building locally' >&2 && "
+        f"{compose} up -d --build --wait --wait-timeout 240; "
+        "fi"
+    )
+
+
 def _http_ready(ip: str, *, timeout: float = 5.0) -> tuple[bool, str]:
     url = f"http://{ip}:5000/readyz"
     try:
@@ -322,7 +338,10 @@ def _setup(args: argparse.Namespace) -> int:
         print(f"error: env file not found: {env_path}", file=sys.stderr)
         return 2
     try:
-        rendered_env = render_control_env(env_path.read_text(encoding="utf-8"))
+        rendered_env = render_control_env(
+            env_path.read_text(encoding="utf-8"),
+            overrides={"OXBLOOD_API_IMAGE": args.image, "OXBLOOD_API_TAG": args.image_tag},
+        )
     except ValueError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
@@ -445,8 +464,8 @@ def _setup(args: argparse.Namespace) -> int:
         mode="600",
     )
 
-    print("[..] building and starting portal compose stack (may take several minutes)")
-    compose_script = "cd /opt/oxblood && docker compose -f deploy/docker-compose.yml up -d --build"
+    print("[..] pulling and starting portal compose stack (may take several minutes)")
+    compose_script = _compose_start_script()
     ready, code, out, err = pve_setup._qga_try_exec(
         client,
         node,
@@ -489,6 +508,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--disk-gb", type=int, default=40)
     parser.add_argument("--repo-url", default=DEFAULT_REPO_URL)
     parser.add_argument("--repo-ref", default=DEFAULT_REPO_REF)
+    parser.add_argument("--image", default=DEFAULT_IMAGE)
+    parser.add_argument("--image-tag", default=DEFAULT_IMAGE_TAG)
     parser.add_argument("--env-file", default=str(DEFAULT_ENV_FILE))
     parser.add_argument("--recreate", action="store_true")
     parser.add_argument("--yes", action="store_true", help="required for down")

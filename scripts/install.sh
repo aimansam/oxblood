@@ -4,9 +4,9 @@
 #   scripts/install.sh
 #
 # It creates deploy/.env with a generated database password, token secret and first admin (once; an existing
-# deploy/.env is never touched), builds and starts the stack on http://localhost:5000/app/, waits until it is ready
-# and prints the admin password. Running it again is safe. Proxmox credentials are entered in the web UI under
-# Settings. Remove everything with scripts/cleanup.sh.
+# deploy/.env is never touched), pulls the published OxBlood image (with a local-build fallback) and starts the stack
+# on http://localhost:5000/app/, waits until it is ready and prints the admin password. Running it again is safe.
+# Proxmox credentials are entered in the web UI under Settings. Remove everything with scripts/cleanup.sh.
 set -euo pipefail
 
 if [ $# -ne 0 ]; then
@@ -48,6 +48,13 @@ set_var() {
   rm -f "$tmp"
 }
 
+env_value() {
+  local key="$1"
+  [ -f "$ENV_FILE" ] || return 0
+  grep -m1 "^${key}=" "$ENV_FILE" 2>/dev/null | cut -d= -f2- | tr -d '\r' |
+    sed -E 's/[[:space:]]+#.*$//; s/^[[:space:]]+//; s/[[:space:]]+$//' || true
+}
+
 wait_ready() {
   local i
   for i in $(seq 1 90); do
@@ -81,10 +88,39 @@ else
   say "Created $ENV_FILE (readable only by you) with generated secrets"
 fi
 
-# ---- build, start, wait
-say "Starting OxBlood (builds the image on first run; this can take a few minutes)..."
-docker compose -f "$COMPOSE_FILE" up -d --build --wait --wait-timeout 240 ||
+# ---- resolve image, pull/build, start, wait
+API_IMAGE="${OXBLOOD_API_IMAGE:-$(env_value OXBLOOD_API_IMAGE)}"
+API_TAG="${OXBLOOD_API_TAG:-$(env_value OXBLOOD_API_TAG)}"
+API_IMAGE="${API_IMAGE:-ghcr.io/aimansam/oxblood}"
+API_TAG="${API_TAG:-latest}"
+export OXBLOOD_API_IMAGE="$API_IMAGE" OXBLOOD_API_TAG="$API_TAG"
+
+INSTALL_SOURCE="${OXBLOOD_INSTALL_SOURCE:-}"
+if [ -z "$INSTALL_SOURCE" ]; then
+  case "$API_IMAGE" in
+    *.*/*) INSTALL_SOURCE=pull ;;
+    *) INSTALL_SOURCE=build ;;
+  esac
+fi
+
+failed_start() {
   die "the stack did not start. If a port is already in use, free port 5000 and run this again; otherwise see: docker compose -f $COMPOSE_FILE logs"
+}
+
+if [ "$INSTALL_SOURCE" = "build" ]; then
+  say "Starting OxBlood (building the image locally; this can take a few minutes)..."
+  docker compose -f "$COMPOSE_FILE" up -d --build --wait --wait-timeout 240 || failed_start
+else
+  say "Starting OxBlood (pulling ${API_IMAGE}:${API_TAG})..."
+  if docker compose -f "$COMPOSE_FILE" pull api; then
+    docker compose -f "$COMPOSE_FILE" up -d --no-build --wait --wait-timeout 240 || failed_start
+  elif [ "${OXBLOOD_NO_BUILD_FALLBACK:-0}" = "1" ]; then
+    die "could not pull ${API_IMAGE}:${API_TAG}; check GHCR access or set OXBLOOD_INSTALL_SOURCE=build"
+  else
+    say "Image pull failed; falling back to a local build..."
+    docker compose -f "$COMPOSE_FILE" up -d --build --wait --wait-timeout 240 || failed_start
+  fi
+fi
 wait_ready || die "OxBlood did not become ready; see: docker compose -f $COMPOSE_FILE logs api"
 
 say ""
