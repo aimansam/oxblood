@@ -509,7 +509,11 @@ async def create_drill_console(
         raise HTTPException(status_code=403, detail="Asset is not visible to your role")
     if not await _participant_can_access(db, drill_id, token, side):
         raise HTTPException(status_code=403, detail="You are not assigned to this drill")
-    if viewer is not None and str(viewer.role or "").lower() in {"red", "blue"} and side == "shared":
+    if (
+        viewer is not None
+        and str(viewer.role or "").lower() in {"red", "blue"}
+        and side == "shared"
+    ):
         raise HTTPException(
             status_code=403,
             detail="Shared range machines do not provide player console access.",
