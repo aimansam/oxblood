@@ -17,6 +17,7 @@ from app.runners.mock_adapter import MockProxmoxAdapter  # noqa: E402
 
 TEMPLATES = [
     "tpl-debian-base",
+    "tpl-debian-dmz-web-2026.12.2",
     "tpl-opnsense",
     "tpl-win2022-ad-auto",
     "tpl-win11-enterprise",

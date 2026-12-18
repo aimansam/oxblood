@@ -51,7 +51,7 @@ test('play a whole exercise: prepare, start, a player scores from the map, pause
     await expect(mission.getByText(/blue console/i)).toHaveCount(0); // a red player sees only red objectives
     const flagBox = player.getByLabel('Flag', { exact: true });
     await expect(flagBox).toBeVisible();
-    await flagBox.fill('FLAG{dmz_foothold}');
+    await flagBox.fill('FLAG{bank_web_user}');
     await player.getByRole('button', { name: 'Submit', exact: true }).click();
     await expect(player.getByText(/First blood! \+\d+ pts/)).toBeVisible({ timeout: 8_000 });
     await playerCtx.close();
