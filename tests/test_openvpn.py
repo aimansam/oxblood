@@ -12,8 +12,8 @@ from cryptography import x509
 def test_generate_run_openvpn_creates_valid_pki() -> None:
     server = openvpn.generate_run_openvpn()
     assert server["listen_port"] == 1194
-    assert server["red"]["ip"] == "10.200.10.2"
-    assert server["blue"]["ip"] == "10.200.20.2"
+    assert server["red"]["ip"] == "10.201.10.2"
+    assert server["blue"]["ip"] == "10.201.20.2"
     ca = x509.load_pem_x509_certificate(server["ca_cert"].encode())
     server_cert = x509.load_pem_x509_certificate(server["server_cert"].encode())
     red_cert = x509.load_pem_x509_certificate(server["red"]["cert"].encode())
@@ -30,15 +30,15 @@ def test_build_server_config_and_ccd_files() -> None:
     cfg = openvpn.build_server_config(server)
     assert "port 1194" in cfg
     assert "proto udp" in cfg
-    assert "server 10.200.0.0 255.255.0.0" in cfg
+    assert "server 10.201.0.0 255.255.0.0" in cfg
     assert "client-config-dir /etc/openvpn/oxblood/ccd" in cfg
     ccd = openvpn.build_ccd_files(server)
     assert set(ccd) == {
         "/etc/openvpn/oxblood/ccd/red",
         "/etc/openvpn/oxblood/ccd/blue",
     }
-    assert "ifconfig-push 10.200.10.2 255.255.0.0" in ccd["/etc/openvpn/oxblood/ccd/red"]
-    assert "ifconfig-push 10.200.20.2 255.255.0.0" in ccd["/etc/openvpn/oxblood/ccd/blue"]
+    assert "ifconfig-push 10.201.10.2 255.255.0.0" in ccd["/etc/openvpn/oxblood/ccd/red"]
+    assert "ifconfig-push 10.201.20.2 255.255.0.0" in ccd["/etc/openvpn/oxblood/ccd/blue"]
 
 
 def test_gateway_files_and_commands() -> None:
@@ -60,7 +60,7 @@ def test_gateway_files_and_commands() -> None:
     assert "/etc/openvpn/oxblood/ca.crt" in files
     assert "/etc/systemd/system/oxblood-openvpn.service" in files
     assert any("systemctl restart oxblood-openvpn" in c for c in commands)
-    assert any("MASQUERADE" in c and "10.200.10.0/24" in c for c in commands)
+    assert any("MASQUERADE" in c and "10.201.10.0/24" in c for c in commands)
     assert any("FORWARD" in c and "tun0" in c and "10.30.10.0/24" in c for c in commands)
     assert any("FORWARD" in c and "tun0" in c and "10.30.60.0/24" in c for c in commands)
     assert any("DROP" in c for c in commands)
