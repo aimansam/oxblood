@@ -58,6 +58,6 @@ as a separate document: the Reports page reads them from the scoreboard, the qua
 1. Change the model and add an Alembic migration. Before dropping a table, check the web app: a feature that
    writes it (the free-play Scoreboard writes `scores`, `score_history` and `first_bloods`) needs it even if no
    screen reads it. The test suite builds a PostgreSQL database from the migrations and
-   `tests/test_alembic.py` runs the full downgrade and upgrade; see [CLAUDE.md](../CLAUDE.md) for the test database.
+   `tests/test_alembic.py` runs the full downgrade and upgrade; see [AI.md](../AI.md) for the test database setup.
 2. A new table must be placed on a diagram in `tools/erd_data.py`; `tests/test_erd_data.py` fails until it is.
 3. Run `python3 tools/gen_diagrams.py` and commit the new `assets/diagrams/erd-*.png`.
