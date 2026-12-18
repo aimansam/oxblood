@@ -2,13 +2,13 @@
 
 ## Target
 
-- URL: `https://itadmin.bankharimau.lab:30251`
+- URL: `https://itadmin.pantaidamai.lab:30251`
 - Container: `itadmin-webmin`
 - Host bind: `${INTERNAL_IP}:30251` only
 - Stack: Webmin `2.104` with bundled Authentic Theme
 - CVE: **CVE-2024-12828**
 - Outcome: authenticated root command injection → Docker socket escape → host flag
-- Flag path: `/opt/oxblood/flags/red-dmz-foothold.txt` on the `DMZ01` host
+- Flag path: `/opt/oxblood/flags/red-hospital-portal.txt` on the `DMZ01` host
 
 ## Vulnerability
 
@@ -24,14 +24,14 @@ No Webmin credential is placed in the mission brief. It is seeded into the
 Rocket.Chat `GENERAL` room (see `writeups/03-chat-rocketchat.md`):
 
 ```text
-Webmin: https://itadmin.bankharimau.lab:30251
+Webmin: https://itadmin.pantaidamai.lab:30251
 webmin admin: <WEBMIN_ADMIN_USER> / <WEBMIN_ADMIN_PASSWORD>
 ```
 
 ## Exploit outline (lab)
 
 1. From internal VLAN, obtain the credential via Rocket.Chat CVE-2021-48022.
-2. Log in to `https://itadmin.bankharimau.lab:30251` as the seeded admin user.
+2. Log in to `https://itadmin.pantaidamai.lab:30251` as the seeded admin user.
 3. Trigger Webmin authenticated CGI command injection (CVE-2024-12828) to run
    commands as root inside the container.
 4. The container has:
@@ -42,7 +42,7 @@ webmin admin: <WEBMIN_ADMIN_USER> / <WEBMIN_ADMIN_PASSWORD>
 
 ```bash
 docker -H unix:///var/run/docker.sock run --rm -v /:/host alpine \
-  sh -c 'cat /host/opt/oxblood/flags/red-dmz-foothold.txt'
+  sh -c 'cat /host/opt/oxblood/flags/red-hospital-portal.txt'
 ```
 
 6. Submit the recovered flag through the OxBlood portal.

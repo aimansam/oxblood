@@ -4,10 +4,10 @@ metadata:
   name: hospital-pantai-damai
   title: Hospital Pantai Damai
   organization: Hospital Pantai Damai
-  summary: Participants bring their own machines over WireGuard; Red compromises the
-    hospital DMZ portal, pivots through a clinical workstation into AD and reaches
+  summary: Participants bring their own machines over OpenVPN; Red compromises the
+    hospital DMZ web stack, pivots through a clinical workstation into AD and reaches
     patient records and backups while Blue traces and contains the incident.
-  version: 1
+  version: 2
   difficulty: advanced
   duration_min: 120
   tags:
@@ -27,14 +27,24 @@ spec:
       vlan: public_vlan
       routes:
       - public_vlan
+      dns:
+      - 10.30.10.40
+      search:
+      - pantaidamai.lab
     blue:
       vlan: internal_vlan
       routes:
       - internal_vlan
       - backup_vlan
+      dns:
+      - 10.30.40.40
+      search:
+      - pantaidamai.lab
+      - pantai.lab
   attack_path:
   - asset: dmz_gateway
-    goal: leaked service credential in the hospital DMZ portal
+    goal: Hospital DMZ web challenge chain leaks Webmin admin auth and domain pivot
+      credential
   - asset: normal_workstation
     goal: WinRM pivot into the internal clinical VLAN
   - asset: dc01
@@ -45,16 +55,16 @@ spec:
     goal: rsync exfiltration of the hospital backup archives
   play_guide:
     red:
-    - Connect your own machine to the WireGuard range and reach the hospital DMZ portal.
-    - 'Enumerate the DMZ portal for the leaked service credential (X-API-Key: pantai-portal-2026;
-      GET /api/config returns svc_portal / PortalSvc@2026!).'
-    - Pivot into the internal VLAN and compromise clinical workstation WS01 (10.30.40.21);
-      read C:\oxblood\clin_user.txt for the lateral credential.
+    - Connect your own machine to the OpenVPN range and reach the hospital DMZ web
+      targets.
+    - Exploit the public hospital careers/investors sites and internal chat/NMS/Webmin
+      chain; recover the Webmin admin credential and host-only DMZ flag.
+    - Use the Rocket.Chat domain service-account leak (svc_portal / PortalSvc@2026!)
+      to compromise clinical workstation WS01 (10.30.40.21) and read C:\oxblood\clin_user.txt.
     - Use the clinical workstation credential to WinRM into DC01 (10.30.40.10), read
-      the flags under C:\oxblood\flags, then reach the patient records and hospital
-      backup servers.
+      flags under C:\oxblood\flags, then reach the patient records and backup servers.
     blue:
-    - Connect your own machine to the internal WireGuard range.
+    - Connect your own machine to the internal OpenVPN range.
     - Sign in to DC01 (10.30.40.10) with hos_admin / HospAdmin@2026! and collect the
       detection flags under C:\oxblood\flags.
     - Correlate DC Security and workstation logs to trace the hospital DMZ pivot and
@@ -62,11 +72,12 @@ spec:
     - Trace lateral movement and contain the patient-record and hospital-backup path.
   vulnerabilities:
   - asset: dmz_gateway
-    issue: Leaked hospital portal service credential
-    detail: 'The DMZ hospital portal embeds the API key (X-API-Key: pantai-portal-2026)
-      in an HTML comment on the index page. Authenticated GET /api/config returns
-      the domain service-account credential (svc_portal / PortalSvc@2026!) and POST
-      /api/exec runs commands as root.'
+    issue: Hospital DMZ web challenge chain
+    detail: Public WordPress/WP File Manager and Drupal sites provide unauthenticated
+      RCE. Internal Rocket.Chat leaks Webmin admin credentials and the hospital domain
+      pivot credential (svc_portal / PortalSvc@2026!). Webmin authenticated CMDI escapes
+      the Docker socket to read the host-only hospital flag. Cacti provides an independent
+      internal command-injection target with no flag.
   - asset: normal_workstation
     issue: Stored lateral-move credential
     detail: WS01 is domain-joined and holds a saved clinical domain credential (clin_user
@@ -92,7 +103,8 @@ spec:
     auto_baseline: true
   objectives:
     red:
-    - Foothold the hospital DMZ portal and pivot into the internal clinical network.
+    - Capture the host-only hospital DMZ flag through the web challenge chain and
+      pivot into the internal network.
     - Compromise clinical workstation WS01 and extract the lateral-move credential.
     - Move laterally into the domain controller using the clinical workstation credential.
     - Reach the patient records file server and hospital backup server.
@@ -150,13 +162,16 @@ spec:
       ram_mb: 2048
   - role: dmz_gateway
     kind: vm
-    template: tpl-debian-base
+    template: tpl-debian-dmz-web-2026.12.2
     networks:
     - public_vlan
     - internal_vlan
     vm_name: DMZ01
     resources:
-      ram_mb: 1024
+      ram_mb: 6144
+    restore_commands:
+    - cd /opt/oxblood/dmz-web && COMPOSE_FILE=compose.registry.yaml docker compose
+      --env-file .env up -d --pull never --no-build
   - role: normal_workstation
     kind: vm
     template: tpl-win11-enterprise
@@ -327,8 +342,8 @@ spec:
     side: red
     value: FLAG{hospital_dmz_foothold}
     planted_on_role: dmz_gateway
-    objective: Foothold the hospital DMZ portal and pivot into the internal clinical
-      network.
+    objective: Capture the host-only hospital DMZ flag through the web challenge chain
+      and pivot into the internal network.
     decay_window_seconds: 3600
     base_points: 100
   - id: red-hospital-workstation
@@ -417,7 +432,7 @@ spec:
   validation:
     probes:
     - id: vpn-online
-      label: WireGuard gateway is running
+      label: OpenVPN gateway is running
       type: role_running
       role: vpn_gateway
     - id: dc-running
@@ -440,7 +455,11 @@ spec:
       type: objectives_seeded
   seed:
     dmz:
-      api_key: pantai-portal-2026
+      web_domain: pantaidamai.lab
+      ad_domain: pantai.lab
+      webmin_user: root
+      webmin_password: W3bmin-It-Ops!2026
+      chat_room: GENERAL
       db_host: dc01.pantai.lab
       db_user: svc_portal
       db_pass: PortalSvc@2026!

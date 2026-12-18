@@ -2,7 +2,7 @@
 
 ## Target
 
-- URL: `https://careers.bankharimau.lab:17321`
+- URL: `https://careers.pantaidamai.lab:17321`
 - Container: `careers-wordpress`
 - Host bind: `${PUBLIC_IP}:17321` only
 - Stack: WordPress `6.4.3` with WP File Manager plugin `6.0`

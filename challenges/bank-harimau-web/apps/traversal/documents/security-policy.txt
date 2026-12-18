@@ -1,0 +1,35 @@
+Horizon Vault - Information Security Policy
+=============================================
+Document Version: 3.1
+Last Updated: September 2024
+Classification: Internal Use Only
+
+1. Purpose
+----------
+This policy establishes the security requirements for all Horizon Vault
+employees and contractors to protect company and customer data.
+
+2. Password Requirements
+------------------------
+- Minimum 12 characters
+- Must include uppercase, lowercase, numbers, and special characters
+- Passwords must be rotated every 90 days
+- No reuse of the last 10 passwords
+
+3. Data Handling
+----------------
+- All customer data must be encrypted at rest and in transit
+- PII must not be stored in logs or debug outputs
+- Data exports require manager approval
+
+4. Incident Reporting
+---------------------
+Report any suspected security incidents immediately to:
+  security@horizonvault.local
+  Emergency hotline: ext. 4911
+
+5. Acceptable Use
+-----------------
+- Company devices are for business use only
+- Unauthorized software installation is prohibited
+- Personal cloud storage services must not be used for company data

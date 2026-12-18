@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title><%= post.title %> - Pinnacle Press</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+    <nav class="navbar navbar-expand-lg navbar-dark bg-dark">
+        <div class="container">
+            <a class="navbar-brand fw-bold" href="/">
+                <span class="brand-icon">P</span>
+                Pinnacle Press
+            </a>
+            <div class="navbar-nav ms-auto">
+                <a class="nav-link" href="/">Articles</a>
+                <a class="nav-link" href="/about">About</a>
+                <a class="nav-link" href="/contact">Contact</a>
+            </div>
+        </div>
+    </nav>
+
+    <main class="container py-4">
+        <div class="row justify-content-center">
+            <div class="col-lg-8">
+                <article>
+                    <h1 class="mb-3"><%= post.title %></h1>
+                    <div class="post-meta mb-4">
+                        <span><%= post.author %></span>
+                        <span class="mx-2">&middot;</span>
+                        <span><%= post.date %></span>
+                    </div>
+                    <div class="post-content">
+                        <%- post.content %>
+                    </div>
+                </article>
+
+                <hr class="my-5">
+
+                <section class="comments-section">
+                    <div class="d-flex justify-content-between align-items-center mb-4">
+                        <h4>Comments (<%= comments.length %>)</h4>
+                        <button class="btn btn-sm btn-outline-danger" id="report-btn" data-post-id="<%= post.id %>">
+                            Report to Admin
+                        </button>
+                    </div>
+
+                    <div id="report-status" class="alert alert-info d-none" role="alert"></div>
+
+                    <div class="comment-form mb-4">
+                        <form action="/post/<%= post.id %>/comment" method="POST">
+                            <div class="mb-3">
+                                <input type="text" class="form-control" name="author" placeholder="Your name" required>
+                            </div>
+                            <div class="mb-3">
+                                <textarea class="form-control" name="body" rows="3" placeholder="Write a comment..." required></textarea>
+                            </div>
+                            <button type="submit" class="btn btn-primary">Post Comment</button>
+                        </form>
+                    </div>
+
+                    <% if (comments.length === 0) { %>
+                        <p class="text-muted">No comments yet. Be the first to share your thoughts!</p>
+                    <% } %>
+
+                    <% comments.forEach(comment => { %>
+                    <div class="comment-card mb-3">
+                        <div class="comment-header">
+                            <strong><%= comment.author %></strong>
+                            <small class="text-muted ms-2"><%= comment.created_at %></small>
+                        </div>
+                        <div class="comment-body"><%- comment.body %></div>
+                    </div>
+                    <% }) %>
+                </section>
+            </div>
+        </div>
+    </main>
+
+    <footer class="text-center text-muted py-4 border-top">
+        <small>&copy; 2024 Pinnacle Press. Independent tech journalism since 2018.</small>
+    </footer>
+
+    <script>
+        document.getElementById('report-btn').addEventListener('click', function() {
+            const postId = this.dataset.postId;
+            const status = document.getElementById('report-status');
+
+            this.disabled = true;
+            this.textContent = 'Reporting...';
+
+            fetch('/report', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+                body: 'post_id=' + encodeURIComponent(postId)
+            })
+            .then(r => r.json())
+            .then(data => {
+                status.classList.remove('d-none');
+                status.textContent = data.message || 'Report submitted.';
+                this.textContent = 'Reported';
+            })
+            .catch(() => {
+                status.classList.remove('d-none');
+                status.textContent = 'Report submitted.';
+                this.textContent = 'Reported';
+            });
+        });
+    </script>
+</body>
+</html>

@@ -2,7 +2,7 @@
 
 ## Target
 
-- URL: `https://nms.bankharimau.lab:25991`
+- URL: `https://nms.pantaidamai.lab:25991`
 - Container: `nms-cacti`
 - Host bind: `${INTERNAL_IP}:25991` only
 - Stack: Cacti `1.2.22` + MariaDB

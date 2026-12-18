@@ -9,8 +9,8 @@ set -a
 source ./.env
 set +a
 
-CHAT_HOST="chat.bankharimau.lab"
-CHAT_PORT="16373"
+CHAT_HOST="${CHAT_HOST:-chat.pantaidamai.lab}"
+CHAT_PORT="${CHAT_PORT:-16373}"
 CHAT_IP="${INTERNAL_IP:-10.30.40.40}"
 BASE_URL="https://${CHAT_HOST}:${CHAT_PORT}"
 
@@ -32,7 +32,7 @@ register_payload="$(python3 - <<PY
 import json
 print(json.dumps({
     "username": "${ROCKETCHAT_ADMIN_USER:-itadmin}",
-    "email": "${ROCKETCHAT_ADMIN_EMAIL:-itadmin@bankharimau.lab}",
+    "email": "${ROCKETCHAT_ADMIN_EMAIL:-itadmin@pantaidamai.lab}",
     "pass": "${ROCKETCHAT_ADMIN_PASSWORD}",
     "name": "IT Admin",
 }))
@@ -72,7 +72,7 @@ rm -f "${login_response_file}"
 message="$(python3 - <<PY
 import json
 text = (
-    "Webmin: https://itadmin.bankharimau.lab:30251\\n"
+    "Webmin: https://${WEBMIN_HOST:-itadmin.pantaidamai.lab}:${WEBMIN_PORT:-30251}\\n"
     "webmin admin: ${WEBMIN_ADMIN_USER:-root} / ${WEBMIN_ADMIN_PASSWORD}\\n"
     "Use the internal admin console for the NMS maintenance window."
 )
@@ -87,7 +87,7 @@ existing_history="$("${CURL[@]}" -fsS -G \
   --data-urlencode "roomId=${ROOM_ID}" \
   --data-urlencode "count=50" \
   "${BASE_URL}/api/v1/channels.history" 2>/dev/null || true)"
-if grep -q "Webmin: https://itadmin.bankharimau.lab:30251" <<<"${existing_history}"; then
+if grep -q "Webmin: https://${WEBMIN_HOST:-itadmin.pantaidamai.lab}:${WEBMIN_PORT:-30251}" <<<"${existing_history}"; then
   echo "Rocket.Chat already contains the seeded Webmin credential message."
 else
   echo "Posting seeded IT/admin message into ${ROOM_ID}..."

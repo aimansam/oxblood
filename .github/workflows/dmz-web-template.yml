@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Clean template version (default 2026.12.1)"
+        description: "Clean shared template version (default 2026.12.2)"
         required: false
-        default: "2026.12.1"
+        default: "2026.12.2"
 
 concurrency:
   group: dmz-web-template-${{ github.ref }}
@@ -36,6 +36,17 @@ jobs:
         run: |
           set -euo pipefail
           sudo env             VERSION="${VERSION}"             STACK_DIR="${STACK_DIR}"             GHCR_USER="${GHCR_USER}"             GHCR_READ_TOKEN="${GHCR_READ_TOKEN}"             GIT_SHA="${GIT_SHA}"             bash challenges/dmz-web/scripts/build-template.sh
+
+      - name: Build clean Bank Harimau stack contents
+        env:
+          VERSION: ${{ github.event.inputs.version }}
+          STACK_DIR: /opt/oxblood/bank-web
+          GHCR_USER: ${{ github.actor }}
+          GHCR_READ_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GIT_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          sudo env VERSION="${VERSION}" STACK_DIR="${STACK_DIR}" GHCR_USER="${GHCR_USER}" GHCR_READ_TOKEN="${GHCR_READ_TOKEN}" GIT_SHA="${GIT_SHA}" bash challenges/bank-harimau-web/scripts/build-template.sh
 
       - name: Record clean template summary
         env:

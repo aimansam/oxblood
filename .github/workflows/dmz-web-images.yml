@@ -1,13 +1,14 @@
-name: Publish DMZ web images
+name: Publish DMZ and Bank Harimau web images
 
 on:
   push:
     tags:
       - "dmz-web-v*"
+      - "bank-harimau-web-v*"
   workflow_dispatch:
     inputs:
       release_version:
-        description: "Version tag for edge/DNS images (default: derived from tag or 2026.12.1)"
+        description: "Version tag for edge/DNS images (default: derived from tag or 2026.12.2)"
         required: false
         default: ""
 
@@ -55,6 +56,30 @@ jobs:
             tag: 2.104
             build_args: |
               WEBMIN_VERSION=2.104
+          - name: bank-sqli
+            image: oxblood-bank-sqli
+            context: challenges/bank-harimau-web/apps/sqli
+            dockerfile: challenges/bank-harimau-web/apps/sqli/Dockerfile
+            tag: 1.0.0
+            build_args: ""
+          - name: bank-traversal
+            image: oxblood-bank-traversal
+            context: challenges/bank-harimau-web/apps/traversal
+            dockerfile: challenges/bank-harimau-web/apps/traversal/Dockerfile
+            tag: 1.0.0
+            build_args: ""
+          - name: bank-xss
+            image: oxblood-bank-xss
+            context: challenges/bank-harimau-web/apps/xss
+            dockerfile: challenges/bank-harimau-web/apps/xss/Dockerfile
+            tag: 1.0.0
+            build_args: ""
+          - name: bank-cmdi
+            image: oxblood-bank-cmdi
+            context: challenges/bank-harimau-web/apps/cmdi
+            dockerfile: challenges/bank-harimau-web/apps/cmdi/Dockerfile
+            tag: 1.0.0
+            build_args: ""
     steps:
       - uses: actions/checkout@v7
 
@@ -115,7 +140,7 @@ jobs:
             version="${GITHUB_REF_NAME#dmz-web-v}"
           fi
           if [[ -z "${version}" ]]; then
-            version="2026.12.1"
+            version="2026.12.2"
           fi
           echo "version=${version}" >> "$GITHUB_OUTPUT"
           echo "Building edge/DNS version ${version}"
@@ -162,16 +187,53 @@ jobs:
           provenance: true
           sbom: true
 
+      - name: Build and push Bank Harimau edge image
+        id: bank_edge
+        uses: docker/build-push-action@v6
+        with:
+          context: challenges/bank-harimau-web/infra/nginx
+          file: challenges/bank-harimau-web/infra/nginx/Dockerfile
+          push: true
+          platforms: linux/amd64
+          tags: ghcr.io/${{ github.repository_owner }}/oxblood-bank-edge:1.0.0
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.version=1.0.0
+          provenance: true
+          sbom: true
+
+      - name: Build and push Bank Harimau DNS image
+        id: bank_dns
+        uses: docker/build-push-action@v6
+        with:
+          context: challenges/bank-harimau-web/infra/dns
+          file: challenges/bank-harimau-web/infra/dns/Dockerfile
+          push: true
+          platforms: linux/amd64
+          tags: ghcr.io/${{ github.repository_owner }}/oxblood-bank-dns:1.0.0
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.version=1.0.0
+          provenance: true
+          sbom: true
+
       - name: Record digests
         env:
           EDGE_DIGEST: ${{ steps.edge.outputs.digest }}
           DNS_DIGEST: ${{ steps.dns.outputs.digest }}
+          BANK_EDGE_DIGEST: ${{ steps.bank_edge.outputs.digest }}
+          BANK_DNS_DIGEST: ${{ steps.bank_dns.outputs.digest }}
           VERSION: ${{ steps.version.outputs.version }}
         run: |
           {
             echo "### DMZ edge/DNS ${VERSION}"
             echo "- edge digest: \`${EDGE_DIGEST}\`"
             echo "- dns digest: \`${DNS_DIGEST}\`"
+            echo "### Bank Harimau edge/DNS 1.0.0"
+            echo "- bank edge digest: \`${BANK_EDGE_DIGEST}\`"
+            echo "- bank dns digest: \`${BANK_DNS_DIGEST}\`"
           } >> "$GITHUB_STEP_SUMMARY"
 
   mirror-upstreams:

@@ -2,7 +2,7 @@
   "name": "tpl-debian-dmz-web",
   "version": "2026.12.1",
   "template_vmid": 150,
-  "base_template": "tpl-debian-dmz-web-2026.12.1",
+  "base_template": "tpl-debian-dmz-web-2026.12.2",
   "scenario": "bank-harimau",
   "scenario_version": 12,
   "git_sha": "replace-with-commit-sha",

@@ -1,11 +1,11 @@
 # Clean DMZ web template metadata. Contains no scenario secrets or seeded state.
 name: tpl-debian-dmz-web
-version: "2026.12.1"
+version: "2026.12.2"
 kind: debian-cloud
 description: >
-  Clean Debian 12 DMZ web template with Docker/Compose, pinned GHCR images
-  and the static challenges/dmz-web stack. No seeded databases, credentials,
-  TLS private keys or flags.
+  Shared clean Debian 12 DMZ web template with Docker/Compose, pinned GHCR
+  images and static files for both hospital DMZ and Bank Harimau web stacks.
+  No seeded databases, credentials, TLS private keys or flags.
 base_image: debian-12-genericcloud-amd64.qcow2
 disk_storage: local-lvm
 upload_storage: local
@@ -27,7 +27,9 @@ packages:
   - docker.io
   - jq
   - zstd
-stack_path: /opt/oxblood/dmz-web
+stack_paths:
+  - /opt/oxblood/dmz-web
+  - /opt/oxblood/bank-web
 compose_file: compose.registry.yaml
 registry:
   host: ghcr.io
@@ -53,6 +55,13 @@ ports:
     - 10.30.40.40:16373/tcp
     - 10.30.40.40:30251/tcp
     - 10.30.40.40:25991/tcp
+  bank_public:
+    - 10.30.10.40:53/udp
+    - 10.30.10.40:53/tcp
+    - 10.30.10.40:31443/tcp
+    - 10.30.10.40:31444/tcp
+    - 10.30.10.40:31445/tcp
+    - 10.30.10.40:31446/tcp
 contains_flag: false
 contains_secrets: false
 seeded_state: false

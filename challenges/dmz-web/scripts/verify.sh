@@ -10,6 +10,17 @@ source ./.env
 set +a
 
 PUBLIC_IP="${PUBLIC_IP:-10.30.10.40}"
+WEB_DOMAIN="${WEB_DOMAIN:-pantaidamai.lab}"
+CAREERS_HOST="${CAREERS_HOST:-careers.${WEB_DOMAIN}}"
+INVESTORS_HOST="${INVESTORS_HOST:-investors.${WEB_DOMAIN}}"
+CHAT_HOST="${CHAT_HOST:-chat.${WEB_DOMAIN}}"
+WEBMIN_HOST="${WEBMIN_HOST:-itadmin.${WEB_DOMAIN}}"
+CACTI_HOST="${CACTI_HOST:-nms.${WEB_DOMAIN}}"
+CAREERS_PORT="${CAREERS_PORT:-17321}"
+INVESTORS_PORT="${INVESTORS_PORT:-24683}"
+CHAT_PORT="${CHAT_PORT:-16373}"
+WEBMIN_PORT="${WEBMIN_PORT:-30251}"
+CACTI_PORT="${CACTI_PORT:-25991}"
 INTERNAL_IP="${INTERNAL_IP:-10.30.40.40}"
 fail=0
 pass() { printf 'PASS: %s\n' "$*"; }
@@ -23,9 +34,9 @@ echo "== Containers =="
 docker compose ps
 
 echo "== Port bindings =="
-for mapping in "edge-public 17321 ${PUBLIC_IP}" "edge-public 24683 ${PUBLIC_IP}" \
-               "edge-internal 16373 ${INTERNAL_IP}" "edge-internal 30251 ${INTERNAL_IP}" \
-               "edge-internal 25991 ${INTERNAL_IP}"; do
+for mapping in "edge-public ${CAREERS_PORT} ${PUBLIC_IP}" "edge-public ${INVESTORS_PORT} ${PUBLIC_IP}" \
+               "edge-internal ${CHAT_PORT} ${INTERNAL_IP}" "edge-internal ${WEBMIN_PORT} ${INTERNAL_IP}" \
+               "edge-internal ${CACTI_PORT} ${INTERNAL_IP}"; do
   set -- ${mapping}
   svc="$1"; port="$2"; ip="$3"
   bound="$(docker compose port "${svc}" "${port}" 2>/dev/null || true)"
@@ -38,9 +49,9 @@ done
 
 echo "== DNS split-horizon =="
 if command -v dig >/dev/null 2>&1; then
-  pub_careers="$(dig +short @"${PUBLIC_IP}" careers.bankharimau.lab 2>/dev/null | head -1 || true)"
-  pub_chat="$(dig +short @"${PUBLIC_IP}" chat.bankharimau.lab 2>/dev/null | head -1 || true)"
-  int_chat="$(dig +short @"${INTERNAL_IP}" chat.bankharimau.lab 2>/dev/null | head -1 || true)"
+  pub_careers="$(dig +short @"${PUBLIC_IP}" ${CAREERS_HOST} 2>/dev/null | head -1 || true)"
+  pub_chat="$(dig +short @"${PUBLIC_IP}" ${CHAT_HOST} 2>/dev/null | head -1 || true)"
+  int_chat="$(dig +short @"${INTERNAL_IP}" ${CHAT_HOST} 2>/dev/null | head -1 || true)"
   [[ "${pub_careers}" == "${PUBLIC_IP}" ]] && pass "public DNS careers -> ${pub_careers}" || failmsg "public DNS careers -> '${pub_careers}'"
   [[ -z "${pub_chat}" ]] && pass "public DNS internal name NXDOMAIN" || failmsg "public DNS resolved internal chat -> '${pub_chat}'"
   [[ "${int_chat}" == "${INTERNAL_IP}" ]] && pass "internal DNS chat -> ${int_chat}" || failmsg "internal DNS chat -> '${int_chat}'"
@@ -59,11 +70,11 @@ check_url() {
     failmsg "${host}:${port} unexpected HTTP '${code}'"
   fi
 }
-check_url careers.bankharimau.lab 17321 "${PUBLIC_IP}"
-check_url investors.bankharimau.lab 24683 "${PUBLIC_IP}"
-check_url chat.bankharimau.lab 16373 "${INTERNAL_IP}"
-check_url itadmin.bankharimau.lab 30251 "${INTERNAL_IP}"
-check_url nms.bankharimau.lab 25991 "${INTERNAL_IP}"
+check_url ${CAREERS_HOST} ${CAREERS_PORT} "${PUBLIC_IP}"
+check_url ${INVESTORS_HOST} ${INVESTORS_PORT} "${PUBLIC_IP}"
+check_url ${CHAT_HOST} ${CHAT_PORT} "${INTERNAL_IP}"
+check_url ${WEBMIN_HOST} ${WEBMIN_PORT} "${INTERNAL_IP}"
+check_url ${CACTI_HOST} ${CACTI_PORT} "${INTERNAL_IP}"
 
 echo "== Docker socket isolation =="
 for svc in careers-wordpress investors-drupal chat-rocketchat nms-cacti itadmin-webmin; do

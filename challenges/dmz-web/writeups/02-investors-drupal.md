@@ -2,7 +2,7 @@
 
 ## Target
 
-- URL: `https://investors.bankharimau.lab:24683`
+- URL: `https://investors.pantaidamai.lab:24683`
 - Container: `investors-drupal`
 - Host bind: `${PUBLIC_IP}:24683` only
 - Stack: Drupal `7.57`
@@ -27,7 +27,7 @@ executes attacker-controlled code on the Drupal host.
 
 ## Exploit outline (lab)
 
-1. Confirm Drupal 7.57 on `investors.bankharimau.lab:24683`.
+1. Confirm Drupal 7.57 on `investors.pantaidamai.lab:24683`.
 2. Run a Drupalgeddon2 PoC against the site URL, for example the public
    `CVE-2018-7600` exploit scripts.
 3. Execute `id` or `hostname` to confirm code execution in the container.

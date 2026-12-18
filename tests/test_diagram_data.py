@@ -58,12 +58,10 @@ def test_hospital_pantai_damai_shares_bank_harimau_network_setup():
     bank = ranges["bank-harimau"]
     hospital = ranges["hospital-pantai-damai"]
     assert hospital.networks == bank.networks
-    assert [
-        (a.role, a.networks, a.count) for a in hospital.assets
-    ] == [(a.role, a.networks, a.count) for a in bank.assets]
-    for bank_asset, hospital_asset in zip(bank.assets, hospital.assets):
+    assert [(a.role, a.networks, a.count) for a in hospital.assets] == [
+        (a.role, a.networks, a.count) for a in bank.assets
+    ]
+    for bank_asset, hospital_asset in zip(bank.assets, hospital.assets, strict=True):
         if bank_asset.role == "dmz_gateway":
-            assert bank_asset.template == "tpl-debian-dmz-web-2026.12.1"
-            assert hospital_asset.template == "tpl-debian-base"
-        else:
-            assert hospital_asset.template == bank_asset.template
+            assert bank_asset.template == "tpl-debian-dmz-web-2026.12.2"
+        assert hospital_asset.template == bank_asset.template

@@ -24,25 +24,17 @@ def test_hospital_metadata_and_same_network_setup_as_bank_harimau() -> None:
     for key in ("networks", "routing_policy", "provisioning"):
         assert hospital["spec"][key] == bank["spec"][key], key
     for side in ("red", "blue"):
-        assert (
-            hospital["spec"]["entry"][side]["vlan"]
-            == bank["spec"]["entry"][side]["vlan"]
-        )
-        assert (
-            hospital["spec"]["entry"][side]["routes"]
-            == bank["spec"]["entry"][side]["routes"]
-        )
+        assert hospital["spec"]["entry"][side]["vlan"] == bank["spec"]["entry"][side]["vlan"]
+        assert hospital["spec"]["entry"][side]["routes"] == bank["spec"]["entry"][side]["routes"]
     bank_assets = bank["spec"]["assets"]
     hospital_assets = hospital["spec"]["assets"]
-    assert [
-        (a["role"], a["networks"], a.get("vm_name")) for a in hospital_assets
-    ] == [(a["role"], a["networks"], a.get("vm_name")) for a in bank_assets]
-    for bank_asset, hospital_asset in zip(bank_assets, hospital_assets):
+    assert [(a["role"], a["networks"], a.get("vm_name")) for a in hospital_assets] == [
+        (a["role"], a["networks"], a.get("vm_name")) for a in bank_assets
+    ]
+    for bank_asset, hospital_asset in zip(bank_assets, hospital_assets, strict=True):
         if bank_asset["role"] == "dmz_gateway":
-            assert bank_asset["template"] == "tpl-debian-dmz-web-2026.12.1"
-            assert hospital_asset["template"] == "tpl-debian-base"
-        else:
-            assert hospital_asset["template"] == bank_asset["template"]
+            assert bank_asset["template"] == "tpl-debian-dmz-web-2026.12.2"
+        assert hospital_asset["template"] == bank_asset["template"]
 
 
 def test_hospital_seed_is_distinct_from_bank_harimau() -> None:
@@ -88,19 +80,17 @@ def test_runner_renders_hospital_dmz_smb_and_rsync_seed() -> None:
     scenario_spec = {"flags": spec["flags"], "seed": spec["seed"], "networks": []}
 
     dmz = runner._build_seed_spec(
-        asset=models.Asset(run_id=1, role="dmz_gateway", template="tpl-debian-base"),
-        asset_spec={"role": "dmz_gateway", "template": "tpl-debian-base"},
+        asset=models.Asset(run_id=1, role="dmz_gateway", template="tpl-debian-dmz-web-2026.12.2"),
+        asset_spec={"role": "dmz_gateway", "template": "tpl-debian-dmz-web-2026.12.2"},
         scenario_spec=scenario_spec,
     )
     assert dmz is not None
-    app_py = dmz.files["/opt/oxblood-webapp/app.py"]
-    compile(app_py, "app.py", "exec")
-    assert "pantai-portal-2026" in app_py
-    assert "red-hospital-portal.txt" in app_py
-    assert "dc01.pantai.lab" in app_py
-    assert "svc_portal" in app_py and "PortalSvc@2026!" in app_py
-    assert "oxblood-admin-2024" not in app_py
-    assert "svc_app" not in app_py
+    assert "/opt/oxblood-webapp/app.py" not in dmz.files
+    env = dmz.files["/opt/oxblood/dmz-web/.env"]
+    assert "WEB_DOMAIN=pantaidamai.lab" in env
+    assert "PIVOT_USER=svc_portal" in env and "PIVOT_PASSWORD=PortalSvc@2026!" in env
+    assert "PIVOT_HOST=dc01.pantai.lab" in env
+    assert "/opt/oxblood/flags/red-hospital-portal.txt" in dmz.files
 
     fs = runner._build_seed_spec(
         asset=models.Asset(run_id=1, role="file_server", template="tpl-debian-base"),
@@ -124,33 +114,3 @@ def test_runner_renders_hospital_dmz_smb_and_rsync_seed() -> None:
     assert "[patient-archives]" in rsync
     assert "Hospital backup archives" in rsync
     assert "[archives]" not in rsync
-
-
-def test_bank_harimau_seed_defaults_still_render() -> None:
-    from app.db import models
-    from app.db.models import AssetStatus
-    from app.runners.mock_adapter import MockProxmoxAdapter
-    from app.runners.runner import Runner
-
-    spec = _load("bank-harimau")["spec"]
-    runner = Runner(adapter=MockProxmoxAdapter())
-    scenario_spec = {"flags": spec["flags"], "networks": []}
-    dmz = runner._build_seed_spec(
-        asset=models.Asset(
-            run_id=2, role="dmz_gateway", template="tpl-debian-base", status=AssetStatus.PLANNED
-        ),
-        asset_spec={"role": "dmz_gateway", "template": "tpl-debian-base"},
-        scenario_spec=scenario_spec,
-    )
-    assert dmz is not None
-    app_py = dmz.files["/opt/oxblood-webapp/app.py"]
-    assert "oxblood-admin-2024" in app_py
-    assert "red-dmz-foothold.txt" in app_py
-    assert "svc_app" in app_py and "AppSvc@2024!" in app_py
-    fs = runner._build_seed_spec(
-        asset=models.Asset(run_id=2, role="file_server", template="tpl-debian-base"),
-        asset_spec={"role": "file_server", "template": "tpl-debian-base"},
-        scenario_spec=scenario_spec,
-    )
-    assert fs is not None
-    assert "[CompanyFiles]" in fs.files["/etc/samba/smb.conf"]

@@ -677,7 +677,7 @@
           }
         },
         "seed": {
-          "description": "Scenario-specific values seeded into role services (DMZ portal, Samba share, rsyncd module). Defaults match the Bank Harimau seed.",
+          "description": "Scenario-specific values seeded into role services (DMZ web stacks, Samba share, rsyncd module).",
           "type": "object",
           "additionalProperties": false,
           "properties": {
@@ -698,6 +698,82 @@
                   "minLength": 1
                 },
                 "db_pass": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "web_domain": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "ad_domain": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "tls_cert_name": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "public_ip": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "internal_ip": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "internal_dns_upstream": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "webmin_user": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "webmin_password": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "chat_room": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "careers_host": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "investors_host": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "chat_host": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "webmin_host": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "cacti_host": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "careers_port": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "investors_port": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "chat_port": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "webmin_port": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "cacti_port": {
                   "type": "string",
                   "minLength": 1
                 }
@@ -730,6 +806,44 @@
                   "minLength": 1
                 },
                 "comment": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            },
+            "bank_web": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "web_domain": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "public_ip": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "internal_ip": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "user_flag_id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "root_flag_id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "pivot_host": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "pivot_user": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "pivot_password": {
                   "type": "string",
                   "minLength": 1
                 }

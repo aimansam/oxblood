@@ -1,0 +1,26 @@
+Horizon Vault - Product Team Meeting Notes
+============================================
+Date: October 15, 2024
+Attendees: J. Park, L. Chen, R. Ahmed, S. Novak
+
+Agenda
+------
+1. Q4 roadmap review
+2. Storage tier pricing update
+3. Customer feedback summary
+
+Key Decisions
+-------------
+- Enterprise tier will include 5TB base storage (up from 2TB)
+- Free tier upload limit stays at 500MB per file
+- New sharing permissions UI ships in sprint 23
+- API rate limiting to be revisited after load testing results
+
+Action Items
+------------
+- [ ] L. Chen: Finalize pricing model by Oct 22
+- [ ] R. Ahmed: Schedule load testing for Nov 1
+- [ ] S. Novak: Draft customer communication for tier changes
+- [ ] J. Park: Update roadmap deck for board presentation
+
+Next Meeting: October 22, 2024 @ 2:00 PM

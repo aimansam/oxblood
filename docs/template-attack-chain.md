@@ -14,7 +14,7 @@ different `spec.seed` block (DMZ portal key/DB credential, Samba share and rsync
 module), domain `pantai.lab`, Windows accounts/files and flag values.
 
 **Template set:** all Linux roles share `tpl-debian-base` (Debian 12 +
-`python3-flask`, `samba`, `rsync`, `wireguard-tools`, `openvpn`, `iptables`, `nftables`,
+`python3-flask`, `samba`, `rsync`, `openvpn`, `iptables`, `nftables`,
 `qemu-guest-agent`); WS01 uses `tpl-win11-enterprise`; DC01 uses
 `tpl-win2022-ad-auto`; the router uses `tpl-opnsense`. Templates only carry the
 base OS, packages and agent — role configuration below is seeded at runtime by
@@ -25,17 +25,17 @@ base OS, packages and agent — role configuration below is seeded at runtime by
 ## VPN01 — `tpl-debian-base`
 
 **Purpose:** the bring-your-own-machine entry. Participants connect their own laptops to the
-range over OpenVPN/WireGuard instead of using provisioned workstations.
+range over OpenVPN instead of using provisioned workstations.
 
-The runner seeds `/etc/wireguard/wg0.conf` and `/etc/openvpn/oxblood/server.conf` with a
-per-run server key/certificate and red and blue profiles. OpenVPN client profiles are issued as
+The runner seeds `/etc/openvpn/oxblood/server.conf` with a per-run server
+certificate and red and blue client certificates. OpenVPN client profiles are issued as
 `oxblood-<side>.ovpn` from `/api/v2/drills/{id}/openvpn-config`; set
 `OXBLOOD_OPENVPN_ENDPOINT=<reachable-host>:1194` so the profile includes the `remote` line.
 It enables IPv4 forwarding and masquerades each overlay. When the scenario declares an `entry`
 block it also installs per-side FORWARD rules: red peers reach only the red routes, blue peers
 reach only the blue routes, everything else is dropped.
 
-**Overlay:** red `10.200.10.0/24`, blue `10.200.20.0/24` (server `.1`, first peer `.2`).
+**Overlay:** OpenVPN red `10.201.10.0/24` / blue `10.201.20.0/24` (server `10.201.0.1`, first peer `.2`).
 **Networks:** dual-homed on `public_vlan` and `internal_vlan`.
 
 ---
@@ -50,9 +50,13 @@ qemu-guest-agent for the PowerShell phases.
 
 ---
 
-## DMZ01 — `tpl-debian-base`
+## DMZ01 — shared `tpl-debian-dmz-web-2026.12.2`
 
-**Attack surface:** HTTP port 80 (runtime-seeded Flask app)
+> **Update:** Bank Harimau now uses the `challenges/bank-harimau-web` stack
+> (all four challenge.zip apps public on `10.30.10.40`, CMDI Docker escape to
+> host `/root/root.txt`). Hospital Pantai Damai now uses the five-app
+> `challenges/dmz-web` stack on `pantaidamai.lab`. The legacy Flask description
+> below is retained as historical context only.
 
 **Networks:** dual-homed. `net0` is on the public network (where red VPN peers land) and `net1` is on
 `internal_vlan`. This is the pivot point: red has no route to the internal network except through this
@@ -193,7 +197,7 @@ internal_vlan source IP hitting the archives module — the final detection in t
 
 ## Blue evidence
 
-Blue connects its own machine into `internal_vlan` over WireGuard and signs in to DC01 with
+Blue connects its own machine into `internal_vlan` over OpenVPN and signs in to DC01 with
 `it_admin` to read the Windows Security / sysmon logs, then follows the pivot back through
 `normal_workstation`. This scenario has no dedicated Blue workstation, so the runner does not
 plant a static evidence bundle.

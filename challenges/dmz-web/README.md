@@ -1,10 +1,10 @@
-# DMZ Web Challenges — Bank Harimau
+# DMZ Web Challenges — Hospital Pantai Damai
 
-Five Dockerized web applications, all under `*.bankharimau.lab`:
+Five Dockerized web applications, all under `*.pantaidamai.lab`:
 
 - **Public** (`10.30.10.40`): two independent unauthenticated-RCE corporate sites.
 - **Internal only** (`10.30.40.40`): internal chat, Cacti, and Webmin.
-- **One flag**, on the `DMZ01` host only: `/opt/oxblood/flags/red-dmz-foothold.txt`.
+- **One flag**, on the `DMZ01` host only: `/opt/oxblood/flags/red-hospital-portal.txt`.
 
 The stack is prepared in files only. **Nothing has been deployed to the live DMZ.**
 The authoritative design and build/baseline/setup workflow are in
@@ -19,11 +19,11 @@ publish a seeded baseline in the public repo or public registry.
 
 | Access | URL | Software | CVE |
 | --- | --- | --- | --- |
-| Public | `https://careers.bankharimau.lab:17321` | WordPress 6.4.3 + WP File Manager 6.0 | CVE-2020-25213 |
-| Public | `https://investors.bankharimau.lab:24683` | Drupal 7.57 | CVE-2018-7600 |
-| Internal | `https://chat.bankharimau.lab:16373` | Rocket.Chat 3.13.1 | CVE-2021-48022 |
-| Internal | `https://itadmin.bankharimau.lab:30251` | Webmin 2.104 | CVE-2024-12828 |
-| Internal | `https://nms.bankharimau.lab:25991` | Cacti 1.2.22 | CVE-2022-46169 |
+| Public | `https://careers.pantaidamai.lab:17321` | WordPress 6.4.3 + WP File Manager 6.0 | CVE-2020-25213 |
+| Public | `https://investors.pantaidamai.lab:24683` | Drupal 7.57 | CVE-2018-7600 |
+| Internal | `https://chat.pantaidamai.lab:16373` | Rocket.Chat 3.13.1 | CVE-2021-48022 |
+| Internal | `https://itadmin.pantaidamai.lab:30251` | Webmin 2.104 | CVE-2024-12828 |
+| Internal | `https://nms.pantaidamai.lab:25991` | Cacti 1.2.22 | CVE-2022-46169 |
 
 There is no landing page. Unknown hostnames are not served.
 
@@ -65,22 +65,22 @@ Two split-horizon dnsmasq containers are part of the stack:
 Public resolver answers only:
 
 ```text
-careers.bankharimau.lab   -> 10.30.10.40
-investors.bankharimau.lab -> 10.30.10.40
+careers.pantaidamai.lab   -> 10.30.10.40
+investors.pantaidamai.lab -> 10.30.10.40
 ```
 
 All internal names return NXDOMAIN from the public resolver. The internal
-resolver answers all five names and forwards `oxblood.lab` to DC01
+resolver answers all five names and forwards `pantai.lab` to DC01
 (`10.30.40.10`).
 
 For manual testing from the Docker host:
 
 ```bash
-dig @10.30.10.40 careers.bankharimau.lab +short
-dig @10.30.10.40 chat.bankharimau.lab +short       # NXDOMAIN
-dig @10.30.40.40 chat.bankharimau.lab +short
-curl -sk --resolve careers.bankharimau.lab:17321:10.30.10.40 \
-  https://careers.bankharimau.lab:17321/
+dig @10.30.10.40 careers.pantaidamai.lab +short
+dig @10.30.10.40 chat.pantaidamai.lab +short       # NXDOMAIN
+dig @10.30.40.40 chat.pantaidamai.lab +short
+curl -sk --resolve careers.pantaidamai.lab:17321:10.30.10.40 \
+  https://careers.pantaidamai.lab:17321/
 ```
 
 ## Flag handling
@@ -90,7 +90,7 @@ create a temporary file outside any container bind mount on the Docker host:
 
 ```bash
 sudo mkdir -p /opt/oxblood/flags
-printf 'FLAG{local-test-only}\n' | sudo tee /opt/oxblood/flags/red-dmz-foothold.txt
+printf 'FLAG{local-test-only}\n' | sudo tee /opt/oxblood/flags/red-hospital-portal.txt
 sudo chmod 700 /opt/oxblood/flags
 ```
 

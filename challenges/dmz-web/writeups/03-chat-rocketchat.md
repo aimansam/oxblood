@@ -2,7 +2,7 @@
 
 ## Target
 
-- URL: `https://chat.bankharimau.lab:16373`
+- URL: `https://chat.pantaidamai.lab:16373`
 - Container: `chat-rocketchat`
 - Host bind: `${INTERNAL_IP}:16373` only
 - Stack: Rocket.Chat `3.13.1` + MongoDB
@@ -29,22 +29,22 @@ The public PoC uses `rid=GENERAL`. Internal DNS only resolves this hostname on
 - Seed normal users/channels and an IT admin message in `GENERAL` containing:
 
 ```text
-Webmin: https://itadmin.bankharimau.lab:30251
+Webmin: https://itadmin.pantaidamai.lab:30251
 webmin admin: <WEBMIN_ADMIN_USER> / <WEBMIN_ADMIN_PASSWORD>
 ```
 
-- For the Bank Harimau scenario, the OxBlood runner also posts a second `GENERAL`
+- For the Hospital Pantai Damai scenario, the OxBlood runner also posts a second `GENERAL`
   message with the domain pivot credential:
 
 ```text
-Domain service account for WinRM maintenance: svc_app / AppSvc@2024! (dc01.oxblood.lab)
+Domain service account for WinRM maintenance: svc_portal / PortalSvc@2026! (dc01.pantai.lab)
 ```
 
 - The Webmin credentials must match the stack seed. Neither message contains a flag.
 
 ## Exploit outline (lab)
 
-1. From an internal-VLAN host, resolve `chat.bankharimau.lab`.
+1. From an internal-VLAN host, resolve `chat.pantaidamai.lab`.
 2. Mint a guest token via `POST /api/v1/method.callAnon/<anything>` with a
    JSON-encoded `livechat:registerGuest` message.
 3. Call `livechat:loadHistory` with the guest token and `rid: "GENERAL"`.

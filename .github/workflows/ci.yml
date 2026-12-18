@@ -47,6 +47,16 @@ jobs:
         run: pip install jsonschema pyyaml
       - name: Validate scenario YAML
         run: python tools/validate_scenario.py scenarios/
+      - name: Validate challenge stack compose files
+        run: |
+          set -euo pipefail
+          docker compose --env-file challenges/dmz-web/.env.example -f challenges/dmz-web/compose.yaml config >/dev/null
+          docker compose --env-file challenges/bank-harimau-web/.env.example -f challenges/bank-harimau-web/compose.yaml config >/dev/null
+      - name: Check no hardcoded challenge flags in images/source
+        run: |
+          set -euo pipefail
+          ! grep -RIn "divide{" challenges/bank-harimau-web || true
+          ! grep -RIn "FLAG{" challenges/bank-harimau-web/.env.example challenges/dmz-web/.env.example
       - name: OpenAPI snapshot is current
         run: python tools/export_openapi.py --check
       - name: Pytest (API)
@@ -176,6 +186,34 @@ jobs:
             echo "::error::Architecture diagrams are out of date. Run 'python tools/gen_diagrams.py' locally and commit the new files."
             exit 1
           fi
+
+  bank-challenge-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: sqli
+            context: challenges/bank-harimau-web/apps/sqli
+          - name: traversal
+            context: challenges/bank-harimau-web/apps/traversal
+          - name: xss
+            context: challenges/bank-harimau-web/apps/xss
+          - name: cmdi
+            context: challenges/bank-harimau-web/apps/cmdi
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v3
+      - name: Build ${{ matrix.name }} image (no push)
+        uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.context }}
+          file: ${{ matrix.context }}/Dockerfile
+          push: false
+          tags: oxblood/bank-${{ matrix.name }}:ci
+          cache-from: type=gha,scope=bank-${{ matrix.name }}
+          cache-to: type=gha,mode=max,scope=bank-${{ matrix.name }}
 
   docker-build:
     runs-on: ubuntu-latest

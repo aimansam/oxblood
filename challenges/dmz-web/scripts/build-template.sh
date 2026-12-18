@@ -7,7 +7,7 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 STACK_DIR="${STACK_DIR:-/opt/oxblood/dmz-web}"
-VERSION="${VERSION:-2026.12.1}"
+VERSION="${VERSION:-2026.12.2}"
 GHCR_USER="${GHCR_USER:-}"
 GHCR_READ_TOKEN="${GHCR_READ_TOKEN:-}"
 

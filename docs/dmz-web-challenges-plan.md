@@ -1,8 +1,13 @@
-# DMZ Web Challenge Plan — Bank Harimau
+# DMZ Web Challenge Plan — Hospital Pantai Damai (formerly Bank Harimau)
 
-Status: **images published to GHCR, local integration validated, clean Proxmox
-template built, OxBlood install/runner code updated in repo; live control-VM
-deployment and seeded baseline still pending**. Challenge
+Ownership update: this five-app stack now belongs to `hospital-pantai-damai`
+(web domain `pantaidamai.lab`, flag `red-hospital-portal`). Bank Harimau now uses
+the separate `challenges/bank-harimau-web` stack. Template version is
+`tpl-debian-dmz-web-2026.12.2` (shared with bank web stack).
+
+Status: **images published to GHCR for original stack, local integration
+validated, clean template contents updated in repo; control-VM deployment and
+baseline rebuild for hospital v2 still pending**. Challenge
 source files exist under `challenges/dmz-web/`. Custom images were built/pushed by
 the `dmz-web-v2026.12.1` workflow (run 50257592284), all runtime images are
 available under private GHCR, and PVE VMID `150` has been converted to the clean

@@ -1,0 +1,120 @@
+name: oxblood-bank-web
+
+# Pull-only deployment compose. No build contexts.
+services:
+  dns-public:
+    image: ${BANK_DNS_IMAGE:-ghcr.io/aimansam/oxblood-bank-dns:1.0.0}
+    restart: unless-stopped
+    volumes:
+      - ./infra/dns/dns-public/dnsmasq.conf:/etc/dnsmasq.conf:ro
+    ports:
+      - "${PUBLIC_IP:-10.30.10.40}:53:53/udp"
+      - "${PUBLIC_IP:-10.30.10.40}:53:53/tcp"
+    networks:
+      - dmz_public
+
+  dns-internal:
+    image: ${BANK_DNS_IMAGE:-ghcr.io/aimansam/oxblood-bank-dns:1.0.0}
+    restart: unless-stopped
+    volumes:
+      - ./infra/dns/dns-internal/dnsmasq.conf:/etc/dnsmasq.conf:ro
+    ports:
+      - "${INTERNAL_IP:-10.30.40.40}:53:53/udp"
+      - "${INTERNAL_IP:-10.30.40.40}:53:53/tcp"
+    networks:
+      - dmz_public
+
+  sqli-db:
+    image: ghcr.io/aimansam/oxblood-mariadb:10.6
+    restart: unless-stopped
+    environment:
+      MARIADB_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?set MYSQL_ROOT_PASSWORD}
+      MARIADB_DATABASE: ${SQLI_DB_NAME:-meridian}
+      MARIADB_USER: ${SQLI_DB_USER:-sqli}
+      MARIADB_PASSWORD: ${SQLI_DB_PASSWORD:?set SQLI_DB_PASSWORD}
+    volumes:
+      - ./apps/sqli/init.sql:/docker-entrypoint-initdb.d/10-meridian.sql:ro
+      - sqli_db_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p\"$$MARIADB_ROOT_PASSWORD\" --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    networks:
+      - dmz_public
+
+  sqli:
+    image: ${BANK_SQLI_IMAGE:-ghcr.io/aimansam/oxblood-bank-sqli:1.0.0}
+    restart: unless-stopped
+    depends_on:
+      sqli-db:
+        condition: service_healthy
+    environment:
+      DB_HOST: sqli-db
+      DB_USER: ${SQLI_DB_USER:-sqli}
+      DB_PASSWORD: ${SQLI_DB_PASSWORD:?set SQLI_DB_PASSWORD}
+      DB_NAME: ${SQLI_DB_NAME:-meridian}
+    expose:
+      - "80"
+    networks:
+      - dmz_public
+
+  traversal:
+    image: ${BANK_TRAVERSAL_IMAGE:-ghcr.io/aimansam/oxblood-bank-traversal:1.0.0}
+    restart: unless-stopped
+    environment:
+      USER_FLAG: ${USER_FLAG:?set USER_FLAG}
+    expose:
+      - "8080"
+    networks:
+      - dmz_public
+
+  xss:
+    image: ${BANK_XSS_IMAGE:-ghcr.io/aimansam/oxblood-bank-xss:1.0.0}
+    restart: unless-stopped
+    environment:
+      USER_FLAG: ${USER_FLAG:?set USER_FLAG}
+      APP_URL: http://localhost:3000
+    expose:
+      - "3000"
+    networks:
+      - dmz_public
+
+  cmdi:
+    image: ${BANK_CMDI_IMAGE:-ghcr.io/aimansam/oxblood-bank-cmdi:1.0.0}
+    restart: unless-stopped
+    environment:
+      USER_FLAG: ${USER_FLAG:?set USER_FLAG}
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    expose:
+      - "8080"
+    networks:
+      - dmz_public
+
+  edge-public:
+    image: ${BANK_EDGE_IMAGE:-ghcr.io/aimansam/oxblood-bank-edge:1.0.0}
+    restart: unless-stopped
+    depends_on:
+      - sqli
+      - traversal
+      - xss
+      - cmdi
+    volumes:
+      - ./infra/nginx/public.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./certs:/etc/nginx/certs:ro
+    ports:
+      - "${PUBLIC_IP:-10.30.10.40}:${CMDI_PORT:-31443}:31443"
+      - "${PUBLIC_IP:-10.30.10.40}:${SQLI_PORT:-31444}:31444"
+      - "${PUBLIC_IP:-10.30.10.40}:${TRAVERSAL_PORT:-31445}:31445"
+      - "${PUBLIC_IP:-10.30.10.40}:${XSS_PORT:-31446}:31446"
+    networks:
+      - dmz_public
+
+networks:
+  dmz_public:
+    name: oxblood_bank_public
+    driver: bridge
+
+volumes:
+  sqli_db_data:

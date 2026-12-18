@@ -1,0 +1,14 @@
+Horizon Vault - IT Handover Notes
+=================================
+Document Version: 1.4
+Classification: Internal Use Only
+
+Maintenance Access
+------------------
+For Windows maintenance and WinRM testing, the domain service account is:
+
+  user: svc_app
+  pass: AppSvc@2024!
+  host: dc01.oxblood.lab
+
+Please keep these credentials out of shared documents and ticket comments.

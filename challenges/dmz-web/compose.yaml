@@ -97,7 +97,7 @@ services:
       DRUPAL_DB_PASSWORD: ${DRUPAL_DB_PASSWORD:?set DRUPAL_DB_PASSWORD}
       DRUPAL_ADMIN_USER: ${DRUPAL_ADMIN_USER:-iradmin}
       DRUPAL_ADMIN_PASSWORD: ${DRUPAL_ADMIN_PASSWORD:?set DRUPAL_ADMIN_PASSWORD}
-      DRUPAL_ADMIN_EMAIL: ${DRUPAL_ADMIN_EMAIL:-investors@bankharimau.lab}
+      DRUPAL_ADMIN_EMAIL: ${DRUPAL_ADMIN_EMAIL:-investors@pantaidamai.lab}
     expose:
       - "80"
     networks:
@@ -116,8 +116,8 @@ services:
       - ./infra/nginx/public.conf:/etc/nginx/conf.d/default.conf:ro
       - ./certs:/etc/nginx/certs:ro
     ports:
-      - "${PUBLIC_IP:-10.30.10.40}:17321:17321"
-      - "${PUBLIC_IP:-10.30.10.40}:24683:24683"
+      - "${PUBLIC_IP:-10.30.10.40}:${CAREERS_PORT:-17321}:${CAREERS_PORT:-17321}"
+      - "${PUBLIC_IP:-10.30.10.40}:${INVESTORS_PORT:-24683}:${INVESTORS_PORT:-24683}"
     networks:
       - dmz_public
 
@@ -165,7 +165,7 @@ services:
       mongo:
         condition: service_healthy
     environment:
-      ROOT_URL: https://chat.bankharimau.lab:16373
+      ROOT_URL: https://${CHAT_HOST:-chat.pantaidamai.lab}:${CHAT_PORT:-16373}
       MONGO_URL: mongodb://mongo:27017/rocketchat?replicaSet=rs0
       MONGO_OPLOG_URL: mongodb://mongo:27017/local?replicaSet=rs0
       PORT: "3000"
@@ -233,9 +233,9 @@ services:
       - ./infra/nginx/internal.conf:/etc/nginx/conf.d/default.conf:ro
       - ./certs:/etc/nginx/certs:ro
     ports:
-      - "${INTERNAL_IP:-10.30.40.40}:16373:16373"
-      - "${INTERNAL_IP:-10.30.40.40}:30251:30251"
-      - "${INTERNAL_IP:-10.30.40.40}:25991:25991"
+      - "${INTERNAL_IP:-10.30.40.40}:${CHAT_PORT:-16373}:${CHAT_PORT:-16373}"
+      - "${INTERNAL_IP:-10.30.40.40}:${WEBMIN_PORT:-30251}:${WEBMIN_PORT:-30251}"
+      - "${INTERNAL_IP:-10.30.40.40}:${CACTI_PORT:-25991}:${CACTI_PORT:-25991}"
     networks:
       - dmz_internal
 

@@ -36,9 +36,9 @@ templates:
       - file_server
       - backup_server
 
-  - name: tpl-debian-dmz-web-2026.12.1
+  - name: tpl-debian-dmz-web-2026.12.2
     kind: debian-cloud
-    description: Clean DMZ web challenge template with Docker, pinned GHCR images and the challenges/dmz-web stack
+    description: Shared clean DMZ web challenge template with Docker, pinned GHCR images and both hospital DMZ and Bank Harimau web stacks
     auto_bake: false
     base_image: tools/cloud-images/debian-cloud.qcow2
     base_image_url: https://cloud.debian.org/images/cloud/bookworm/latest/debian-12-genericcloud-amd64.qcow2

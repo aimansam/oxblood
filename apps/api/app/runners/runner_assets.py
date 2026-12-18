@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db import models
 from app.db.models import AssetStatus, AuditAction
 from app.runners.adapter import CloneSpec, SeedSpec
+from app.runners.bank_web import BANK_WEB_SEED_TIMEOUT, build_bank_web_seed
 from app.runners.dmz_web import (
     DMZ_WEB_SEED_TIMEOUT,
     build_dmz_web_seed,
@@ -419,6 +420,15 @@ class AssetSeedingMixin(RunnerBase):
             "/opt/oxblood/objectives-blue.txt": "\n".join(objectives.get("blue") or []) + "\n",
         }
 
+        raw_seed_cfg = scenario_spec.get("seed")
+        if not isinstance(raw_seed_cfg, dict):
+            raw_seed_cfg = {}
+        bank_web_mode = (
+            base_role == "dmz_gateway"
+            and is_dmz_web_template(template)
+            and isinstance(raw_seed_cfg.get("bank_web"), dict)
+        )
+
         matched_flags = []
         for flag in scenario_spec.get("flags") or []:
             planted = str(flag.get("planted_on_role") or "")
@@ -439,7 +449,7 @@ class AssetSeedingMixin(RunnerBase):
                 win_flag_cmds.append(
                     f"icacls 'C:\\oxblood\\flags\\{flag_id}.txt' /grant 'Everyone:(R)' | Out-Null"
                 )
-            else:
+            elif not bank_web_mode:
                 files[f"/opt/oxblood/flags/{flag_id}.txt"] = str(flag.get("value") or "") + "\n"
 
         # Compact ranges keep Blue-team evidence on the investigation
@@ -576,18 +586,23 @@ class AssetSeedingMixin(RunnerBase):
         # Templates must have the packages pre-installed; commands are no-ops
         # (|| true) if a package is missing so other seeding still completes.
         def _seed_section(key: str) -> dict[str, Any]:
-            raw_seed = scenario_spec.get("seed")
-            if not isinstance(raw_seed, dict):
-                return {}
-            value = raw_seed.get(key)
+            value = raw_seed_cfg.get(key)
             return value if isinstance(value, dict) else {}
 
         dmz_seed = _seed_section("dmz")
+        bank_seed = _seed_section("bank_web")
         file_seed = _seed_section("file_server")
         backup_seed = _seed_section("backup_server")
 
-        dmz_web_mode = base_role == "dmz_gateway" and is_dmz_web_template(template)
-        if base_role == "dmz_gateway" and "win" not in template and not dmz_web_mode:
+        dmz_web_mode = (
+            base_role == "dmz_gateway" and is_dmz_web_template(template) and not bank_web_mode
+        )
+        if (
+            base_role == "dmz_gateway"
+            and "win" not in template
+            and not dmz_web_mode
+            and not bank_web_mode
+        ):
             dmz_flag_id = (
                 next(
                     (
@@ -617,7 +632,12 @@ class AssetSeedingMixin(RunnerBase):
             )
 
         seed_timeout: int | None = None
-        if dmz_web_mode:
+        if bank_web_mode:
+            bank_files, bank_commands = build_bank_web_seed(bank_seed, flags=matched_flags)
+            files.update(bank_files)
+            runcmd.extend(bank_commands)
+            seed_timeout = BANK_WEB_SEED_TIMEOUT
+        elif dmz_web_mode:
             dmz_files, dmz_commands = build_dmz_web_seed(dmz_seed)
             files.update(dmz_files)
             runcmd.extend(dmz_commands)

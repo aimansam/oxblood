@@ -19,7 +19,7 @@ def test_manifest_has_minimal_template_set() -> None:
     index = pve_setup.manifest_index(manifest)
     assert set(index) == {
         "tpl-debian-base",
-        "tpl-debian-dmz-web-2026.12.1",
+        "tpl-debian-dmz-web-2026.12.2",
         "tpl-win2022-ad-auto",
         "tpl-win11-enterprise",
         "tpl-opnsense",
@@ -29,7 +29,7 @@ def test_manifest_has_minimal_template_set() -> None:
     assert debian["kind"] == "debian-cloud"
     assert "python3-flask" in debian["packages"]
     for name in (
-        "tpl-debian-dmz-web-2026.12.1",
+        "tpl-debian-dmz-web-2026.12.2",
         "tpl-win2022-ad-auto",
         "tpl-win11-enterprise",
         "tpl-opnsense",

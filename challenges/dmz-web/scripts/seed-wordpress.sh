@@ -9,7 +9,7 @@ set -a
 source ./.env
 set +a
 
-WP_URL="https://careers.bankharimau.lab:17321"
+WP_URL="https://${CAREERS_HOST:-careers.pantaidamai.lab}:${CAREERS_PORT:-17321}"
 
 echo "Waiting for WordPress files/database..."
 for attempt in $(seq 1 90); do
@@ -36,7 +36,7 @@ fi
 if [[ "${installed}" == "0" ]]; then
   docker compose exec -T careers-wordpress wp --allow-root --path=/var/www/html core install \
     --url="${WP_URL}" \
-    --title="Bank Harimau Careers" \
+    --title="${SITE_TITLE:-Hospital Pantai Damai Careers}" \
     --admin_user="${WORDPRESS_ADMIN_USER}" \
     --admin_password="${WORDPRESS_ADMIN_PASSWORD}" \
     --admin_email="${WORDPRESS_ADMIN_EMAIL}" \
@@ -52,11 +52,11 @@ docker compose exec -T careers-wordpress wp --allow-root --path=/var/www/html re
 docker compose exec -T careers-wordpress wp --allow-root --path=/var/www/html post list --post_type=page --name=careers --format=ids | grep -q . || \
   docker compose exec -T careers-wordpress wp --allow-root --path=/var/www/html post create \
     --post_type=page --post_status=publish --post_title="Careers at Bank Harimau" \
-    --post_name=careers --post_content="<h1>Build your career with Bank Harimau</h1><p>Explore graduate, engineering, risk and customer roles across our regional offices.</p>"
+    --post_name=careers --post_content="<h1>Build your career with Hospital Pantai Damai</h1><p>Explore clinical, engineering, operations and support roles across our hospital.</p>"
 
 docker compose exec -T careers-wordpress wp --allow-root --path=/var/www/html post create \
-  --post_type=post --post_status=publish --post_title="Graduate Programme 2026 applications open" \
-  --post_content="<p>Applications for our 2026 graduate programme are now open across technology, finance and operations.</p>" >/dev/null || true
+  --post_type=post --post_status=publish --post_title="${POST_TITLE:-Clinical Careers 2026 applications open}" \
+  --post_content="<p>Applications for our 2026 clinical and support roles are now open across the hospital.</p>" >/dev/null || true
 
 # wp-cli runs as root; return uploads to www-data so the vulnerable plugin and
 # normal media handling can write without PHP fatal errors.

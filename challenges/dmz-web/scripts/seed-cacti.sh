@@ -15,10 +15,12 @@ DB_NAME="${CACTI_DB_NAME:-cacti}"
 ADMIN_USER="${CACTI_ADMIN_USER:-admin}"
 ADMIN_PASS="${CACTI_ADMIN_PASSWORD:?CACTI_ADMIN_PASSWORD required}"
 
-CURL=(curl -sk --resolve "nms.bankharimau.lab:25991:${INTERNAL_IP:-10.30.40.40}" --max-time 15)
+CACTI_HOST="${CACTI_HOST:-nms.pantaidamai.lab}"
+CACTI_PORT="${CACTI_PORT:-25991}"
+CURL=(curl -sk --resolve "${CACTI_HOST}:${CACTI_PORT}:${INTERNAL_IP:-10.30.40.40}" --max-time 15)
 echo "Waiting for Cacti web service..."
 for attempt in $(seq 1 90); do
-  if "${CURL[@]}" -fsS "https://nms.bankharimau.lab:25991/" >/dev/null 2>&1; then
+  if "${CURL[@]}" -fsS "https://${CACTI_HOST}:${CACTI_PORT}/" >/dev/null 2>&1; then
     break
   fi
   if [[ "${attempt}" -eq 90 ]]; then
