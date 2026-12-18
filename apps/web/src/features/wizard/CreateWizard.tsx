@@ -337,15 +337,15 @@ function DetailsStep({
   return (
     <div className="space-y-4">
       {scenario && (
-        <div className="flex items-center gap-3 rounded-lg border border-border p-3">
-          <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary text-xs font-extrabold text-primary-foreground">{initials(scenario)}</span>
-          <div className="min-w-0">
-            <div className="truncate font-medium">{organization(scenario)}</div>
-            <div className="truncate text-xs text-muted-foreground">{summary(scenario)}</div>
+        <div className="flex items-start gap-3 rounded-xl border border-border bg-muted/30 p-3.5">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-xs font-extrabold text-primary ring-1 ring-inset ring-primary/20">{initials(scenario)}</span>
+          <div className="min-w-0 flex-1">
+            <div className="truncate text-sm font-semibold">{organization(scenario)}</div>
+            <div className="line-clamp-2 text-xs leading-5 text-muted-foreground">{summary(scenario)}</div>
           </div>
         </div>
       )}
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid gap-4 sm:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,1fr)]">
         <Field label="Title" error={errors.title}>
           <Input value={fields.title} onChange={(e) => onChange('title', e.target.value)} />
         </Field>
@@ -355,7 +355,7 @@ function DetailsStep({
         <Field label="Max participants" error={errors.maxParticipants} hint={`1 to ${MAX_PARTICIPANTS}`}>
           <Input type="number" min={1} max={MAX_PARTICIPANTS} value={fields.maxParticipants} onChange={(e) => onChange('maxParticipants', e.target.value)} />
         </Field>
-        <Field label="Description" className="sm:col-span-2">
+        <Field label="Description" className="sm:col-span-3">
           <Textarea value={fields.description} onChange={(e) => onChange('description', e.target.value)} />
         </Field>
       </div>
