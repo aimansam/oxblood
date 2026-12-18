@@ -13,7 +13,8 @@ import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTi
 import { Field, Select, Textarea } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
-import { defaultDrillTitle, initials, organization, scenarioName, summary, summaryStats } from '../scenarios/helpers';
+import { ScenarioCard } from '../scenarios/ScenarioCard';
+import { defaultDrillTitle, initials, organization, scenarioName, summary } from '../scenarios/helpers';
 import { DEFAULT_FORMAT, type Format, copiesOf, memoryEstimate, useScenarioPreflight } from './format';
 import { MAX_PARTICIPANTS, validateDetails } from './readiness';
 import { ProvisionPlayers } from './ProvisionPlayers';
@@ -314,30 +315,10 @@ function CatalogStep({ scenarios, loading, selected, onSelect }: { scenarios: Sc
   if (loading) return <p className="text-muted-foreground">Loading organizations…</p>;
   if (!scenarios.length) return <p className="text-muted-foreground">No scenarios are loaded. Add a scenario YAML and restart the API.</p>;
   return (
-    <div className="grid gap-3 sm:grid-cols-2" role="listbox" aria-label="Organizations">
-      {scenarios.map((s) => {
-        const stats = summaryStats(s);
-        return (
-          <button
-            key={s.id}
-            role="option"
-            aria-selected={selected === s.id}
-            onClick={() => onSelect(s.id)}
-            className={cn('flex gap-3 rounded-lg border p-3 text-left hover:bg-muted', selected === s.id ? 'border-primary bg-muted' : 'border-border')}
-          >
-            <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-primary text-sm font-extrabold text-primary-foreground">
-              {initials(s)}
-            </span>
-            <span className="min-w-0">
-              <span className="block truncate font-medium">{organization(s)}</span>
-              <span className="block truncate text-xs text-muted-foreground">{scenarioName(s)}</span>
-              <span className="mt-1 block text-xs text-muted-foreground">
-                {stats.assets} assets · {stats.networks} networks · {stats.objectives} objectives
-              </span>
-            </span>
-          </button>
-        );
-      })}
+    <div className="flex flex-col gap-3" role="listbox" aria-label="Organizations">
+      {scenarios.map((s) => (
+        <ScenarioCard key={s.id} scenario={s} selected={selected === s.id} onSelect={() => onSelect(s.id)} />
+      ))}
     </div>
   );
 }

@@ -18,10 +18,15 @@ export function organization(scenario: Scenario | undefined | null): string {
   return scenario?.organization || metadata.organization || scenarioName(scenario);
 }
 
-export function summary(scenario: Scenario | undefined | null): string {
+export function scenarioBrief(scenario: Scenario | undefined | null): string | null {
   const s = scenario as Loose | undefined | null;
   const metadata = (s?.spec?.metadata ?? {}) as Loose;
-  return s?.summary || metadata.summary || s?.description || s?.summary_text || 'Exercise briefing has not been documented.';
+  const text = s?.summary || metadata.summary || s?.description || s?.summary_text;
+  return typeof text === 'string' && text.trim() ? text.trim() : null;
+}
+
+export function summary(scenario: Scenario | undefined | null): string {
+  return scenarioBrief(scenario) || 'Exercise briefing has not been documented.';
 }
 
 export function defaultDrillTitle(scenario: Scenario | undefined | null): string {

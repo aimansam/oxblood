@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Scenario } from '@/api/types';
-import { attackPath, defaultDrillTitle, initials, networkRefs, pathSetup, scenarioVmLabel, summaryStats, templateRefs, vmLabel } from './helpers';
+import { attackPath, defaultDrillTitle, initials, networkRefs, pathSetup, scenarioBrief, scenarioVmLabel, summaryStats, templateRefs, vmLabel } from './helpers';
 
 const scenario = {
   id: 1,
@@ -53,5 +53,10 @@ describe('scenario helpers', () => {
     expect(attackPath(scenario)).toHaveLength(1);
     expect(pathSetup(scenario, 'kali')).toEqual({ network: 'red · VLAN 230', route: 'red → red TCP 22/80', check: 'TCP :22' });
     expect(pathSetup(scenario, 'ghost').network).toBe('Asset not declared');
+  });
+
+  it('returns a brief only when the scenario documents one', () => {
+    expect(scenarioBrief(scenario)).toBeNull();
+    expect(scenarioBrief({ ...scenario, summary: '  Short brief.  ' } as unknown as Scenario)).toBe('Short brief.');
   });
 });
