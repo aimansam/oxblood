@@ -183,7 +183,14 @@ class ProxmoxAdapter(ABC):
         """Apply role-specific scenario seed data before the VM boots."""
 
     @abstractmethod
-    async def apply_guest_seed(self, vmid: int, node: str, seed: SeedSpec) -> None:
+    async def apply_guest_seed(
+        self,
+        vmid: int,
+        node: str,
+        seed: SeedSpec,
+        *,
+        timeout_seconds: int | None = None,
+    ) -> None:
         """Apply file and command seed data after the guest agent is ready."""
 
     @abstractmethod
