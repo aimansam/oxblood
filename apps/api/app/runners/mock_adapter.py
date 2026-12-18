@@ -156,7 +156,14 @@ class MockProxmoxAdapter(ProxmoxAdapter):
         self._require_vm(vmid, node)
         self.seeded.append((vmid, node, seed))
 
-    async def apply_guest_seed(self, vmid: int, node: str, seed: SeedSpec) -> None:
+    async def apply_guest_seed(
+        self,
+        vmid: int,
+        node: str,
+        seed: SeedSpec,
+        *,
+        timeout_seconds: int | None = None,
+    ) -> None:
         self._require_vm(vmid, node)
         if not hasattr(self, "seeds_applied"):
             self.seeds_applied: list[tuple[int, str, SeedSpec]] = []
