@@ -1,15 +1,14 @@
 import { Download, Search } from 'lucide-react';
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
 import { useMe, useScenarioCatalog } from '@/api/hooks';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/EmptyState';
 import { ErrorNote } from '@/components/ErrorNote';
 import { PageHeader } from '@/components/PageHeader';
-import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
-import { initials, organization, scenarioName, summaryStats } from './helpers';
+import { organization, scenarioName } from './helpers';
+import { ScenarioCard } from './ScenarioCard';
 import { InstallScenarioDialog } from './InstallScenarioDialog';
 
 export function OrganizationsPage() {
@@ -42,8 +41,10 @@ export function OrganizationsPage() {
       </div>
       {isError && <ErrorNote error={error} onRetry={() => refetch()} />}
       {isLoading ? (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {[0, 1, 2].map((i) => <Skeleton key={i} className="h-28 w-full" />)}
+        <div className="flex max-w-4xl flex-col gap-3">
+          {[0, 1, 2].map((i) => (
+            <Skeleton key={i} className="h-32 w-full" />
+          ))}
         </div>
       ) : rows.length === 0 ? (
         <EmptyState
@@ -52,28 +53,12 @@ export function OrganizationsPage() {
           action={!query && isAdmin ? <Button onClick={() => setInstallOpen(true)}>Install scenario</Button> : undefined}
         />
       ) : (
-        <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {rows.map((s) => {
-            const stats = summaryStats(s);
-            return (
-              <li key={s.id}>
-                <Link to={`/organizations/${s.id}`} className="block h-full">
-                  <Card className="h-full transition-colors hover:bg-muted/50">
-                    <CardContent className="flex gap-3">
-                      <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-primary text-sm font-extrabold text-primary-foreground">{initials(s)}</span>
-                      <div className="min-w-0">
-                        <div className="truncate font-medium">{organization(s)}</div>
-                        <div className="truncate text-xs text-muted-foreground">{scenarioName(s)}</div>
-                        <div className="mt-2 text-xs text-muted-foreground">
-                          {stats.assets} assets · {stats.networks} networks · {stats.objectives} objectives
-                        </div>
-                      </div>
-                    </CardContent>
-                  </Card>
-                </Link>
-              </li>
-            );
-          })}
+        <ul className="flex max-w-4xl flex-col gap-3">
+          {rows.map((s) => (
+            <li key={s.id}>
+              <ScenarioCard scenario={s} href={`/organizations/${s.id}`} />
+            </li>
+          ))}
         </ul>
       )}
       {isAdmin && <InstallScenarioDialog open={installOpen} onOpenChange={setInstallOpen} />}
