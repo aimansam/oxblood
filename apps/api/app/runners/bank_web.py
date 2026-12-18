@@ -24,6 +24,9 @@ _ENV_DEFAULTS: dict[str, str] = {
 }
 
 
+_BANK_SEED_ALL_SCRIPT = '#!/usr/bin/env bash\nset -euo pipefail\nROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"\ncd "${ROOT_DIR}"\nCOMPOSE_FILE="${COMPOSE_FILE:-compose.yaml}"\nexport COMPOSE_FILE\nif [[ ! -f .env ]]; then\n  echo "ERROR: .env is required for bank web baseline seeding" >&2\n  exit 1\nfi\nset -a\n# shellcheck disable=SC1091\nsource ./.env\nset +a\nPUBLIC_IP="${PUBLIC_IP:-10.30.10.40}"\nCMDI_PORT="${CMDI_PORT:-31443}"\nSQLI_PORT="${SQLI_PORT:-31444}"\nTRAVERSAL_PORT="${TRAVERSAL_PORT:-31445}"\nXSS_PORT="${XSS_PORT:-31446}"\nwait_url() {\n  local host="$1" port="$2" path="$3" label="$4"\n  local attempt code\n  for attempt in $(seq 1 120); do\n    code="$(curl -sk --max-time 10 --resolve "${host}:${port}:${PUBLIC_IP}" \\\n      -o /dev/null -w \'%{http_code}\' "https://${host}:${port}${path}" || true)"\n    if [[ "${code}" =~ ^(200|301|302|303|307|308|401|403)$ ]]; then\n      echo "READY: ${label} (${code})"\n      return 0\n    fi\n    sleep 2\n  done\n  echo "ERROR: ${label} did not become ready" >&2\n  return 1\n}\nwait_url network.bankharimau.lab "${CMDI_PORT}" / "CMDI"\nwait_url portal.bankharimau.lab "${SQLI_PORT}" / "SQLi"\nwait_url files.bankharimau.lab "${TRAVERSAL_PORT}" / "Traversal"\nwait_url news.bankharimau.lab "${XSS_PORT}" / "XSS"\n# Ensure MariaDB\'s docker-entrypoint init script has finished and the SQLi schema exists.\ndb_ready=0\nfor attempt in $(seq 1 120); do\n  if docker compose exec -T sqli-db mysql -uroot -p"${MYSQL_ROOT_PASSWORD}" -N -B -e "USE meridian; SELECT COUNT(*) FROM internal_memos;" >/dev/null 2>&1; then\n    db_ready=1\n    break\n  fi\n  sleep 2\ndone\nif [[ "${db_ready}" != "1" ]]; then\n  echo "ERROR: SQLi database schema did not initialize in time" >&2\n  exit 1\nfi\n./scripts/verify.sh\n'
+
+
 def _flag_values(flags: list[dict[str, Any]] | None) -> dict[str, str]:
     out: dict[str, str] = {}
     for flag in flags or []:
@@ -71,6 +74,7 @@ def build_bank_web_seed(
     root_flag = str(by_id.get(root_flag_id) or "")
     files: dict[str, str] = {
         "/opt/oxblood/bank-web/.env": render_bank_web_env(bank_seed, flags=flags),
+        "/opt/oxblood/bank-web/scripts/seed-all.sh": _BANK_SEED_ALL_SCRIPT,
     }
     if root_flag:
         # HTB style: root.txt lives only on the DMZ01 host, root-owned mode 0600.

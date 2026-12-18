@@ -36,6 +36,17 @@ wait_url network.bankharimau.lab "${CMDI_PORT}" / "CMDI"
 wait_url portal.bankharimau.lab "${SQLI_PORT}" / "SQLi"
 wait_url files.bankharimau.lab "${TRAVERSAL_PORT}" / "Traversal"
 wait_url news.bankharimau.lab "${XSS_PORT}" / "XSS"
-# Ensure the DB initialization finished and SQLi app is answering.
-docker compose exec -T sqli-db mysql -uroot -p"${MYSQL_ROOT_PASSWORD}" -N -B -e "USE meridian; SELECT COUNT(*) FROM internal_memos;" >/dev/null
+# Ensure MariaDB's docker-entrypoint init script has finished and the SQLi schema exists.
+db_ready=0
+for attempt in $(seq 1 120); do
+  if docker compose exec -T sqli-db mysql -uroot -p"${MYSQL_ROOT_PASSWORD}" -N -B -e "USE meridian; SELECT COUNT(*) FROM internal_memos;" >/dev/null 2>&1; then
+    db_ready=1
+    break
+  fi
+  sleep 2
+done
+if [[ "${db_ready}" != "1" ]]; then
+  echo "ERROR: SQLi database schema did not initialize in time" >&2
+  exit 1
+fi
 ./scripts/verify.sh
