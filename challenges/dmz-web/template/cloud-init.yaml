@@ -1,0 +1,27 @@
+#cloud-config
+# Clean DMZ web template build cloud-init.
+# Installs Docker/Compose and base tooling only. No credentials, .env, TLS keys,
+# seeded databases or flags are placed here.
+
+package_update: true
+package_upgrade: false
+
+packages:
+  - qemu-guest-agent
+  - ca-certificates
+  - curl
+  - openssl
+  - dnsutils
+  - git
+  - python3
+  - docker.io
+  - docker-compose-v2
+  - jq
+  - zstd
+
+runcmd:
+  - systemctl enable --now docker
+  - systemctl enable --now qemu-guest-agent
+  - mkdir -p /opt/oxblood/dmz-web
+  - touch /opt/oxblood/dmz-web/.template-staging
+  - echo "Clean DMZ web template base ready. Run challenges/dmz-web/scripts/build-template.sh with GHCR access to preload images."

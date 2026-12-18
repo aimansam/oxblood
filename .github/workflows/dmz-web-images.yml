@@ -1,0 +1,208 @@
+name: Publish DMZ web images
+
+on:
+  push:
+    tags:
+      - "dmz-web-v*"
+  workflow_dispatch:
+    inputs:
+      release_version:
+        description: "Version tag for edge/DNS images (default: derived from tag or 2026.12.1)"
+        required: false
+        default: ""
+
+concurrency:
+  group: dmz-web-images-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  custom-apps:
+    name: Build and push ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: careers-wordpress
+            image: oxblood-careers-wordpress
+            context: challenges/dmz-web/apps/careers-wordpress
+            dockerfile: challenges/dmz-web/apps/careers-wordpress/Dockerfile
+            tag: 6.4.3-fm6.0
+            build_args: |
+              WP_FILE_MANAGER_VERSION=6.0
+          - name: investors-drupal
+            image: oxblood-investors-drupal
+            context: challenges/dmz-web/apps/investors-drupal
+            dockerfile: challenges/dmz-web/apps/investors-drupal/Dockerfile
+            tag: 7.57
+            build_args: ""
+          - name: nms-cacti
+            image: oxblood-nms-cacti
+            context: challenges/dmz-web/apps/nms-cacti
+            dockerfile: challenges/dmz-web/apps/nms-cacti/Dockerfile
+            tag: 1.2.22
+            build_args: |
+              CACTI_VERSION=1.2.22
+          - name: itadmin-webmin
+            image: oxblood-itadmin-webmin
+            context: challenges/dmz-web/apps/itadmin-webmin
+            dockerfile: challenges/dmz-web/apps/itadmin-webmin/Dockerfile
+            tag: 2.104
+            build_args: |
+              WEBMIN_VERSION=2.104
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push ${{ matrix.name }}
+        id: build
+        uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.context }}
+          file: ${{ matrix.dockerfile }}
+          push: true
+          platforms: linux/amd64
+          tags: ghcr.io/${{ github.repository_owner }}/${{ matrix.image }}:${{ matrix.tag }}
+          build-args: ${{ matrix.build_args }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.version=${{ matrix.tag }}
+          cache-from: type=gha,scope=${{ matrix.name }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.name }}
+          provenance: true
+          sbom: true
+
+      - name: Record digest
+        env:
+          IMAGE: ghcr.io/${{ github.repository_owner }}/${{ matrix.image }}:${{ matrix.tag }}
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          {
+            echo "### ${{ matrix.name }}"
+            echo "- image: \`${IMAGE}\`"
+            echo "- digest: \`${DIGEST}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  edge-and-dns:
+    name: Build and push edge and DNS images
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Resolve release version
+        id: version
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="${{ github.event.inputs.release_version }}"
+          if [[ -z "${version}" && "${GITHUB_REF_TYPE:-}" == "tag" ]]; then
+            version="${GITHUB_REF_NAME#dmz-web-v}"
+          fi
+          if [[ -z "${version}" ]]; then
+            version="2026.12.1"
+          fi
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+          echo "Building edge/DNS version ${version}"
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push edge image
+        id: edge
+        uses: docker/build-push-action@v6
+        with:
+          context: challenges/dmz-web/infra/nginx
+          file: challenges/dmz-web/infra/nginx/Dockerfile
+          push: true
+          platforms: linux/amd64
+          tags: ghcr.io/${{ github.repository_owner }}/oxblood-dmz-edge:${{ steps.version.outputs.version }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.version=${{ steps.version.outputs.version }}
+          provenance: true
+          sbom: true
+
+      - name: Build and push DNS image
+        id: dns
+        uses: docker/build-push-action@v6
+        with:
+          context: challenges/dmz-web/infra/dns
+          file: challenges/dmz-web/infra/dns/Dockerfile
+          push: true
+          platforms: linux/amd64
+          tags: ghcr.io/${{ github.repository_owner }}/oxblood-dmz-dns:${{ steps.version.outputs.version }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.version=${{ steps.version.outputs.version }}
+          provenance: true
+          sbom: true
+
+      - name: Record digests
+        env:
+          EDGE_DIGEST: ${{ steps.edge.outputs.digest }}
+          DNS_DIGEST: ${{ steps.dns.outputs.digest }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          {
+            echo "### DMZ edge/DNS ${VERSION}"
+            echo "- edge digest: \`${EDGE_DIGEST}\`"
+            echo "- dns digest: \`${DNS_DIGEST}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  mirror-upstreams:
+    name: Mirror upstream ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: rocketchat
+            source: rocketchat/rocket.chat:3.13.1
+            target: ghcr.io/aimansam/oxblood-rocketchat:3.13.1
+          - name: mongo
+            source: mongo:4.0
+            target: ghcr.io/aimansam/oxblood-mongo:4.0
+          - name: mariadb
+            source: mariadb:10.6
+            target: ghcr.io/aimansam/oxblood-mariadb:10.6
+    steps:
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Mirror ${{ matrix.name }}
+        run: |
+          set -euo pipefail
+          docker buildx imagetools create --tag "${{ matrix.target }}" "${{ matrix.source }}"

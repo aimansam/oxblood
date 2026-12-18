@@ -1,0 +1,8 @@
+# Private by default.
+*.crt
+*.key
+*.csr
+*.srl
+.env
+!/.env.example
+!.gitkeep

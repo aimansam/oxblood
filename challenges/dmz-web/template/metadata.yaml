@@ -1,0 +1,56 @@
+# Clean DMZ web template metadata. Contains no scenario secrets or seeded state.
+name: tpl-debian-dmz-web
+version: "2026.12.1"
+kind: debian-cloud
+description: >
+  Clean Debian 12 DMZ web template with Docker/Compose, pinned GHCR images
+  and the static challenges/dmz-web stack. No seeded databases, credentials,
+  TLS private keys or flags.
+base_image: debian-12-genericcloud-amd64.qcow2
+disk_storage: local-lvm
+upload_storage: local
+bake_bridge: vmbr0
+cores: 4
+memory_mb: 6144
+disk_gb: 40
+packages:
+  - qemu-guest-agent
+  - ca-certificates
+  - curl
+  - openssl
+  - dnsutils
+  - git
+  - python3
+  - docker.io
+  - docker-compose-v2
+  - jq
+  - zstd
+stack_path: /opt/oxblood/dmz-web
+compose_file: compose.registry.yaml
+registry:
+  host: ghcr.io
+  images:
+    - ghcr.io/aimansam/oxblood-careers-wordpress:6.4.3-fm6.0
+    - ghcr.io/aimansam/oxblood-investors-drupal:7.57
+    - ghcr.io/aimansam/oxblood-nms-cacti:1.2.22
+    - ghcr.io/aimansam/oxblood-itadmin-webmin:2.104
+    - ghcr.io/aimansam/oxblood-dmz-edge:2026.12.1
+    - ghcr.io/aimansam/oxblood-dmz-dns:2026.12.1
+    - ghcr.io/aimansam/oxblood-rocketchat:3.13.1
+    - ghcr.io/aimansam/oxblood-mongo:4.0
+    - ghcr.io/aimansam/oxblood-mariadb:10.6
+ports:
+  public:
+    - 10.30.10.40:53/udp
+    - 10.30.10.40:53/tcp
+    - 10.30.10.40:17321/tcp
+    - 10.30.10.40:24683/tcp
+  internal:
+    - 10.30.40.40:53/udp
+    - 10.30.40.40:53/tcp
+    - 10.30.40.40:16373/tcp
+    - 10.30.40.40:30251/tcp
+    - 10.30.40.40:25991/tcp
+contains_flag: false
+contains_secrets: false
+seeded_state: false

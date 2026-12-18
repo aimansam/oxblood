@@ -1,0 +1,53 @@
+name: Build clean DMZ web template
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Clean template version (default 2026.12.1)"
+        required: false
+        default: "2026.12.1"
+
+concurrency:
+  group: dmz-web-template-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  packages: read
+
+jobs:
+  # Requires a self-hosted runner running on the clean Debian build VM or a
+  # runner that can execute scripts/build-template.sh inside that VM via QGA.
+  # The workflow never seeds databases, creates flags or bakes secrets.
+  clean-template:
+    runs-on: [self-hosted, linux, x64, oxblood-dmz-template]
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Build clean template contents
+        env:
+          VERSION: ${{ github.event.inputs.version }}
+          STACK_DIR: /opt/oxblood/dmz-web
+          GHCR_USER: ${{ github.actor }}
+          GHCR_READ_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GIT_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          sudo env             VERSION="${VERSION}"             STACK_DIR="${STACK_DIR}"             GHCR_USER="${GHCR_USER}"             GHCR_READ_TOKEN="${GHCR_READ_TOKEN}"             GIT_SHA="${GIT_SHA}"             bash challenges/dmz-web/scripts/build-template.sh
+
+      - name: Record clean template summary
+        env:
+          VERSION: ${{ github.event.inputs.version }}
+        run: |
+          {
+            echo "### Clean DMZ template contents ready"
+            echo "- version: \`${VERSION}\`"
+            echo "- stack path: \`/opt/oxblood/dmz-web\`"
+            echo "- seeded: false"
+            echo "- contains flag: false"
+            echo "- no CA private keys or .env in image"
+            echo ""
+            echo "Next: stop the build VM and convert it to Proxmox template \`tpl-debian-dmz-web-${VERSION}\` (or import its qcow2)."
+          } >> "$GITHUB_STEP_SUMMARY"

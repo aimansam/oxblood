@@ -1,0 +1,33 @@
+{
+  "name": "tpl-debian-dmz-web",
+  "version": "2026.12.1",
+  "template_vmid": 150,
+  "base_template": "tpl-debian-dmz-web-2026.12.1",
+  "scenario": "bank-harimau",
+  "scenario_version": 12,
+  "git_sha": "replace-with-commit-sha",
+  "seeded": true,
+  "contains_flag": false,
+  "contains_private_keys": false,
+  "flag_note": "Host flag planted by OxBlood runner on dmz_gateway; never present in template or public artifacts.",
+  "images": [
+    "ghcr.io/aimansam/oxblood-careers-wordpress:6.4.3-fm6.0",
+    "ghcr.io/aimansam/oxblood-investors-drupal:7.57",
+    "ghcr.io/aimansam/oxblood-nms-cacti:1.2.22",
+    "ghcr.io/aimansam/oxblood-itadmin-webmin:2.104",
+    "ghcr.io/aimansam/oxblood-dmz-edge:2026.12.1",
+    "ghcr.io/aimansam/oxblood-dmz-dns:2026.12.1",
+    "ghcr.io/aimansam/oxblood-rocketchat:3.13.1",
+    "ghcr.io/aimansam/oxblood-mongo:4.0",
+    "ghcr.io/aimansam/oxblood-mariadb:10.6"
+  ],
+  "ports": {
+    "public": [17321, 24683],
+    "internal": [16373, 30251, 25991]
+  },
+  "dns": {
+    "public_resolver": "10.30.10.40",
+    "internal_resolver": "10.30.40.40",
+    "zone": "*.bankharimau.lab"
+  }
+}

@@ -1,0 +1,58 @@
+# Draft OxBlood scenario seed fragment for the future bank-harimau v12 update.
+# Not loaded by scenario sync yet; live DMZ and existing scenarios are untouched.
+dmz_web:
+  template: tpl-debian-dmz-web
+  public_ip: 10.30.10.40
+  internal_ip: 10.30.40.40
+  public_dns: 10.30.10.40
+  internal_dns: 10.30.40.40
+  internal_domain_forwarder:
+    zone: oxblood.lab
+    server: 10.30.40.10
+  tls:
+    wildcard: "*.bankharimau.lab"
+    ca_cert: certs/ca.crt
+  apps:
+    careers:
+      host: careers.bankharimau.lab
+      port: 17321
+      exposure: public
+      software: wordpress-6.4.3-wp-file-manager-6.0
+      cve: CVE-2020-25213
+      flag: none
+    investors:
+      host: investors.bankharimau.lab
+      port: 24683
+      exposure: public
+      software: drupal-7.57
+      cve: CVE-2018-7600
+      flag: none
+    chat:
+      host: chat.bankharimau.lab
+      port: 16373
+      exposure: internal
+      software: rocketchat-3.13.1
+      cve: CVE-2021-48022
+      flag: none
+    nms:
+      host: nms.bankharimau.lab
+      port: 25991
+      exposure: internal
+      software: cacti-1.2.22
+      cve: CVE-2022-46169
+      flag: none
+    itadmin:
+      host: itadmin.bankharimau.lab
+      port: 30251
+      exposure: internal
+      software: webmin-2.104
+      cve: CVE-2024-12828
+      docker_socket: true
+      webmin_user_env: WEBMIN_ADMIN_USER
+      webmin_password_env: WEBMIN_ADMIN_PASSWORD
+  flag:
+    id: red-dmz-foothold
+    side: red
+    planted_on_role: dmz_gateway
+    host_path: /opt/oxblood/flags/red-dmz-foothold.txt
+    ingress: webmin-authenticated-cmdi-to-docker-socket-escape
