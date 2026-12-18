@@ -470,7 +470,8 @@ class AssetSeedingMixin(RunnerBase):
         runcmd = [
             "mkdir -p /opt/oxblood/flags",
             "mkdir -p /opt/oxblood/evidence",
-            "chmod -R 700 /opt/oxblood",
+            "chmod 755 /opt/oxblood",
+            "chmod 700 /opt/oxblood/flags /opt/oxblood/evidence",
             "sysctl --system || true"
             if base_role == "router_fw" and "opnsense" not in template
             else "true",
