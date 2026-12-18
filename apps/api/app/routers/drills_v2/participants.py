@@ -394,12 +394,12 @@ async def post_participants_bulk(
     team_ids = {team_id for _, _, team_id in entries if team_id is not None}
     teams: dict[int, DrillTeam] = {}
     if team_ids:
-        rows = (
+        team_rows = (
             await db.execute(
                 select(DrillTeam).where(DrillTeam.drill_id == drill_id, DrillTeam.id.in_(team_ids))
             )
         ).scalars()
-        teams = {team.id: team for team in rows}
+        teams = {team.id: team for team in team_rows}
         if len(teams) != len(team_ids):
             raise HTTPException(status_code=404, detail="Team not found in this drill.")
     enrolled = int(
@@ -419,10 +419,18 @@ async def post_participants_bulk(
         re.sub(r"[^a-z0-9]+", ".", name.lower()).strip(".")[:24] or "player"
         for name, _, _ in entries
     }:
-        rows = await db.execute(select(User.sub).where(User.sub.like(f"{base}%")))
-        taken.update(sub.lower() for sub in rows.scalars())
+        user_rows = await db.execute(select(User.sub).where(User.sub.like(f"{base}%")))
+        taken.update(sub.lower() for sub in user_rows.scalars())
     created = [
-        await _enroll_new(db, drill_id, name, side, teams.get(team_id), taken, token.sub)
+        await _enroll_new(
+            db,
+            drill_id,
+            name,
+            side,
+            teams.get(team_id) if team_id is not None else None,
+            taken,
+            token.sub,
+        )
         for name, side, team_id in entries
     ]
     await db.flush()
