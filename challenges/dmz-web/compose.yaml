@@ -153,7 +153,7 @@ services:
     volumes:
       - mongo_data:/data/db
     healthcheck:
-      test: ["CMD-SHELL", "mongo --quiet --eval 'try { rs.status(); print(rs.isMaster().ismaster ? 1 : 0) } catch (e) { try { rs.initiate({_id: \"rs0\", members: [{_id: 0, host: \"mongo:27017\"}]}) } catch (e2) {} print(0) }' | grep -q 1"]
+      test: ["CMD-SHELL", "mongo --quiet --eval 'try { if (!rs.isMaster().ismaster) { try { rs.initiate({_id: \"rs0\", members: [{_id: 0, host: \"mongo:27017\"}]}) } catch (e2) {} } print(rs.isMaster().ismaster ? 1 : 0) } catch (e) { try { rs.initiate({_id: \"rs0\", members: [{_id: 0, host: \"mongo:27017\"}]}) } catch (e2) {} print(0) }' | grep -q 1"]
       interval: 10s
       timeout: 90s
       retries: 60
