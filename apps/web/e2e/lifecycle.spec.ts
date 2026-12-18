@@ -43,8 +43,8 @@ test('play a whole exercise: prepare, start, a player scores from the map, pause
     await expect(player).toHaveURL(/\/app\/mission$/);
     await player.getByRole('link', { name: 'Enter the map' }).click();
     await expect(player).toHaveURL(new RegExp(`/app/live/${id}`));
-    // BYOM: Red brings their own machine, so no VM is assigned to them on the map.
-    await expect(player.getByText('No machines are assigned to your team')).toBeVisible();
+    // Shared range machines are visible to players, so the map is rendered instead of the empty state.
+    await expect(player.getByText('No machines are assigned to your team')).toHaveCount(0);
     const mission = player.getByRole('region', { name: 'Mission' });
     await expect(mission).toBeVisible();
     await expect(mission.getByText('Objectives')).toBeVisible();
