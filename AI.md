@@ -43,9 +43,20 @@ Short, repeatable workflow for making changes in this repo with minimal rework. 
    - `python3 tools/validate_scenario.py scenarios/`
    - OpenAPI check and targeted/affected `pytest` (plus full `pytest apps/api/tests tests` for broad changes).
    - Web typecheck/lint/test/build.
-6. **Push and watch CI.** Never call a change finished until CI is green on the pushed commit:
+6. **Commit, push, and watch CI.** Every completed change is committed and pushed to `main`; do not
+   leave work only local. Then wait for CI to be green on the pushed commit:
    `gh run list --workflow CI --limit 1` and `gh run watch <run-id> --exit-status`.
    `Publish image` is a separate workflow and should also be checked for runtime changes.
+
+   ```bash
+   git add <intended files>
+   git commit -m "<concise summary>"
+   git push origin main
+   ```
+
+7. **Update the control VM for runtime changes.** A committed/pushed change is not deployed until the
+   control VM has the new source and the API image is rebuilt/restarted (the image includes the web
+   build). Docs-only changes do not need a VM rebuild. See the control VM section below.
 
 ## Important repo invariants and gotchas
 
@@ -163,13 +174,17 @@ Common failures and fixes:
 
 ## Control VM deployment (lab / live environment)
 
-The API image builds the React UI in a first stage, so rebuilding `api` ships both backend and web
-changes. This environment's control VM is managed through the lab PVE host; never deploy with
-`git reset --hard` there because its `/opt/oxblood` checkout has deployment-local modifications and
-an existing `deploy/.env`.
+**Current lab target:** we have a dedicated control VM (`oxblood-control`, VMID `130`) managed through
+the lab PVE host. Use the operator-provided PVE/control host values for SSH/QGA access; do not hardcode
+IP addresses or credentials in this repo.
+- Checkout: `/opt/oxblood`
+- App is served on port `5000` (`/app/`); API health is `/healthz`
 
-Use environment values for the lab host/VM rather than hardcoding secrets or IPs in this repo. Typical
-flow:
+The API image builds the React UI in a first stage, so rebuilding `api` ships both backend and web
+changes. Never deploy with `git reset --hard` on the control VM because `/opt/oxblood` has
+deployment-local modifications and an existing `deploy/.env`.
+
+Typical flow:
 
 1. Add a temporary SSH public key to the control VM through the PVE host's QGA interface, or use the
    existing operator SSH path.
@@ -196,15 +211,16 @@ flow:
    '
    ```
 
-4. Remove the temporary SSH key from `/root/.ssh/authorized_keys` when done.
+4. Remove the temporary SSH key from `/root/.ssh/authorized_keys` when done (the VM normally has an
+   empty `authorized_keys`; add a key through the PVE host QGA only for the deploy, then remove it).
 
 Safety rules:
 - Do not disrupt live drill VMs or the running baseline; only restart the API container for a normal
   code deploy.
 - Preserve `/opt/oxblood/deploy/.env` and local deployment changes.
-- If backend code changed, syncing changed source files + rebuilding the image is required; editing
-  files alone does not affect the running container.
-- Do not commit lab credentials or private IPs to docs/code.
+- If backend or web code changed, syncing changed source files + rebuilding the image is required;
+  editing files alone does not affect the running container.
+- Do not commit credentials or secrets.
 
 ## Definition of done
 
@@ -212,6 +228,7 @@ Safety rules:
 - [ ] API schema/OpenAPI/types regenerated when needed.
 - [ ] Ruff, MyPy, affected pytest, scenario validation pass.
 - [ ] Web typecheck, lint, tests, build pass.
-- [ ] Commit pushed; CI green (and image publish green for runtime changes).
+- [ ] Changes committed and pushed to `main`.
+- [ ] CI green (and `Publish image` green for runtime changes).
 - [ ] If runtime behavior changed: control VM updated, image rebuilt/restarted, health verified,
       temporary access removed.
