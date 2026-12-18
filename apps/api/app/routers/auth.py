@@ -86,13 +86,16 @@ from app.services.users import (
     UserStoreError,
     authenticate,
     consume_reset_token,
+    count_active_admins,
     create_user,
+    delete_user,
     get_by_sub,
     issue_reset_token,
     list_users,
     set_password,
     set_user_disabled,
     touch_last_login,
+    update_user,
 )
 
 router = APIRouter()
@@ -527,6 +530,122 @@ async def create_user_endpoint(
         last_login_at=user.last_login_at.isoformat() if user.last_login_at else None,
         created_at=user.created_at.isoformat(),
     )
+
+
+class UpdateUserRequest(BaseModel):
+    """Body for ``PATCH /auth/users/{sub}`` (admin only)."""
+
+    new_sub: str | None = Field(default=None, min_length=1, max_length=64)
+    role: str | None = Field(default=None, min_length=1, max_length=32)
+    password: str | None = Field(default=None, min_length=1, max_length=512)
+    disabled: bool | None = None
+
+
+def _public_user(user: db_models.User) -> UserPublic:
+    return UserPublic(
+        id=user.id,
+        sub=user.sub,
+        role=user.role,
+        disabled=user.disabled,
+        last_login_at=user.last_login_at.isoformat() if user.last_login_at else None,
+        created_at=user.created_at.isoformat(),
+    )
+
+
+@router.patch(
+    "/users/{sub}",
+    summary="Admin: edit a user's username, role, password, or disabled flag",
+    dependencies=[Depends(require_role(Role.ADMIN))],
+)
+async def update_user_endpoint(
+    sub: str,
+    body: UpdateUserRequest,
+    session: Annotated[AsyncSession, Depends(get_session)],
+    token: Annotated[TokenData, Depends(current_token)],
+) -> UserPublic:
+    """Edit an existing user. Prevents demoting/disabling the last active admin."""
+    current = await get_by_sub(session, sub)
+    if current is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"user with sub {sub!r} not found",
+        )
+    demoting = (
+        current.role == Role.ADMIN.value
+        and not current.disabled
+        and ((body.role is not None and body.role != Role.ADMIN.value) or body.disabled is True)
+    )
+    if demoting and await count_active_admins(session) <= 1:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="cannot demote or disable the last active admin account",
+        )
+    try:
+        user = await update_user(
+            session,
+            sub=sub,
+            new_sub=body.new_sub,
+            role=body.role,
+            password=body.password,
+            disabled=body.disabled,
+        )
+        await session.commit()
+    except UserNotFoundError:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"user with sub {sub!r} not found",
+        )
+    except DuplicateSubError:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"user with sub {body.new_sub!r} already exists",
+        )
+    except UserStoreError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=str(exc),
+        )
+    await session.refresh(user)
+    return _public_user(user)
+
+
+@router.delete(
+    "/users/{sub}",
+    summary="Admin: delete a user",
+    status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[Depends(require_role(Role.ADMIN))],
+)
+async def delete_user_endpoint(
+    sub: str,
+    session: Annotated[AsyncSession, Depends(get_session)],
+    token: Annotated[TokenData, Depends(current_token)],
+) -> None:
+    """Delete an existing user. Blocks self-delete and deleting the last active admin."""
+    current = await get_by_sub(session, sub)
+    if current is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"user with sub {sub!r} not found",
+        )
+    if token.sub == sub:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="cannot delete your own account",
+        )
+    if current.role == Role.ADMIN.value and not current.disabled:
+        if await count_active_admins(session) <= 1:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="cannot delete the last active admin account",
+            )
+    try:
+        await delete_user(session, sub=sub)
+        await session.commit()
+    except UserNotFoundError:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"user with sub {sub!r} not found",
+        )
 
 
 @router.post(

@@ -29,10 +29,10 @@ from __future__ import annotations
 
 from fastapi import APIRouter
 
-from . import assets, bridges, pve_config, status, wizard
+from . import assets, bridges, pve_config, status, wifi_ap, wizard
 
 # Modules that hold patchable module-level names (see tests).
-SUBMODULES = (wizard, bridges, pve_config, assets, status)
+SUBMODULES = (wizard, bridges, pve_config, assets, status, wifi_ap)
 
 router = APIRouter()
 for _module in SUBMODULES:

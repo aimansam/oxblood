@@ -49,7 +49,7 @@ DEFAULT_REPO_REF = os.environ.get("OXBLOOD_CONTROL_REPO_REF", "main")
 DEFAULT_ENV_FILE = Path(os.environ.get("OXBLOOD_CONTROL_ENV_FILE", "/workdir/deploy/.env"))
 REQUIRED_ENV = ("POSTGRES_PASSWORD", "OXBLOOD_TOKEN_SECRET")
 CONTROL_ENV_OVERRIDES = {
-    "OXBLOOD_SCENARIOS_DIR": "/opt/oxblood/scenarios",
+    "OXBLOOD_SCENARIOS_DIR": "/workdir/scenarios",
     "OXBLOOD_SYNC_ON_STARTUP": "true",
     "OXBLOOD_REPO_ROOT": "..",
 }
@@ -387,7 +387,14 @@ def _setup(args: argparse.Namespace) -> int:
     }
     pve_setup._wait_task(client, node, client.nodes(node).qemu(vmid).config.post(**config))
     pve_setup._wait_vm_unlocked(client, node, vmid, timeout_s=120.0)
+    print("[..] starting control VM")
+    pve_setup._wait_task(client, node, client.nodes(node).qemu(vmid).status.start.post())
+    _wait_qga(client, node, vmid)
+    # Resize only after first boot. Resizing the cloned disk before boot can
+    # trigger intermittent kernel panics on the Debian cloud image (the bake
+    # path avoids pre-boot resize for the same reason).
     if int(args.disk_gb) > 0:
+        print(f"[..] growing disk to {int(args.disk_gb)} GiB")
         try:
             pve_setup._wait_task(
                 client,
@@ -400,11 +407,8 @@ def _setup(args: argparse.Namespace) -> int:
         except Exception as exc:  # noqa: BLE001
             print(f"[WARN] disk resize skipped: {exc}")
         pve_setup._wait_vm_unlocked(client, node, vmid, timeout_s=120.0)
-
-    print("[..] starting control VM")
-    pve_setup._wait_task(client, node, client.nodes(node).qemu(vmid).status.start.post())
-    _wait_qga(client, node, vmid)
-    print("[..] guest agent ready; growing root filesystem")
+        time.sleep(2.0)
+    print("[..] growing root filesystem")
     _grow_root(client, node, vmid, int(args.disk_gb))
 
     print("[..] installing Docker + cloning repository inside control VM")

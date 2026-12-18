@@ -13,7 +13,7 @@ import { competitionApi, useMatchMode, useTeams } from '../competition/api';
 const errText = (e: unknown) => (e instanceof Error ? e.message : 'Request failed');
 
 /** The teams of a competition: members, captains, renaming, and the shared/separate range choice. */
-export function TeamRoster({ drillId, scheduled }: { drillId: number; scheduled: boolean }) {
+export function TeamRoster({ drillId, scheduled, rosterEditable }: { drillId: number; scheduled: boolean; rosterEditable: boolean }) {
   const qc = useQueryClient();
   const teams = useTeams(drillId);
   const matchMode = useMatchMode(drillId).data ?? 'shared';
@@ -113,7 +113,7 @@ export function TeamRoster({ drillId, scheduled }: { drillId: number; scheduled:
                         {team.captain_user_id === m.user_id && <span className="rounded border border-border px-1.5 text-xs uppercase text-muted-foreground">Captain</span>}
                       </span>
                       <span className="flex gap-1">
-                        {team.captain_user_id !== m.user_id && (
+                        {rosterEditable && team.captain_user_id !== m.user_id && (
                           <Button
                             size="sm"
                             variant="ghost"
@@ -124,32 +124,36 @@ export function TeamRoster({ drillId, scheduled }: { drillId: number; scheduled:
                             Make captain
                           </Button>
                         )}
-                        <Button size="sm" variant="ghost" disabled={busy} onClick={() => act(() => competitionApi.unassign(drillId, team.id, m.user_id), 'Player removed')}>
-                          Remove
-                        </Button>
+                        {rosterEditable && (
+                          <Button size="sm" variant="ghost" disabled={busy} onClick={() => act(() => competitionApi.unassign(drillId, team.id, m.user_id), 'Player removed')}>
+                            Remove
+                          </Button>
+                        )}
                       </span>
                     </li>
                   ))}
                 </ul>
               )}
-              <div className="flex gap-2">
-                <Select aria-label={`Add a player to ${team.name}`} value={pick[team.id] ?? ''} onChange={(e) => setPick((s) => ({ ...s, [team.id]: e.target.value }))}>
-                  <option value="">Add a player…</option>
-                  {enrolledFree.map((p) => (
-                    <option key={`e${p.user_id}`} value={`enrolled:${p.user_id}`}>
-                      {p.username ?? p.sub ?? `User ${p.user_id}`}
-                    </option>
-                  ))}
-                  {candidates.map((c) => (
-                    <option key={`n${c.id}`} value={`new:${c.id}`}>
-                      {c.sub} (enroll)
-                    </option>
-                  ))}
-                </Select>
-                <Button variant="outline" disabled={busy || !pick[team.id]} onClick={() => addPlayer(team.id)}>
-                  Add
-                </Button>
-              </div>
+              {rosterEditable && (
+                <div className="flex gap-2">
+                  <Select aria-label={`Add a player to ${team.name}`} value={pick[team.id] ?? ''} onChange={(e) => setPick((s) => ({ ...s, [team.id]: e.target.value }))}>
+                    <option value="">Add a player…</option>
+                    {enrolledFree.map((p) => (
+                      <option key={`e${p.user_id}`} value={`enrolled:${p.user_id}`}>
+                        {p.username ?? p.sub ?? `User ${p.user_id}`}
+                      </option>
+                    ))}
+                    {candidates.map((c) => (
+                      <option key={`n${c.id}`} value={`new:${c.id}`}>
+                        {c.sub} (enroll)
+                      </option>
+                    ))}
+                  </Select>
+                  <Button variant="outline" disabled={busy || !pick[team.id]} onClick={() => addPlayer(team.id)}>
+                    Add
+                  </Button>
+                </div>
+              )}
             </CardContent>
           </Card>
         ))}

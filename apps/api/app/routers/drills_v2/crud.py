@@ -360,7 +360,13 @@ async def get_drill_access(
                 else "Pending seed",
                 "credentials": credentials if _can_view_credentials(side, viewer) else None,
                 "console_available": bool(
-                    asset.pve_vmid and asset.pve_node and status_value == "running"
+                    asset.pve_vmid
+                    and asset.pve_node
+                    and status_value == "running"
+                    and (
+                        str(getattr(viewer, "role", "") or "").lower() in {"admin", "leader"}
+                        or side in {"red", "blue"}
+                    )
                 ),
                 "console_message": (
                     "Open the assigned workstation console."
@@ -498,10 +504,16 @@ async def create_drill_console(
         (scenario.spec if scenario else None) or {}
     )
     side = _asset_side(asset.role, scenario_spec.get("access") or {})
-    if not _can_view_asset(side, await _competitor_token(db, drill_id, token)):
+    viewer = await _competitor_token(db, drill_id, token)
+    if not _can_view_asset(side, viewer):
         raise HTTPException(status_code=403, detail="Asset is not visible to your role")
     if not await _participant_can_access(db, drill_id, token, side):
         raise HTTPException(status_code=403, detail="You are not assigned to this drill")
+    if str(viewer.role or "").lower() in {"red", "blue"} and side == "shared":
+        raise HTTPException(
+            status_code=403,
+            detail="Shared range machines do not provide player console access.",
+        )
     drill_status = drill.status.value if hasattr(drill.status, "value") else str(drill.status)
     operator_preparing = (
         token.role in {Role.ADMIN, Role.LEADER}

@@ -11,7 +11,7 @@ import { participantName, teamsApi, useRoster } from '../teams/api';
 const SIDES = ['red', 'blue'] as const;
 
 /** Red and Blue columns for an exercise without teams: who is enrolled, and adding existing accounts. */
-export function SideRoster({ drillId, scheduled }: { drillId: number; scheduled: boolean }) {
+export function SideRoster({ drillId, rosterEditable }: { drillId: number; rosterEditable: boolean }) {
   const queryClient = useQueryClient();
   const roster = useRoster(drillId);
   const [pick, setPick] = useState<Record<string, string>>({});
@@ -54,7 +54,7 @@ export function SideRoster({ drillId, scheduled }: { drillId: number; scheduled:
                         <b className="font-medium">{participantName(p)}</b>
                         <span className="ml-2 text-xs text-muted-foreground">{p.last_login_at ? 'signed in' : 'not signed in'}</span>
                       </span>
-                      {scheduled && (
+                      {rosterEditable && (
                         <Button size="sm" variant="ghost" disabled={busy} onClick={() => act(() => teamsApi.remove(drillId, p.user_id), 'Player removed')}>
                           Remove
                         </Button>
@@ -63,7 +63,7 @@ export function SideRoster({ drillId, scheduled }: { drillId: number; scheduled:
                   ))}
                 </ul>
               )}
-              {scheduled && (
+              {rosterEditable && (
                 <div className="flex gap-2">
                   <Select aria-label={`Choose ${side} player`} value={pick[side] ?? ''} onChange={(e) => setPick((s) => ({ ...s, [side]: e.target.value }))}>
                     <option value="">Add existing {side} account</option>

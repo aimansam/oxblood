@@ -37,6 +37,18 @@ from .schemas import AnnouncementCreate, CandidateListOut, ParticipantAdd, Parti
 router = APIRouter()
 log = logging.getLogger("app.routers.drills_v2")
 
+# Operators can adjust the roster while a drill is being prepared or is running;
+# it closes only once the exercise has ended.
+ROSTER_EDITABLE_STATUSES = {
+    DrillStatus.SCHEDULED,
+    DrillStatus.ACTIVE,
+    DrillStatus.PAUSED,
+}
+
+
+def _roster_locked(drill) -> bool:
+    return drill.status not in ROSTER_EDITABLE_STATUSES
+
 
 # ============================================================================
 # Participants
@@ -145,8 +157,8 @@ async def post_participant(
     drill = await get_drill(db, drill_id)
     if not drill:
         raise HTTPException(status_code=404, detail="Drill not found")
-    if drill.status != DrillStatus.SCHEDULED:
-        raise HTTPException(status_code=409, detail="Roster is locked after the drill starts.")
+    if _roster_locked(drill):
+        raise HTTPException(status_code=409, detail="Roster is locked after the drill ends.")
     side = str(data.role or "").lower()
     if side not in {"red", "blue"}:
         raise HTTPException(status_code=422, detail="Participant side must be red or blue.")
@@ -250,8 +262,8 @@ async def post_test_players(
     drill = await get_drill(db, drill_id)
     if not drill:
         raise HTTPException(status_code=404, detail="Drill not found")
-    if drill.status != DrillStatus.SCHEDULED:
-        raise HTTPException(status_code=409, detail="Roster is locked after the drill starts.")
+    if _roster_locked(drill):
+        raise HTTPException(status_code=409, detail="Roster is locked after the drill ends.")
     enrolled = int(
         await db.scalar(
             select(func.count(DrillParticipant.id)).where(DrillParticipant.drill_id == drill_id)
@@ -336,8 +348,8 @@ async def post_participants_bulk(
     drill = await get_drill(db, drill_id)
     if not drill:
         raise HTTPException(status_code=404, detail="Drill not found")
-    if drill.status != DrillStatus.SCHEDULED:
-        raise HTTPException(status_code=409, detail="Roster is locked after the drill starts.")
+    if _roster_locked(drill):
+        raise HTTPException(status_code=409, detail="Roster is locked after the drill ends.")
     names = [n.strip() for n in data.names if n and n.strip()]
     if not names:
         raise HTTPException(status_code=422, detail="Give at least one name.")
@@ -383,8 +395,8 @@ async def delete_participant(
     drill = await get_drill(db, drill_id)
     if not drill:
         raise HTTPException(status_code=404, detail="Drill not found")
-    if drill.status != DrillStatus.SCHEDULED:
-        raise HTTPException(status_code=409, detail="Roster is locked after the drill starts.")
+    if _roster_locked(drill):
+        raise HTTPException(status_code=409, detail="Roster is locked after the drill ends.")
     participant = (
         await db.execute(
             select(DrillParticipant).where(

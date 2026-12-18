@@ -30,6 +30,7 @@ export function PlayersPage() {
   const selected = list.find((d) => d.id === requested) ?? list.find((d) => d.status === 'scheduled') ?? list[0];
   const drillId = selected?.id ?? null;
   const scheduled = selected?.status === 'scheduled';
+  const rosterEditable = ['scheduled', 'active', 'paused'].includes(String(selected?.status ?? ''));
   const roster = useRoster(drillId);
   const teams = useTeams(drillId);
 
@@ -77,17 +78,17 @@ export function PlayersPage() {
 
       <AccountsNotice drillId={drillId} status={selected.status} env={(selected.environment_config ?? {}) as Record<string, unknown>} isAdmin={String(me.data?.role).toLowerCase() === 'admin'} />
 
-      {scheduled ? (
+      {rosterEditable ? (
         <AddPlayers key={drillId} drillId={drillId} teams={targets} maxParticipants={selected.max_participants ?? 10} enrolled={people.length} />
       ) : (
-        <p className="mb-4 text-muted-foreground">Registration is closed for this {selected.status} exercise. Select a scheduled exercise above.</p>
+        <p className="mb-4 text-muted-foreground">Registration is closed for this {selected.status} exercise. Select a scheduled, active, or paused exercise above.</p>
       )}
 
       {teamList.length > 0 ? (
-        <TeamRoster drillId={drillId} scheduled={scheduled} />
+        <TeamRoster drillId={drillId} scheduled={scheduled} rosterEditable={rosterEditable} />
       ) : (
         <>
-          <SideRoster drillId={drillId} scheduled={scheduled} />
+          <SideRoster drillId={drillId} rosterEditable={rosterEditable} />
           {scheduled && (
             <Card className="mt-4 max-w-lg">
               <CardHeader>

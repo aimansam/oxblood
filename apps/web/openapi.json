@@ -29,7 +29,6 @@
           "file": {
             "contentMediaType": "application/octet-stream",
             "description": "The .qcow2 file to upload",
-            "format": "binary",
             "title": "File",
             "type": "string"
           },
@@ -3504,6 +3503,63 @@
         "title": "UninstallScenarioRequest",
         "type": "object"
       },
+      "UpdateUserRequest": {
+        "description": "Body for ``PATCH /auth/users/{sub}`` (admin only).",
+        "properties": {
+          "disabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Disabled"
+          },
+          "new_sub": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New Sub"
+          },
+          "password": {
+            "anyOf": [
+              {
+                "maxLength": 512,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Password"
+          },
+          "role": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Role"
+          }
+        },
+        "title": "UpdateUserRequest",
+        "type": "object"
+      },
       "UserPublic": {
         "description": "User row safe to return from the admin endpoint.\n\nNo password hash. ``id`` is included because drill participant\nassignment uses the numeric auth user id as its foreign key.\n``last_login_at`` is operational telemetry; everything else is\nwhat the admin needs to manage accounts.",
         "properties": {
@@ -5258,6 +5314,58 @@
         ]
       }
     },
+    "/api/v1/admin/wifi-ap": {
+      "get": {
+        "description": "Return the host AP/portal/OpenVPN details configured for participants.",
+        "operationId": "get_wifi_ap_config_api_v1_admin_wifi_ap_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Oxblood-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Oxblood-Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Get Wifi Ap Config Api V1 Admin Wifi Ap Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Wi-Fi AP connection details (admin only)",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
     "/api/v1/audit": {
       "get": {
         "description": "Search the audit log across all runs.\n\nNewest-first. Response mirrors the per-run audit endpoint's\n``items`` shape so a future portal refactor can reuse the\nexisting renderer.",
@@ -5794,6 +5902,125 @@
           }
         },
         "summary": "F10.2: admin creates a user (red/blue/leader/etc.)",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/v1/auth/users/{sub}": {
+      "delete": {
+        "description": "Delete an existing user. Blocks self-delete and deleting the last active admin.",
+        "operationId": "delete_user_endpoint_api_v1_auth_users__sub__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "sub",
+            "required": true,
+            "schema": {
+              "title": "Sub",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Oxblood-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Oxblood-Token"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Admin: delete a user",
+        "tags": [
+          "auth"
+        ]
+      },
+      "patch": {
+        "description": "Edit an existing user. Prevents demoting/disabling the last active admin.",
+        "operationId": "update_user_endpoint_api_v1_auth_users__sub__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "sub",
+            "required": true,
+            "schema": {
+              "title": "Sub",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Oxblood-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Oxblood-Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateUserRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserPublic"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Admin: edit a user's username, role, password, or disabled flag",
         "tags": [
           "auth"
         ]
@@ -11751,81 +11978,6 @@
           }
         },
         "summary": "Post Timeline Note",
-        "tags": [
-          "Drills v2"
-        ]
-      }
-    },
-    "/api/v2/drills/{drill_id}/vpn-config": {
-      "get": {
-        "description": "Return the caller's WireGuard client config as a downloadable file.\n\nPlayers always receive their own side (their team's side in the running\nround). Operators may request either side via ``?side=`` (defaults to red).",
-        "operationId": "get_vpn_config_api_v2_drills__drill_id__vpn_config_get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "drill_id",
-            "required": true,
-            "schema": {
-              "title": "Drill Id",
-              "type": "integer"
-            }
-          },
-          {
-            "description": "Operators: which side's config to fetch (red or blue).",
-            "in": "query",
-            "name": "side",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "Operators: which side's config to fetch (red or blue).",
-              "title": "Side"
-            }
-          },
-          {
-            "in": "header",
-            "name": "X-Oxblood-Token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Oxblood-Token"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Get Vpn Config",
         "tags": [
           "Drills v2"
         ]

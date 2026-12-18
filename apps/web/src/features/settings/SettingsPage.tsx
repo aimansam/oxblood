@@ -15,6 +15,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { formatWhen } from '@/lib/utils';
 import {
   type PveConfigInput,
+  type UserRow,
   adminApi,
   formatDuration,
   useExpectedBridges,
@@ -24,6 +25,7 @@ import {
   useSdnStatus,
   useTemplateStatus,
   useUsers,
+  useWifiAp,
 } from './api';
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : 'Request failed');
@@ -46,11 +48,13 @@ export function SettingsPage() {
           <TabsTrigger value="account">Account</TabsTrigger>
           {isAdmin && <TabsTrigger value="users">Users</TabsTrigger>}
           {isAdmin && <TabsTrigger value="proxmox">Proxmox</TabsTrigger>}
+          {isAdmin && <TabsTrigger value="wifi">Wi-Fi AP</TabsTrigger>}
           {isAdmin && <TabsTrigger value="maintenance">Maintenance</TabsTrigger>}
         </TabsList>
         <TabsContent value="account"><AccountTab /></TabsContent>
         {isAdmin && <TabsContent value="users"><UsersTab /></TabsContent>}
         {isAdmin && <TabsContent value="proxmox"><ProxmoxTab /></TabsContent>}
+        {isAdmin && <TabsContent value="wifi"><WifiApTab /></TabsContent>}
         {isAdmin && <TabsContent value="maintenance"><MaintenanceTab /></TabsContent>}
       </Tabs>
     </>
@@ -85,6 +89,8 @@ function UsersTab() {
   const users = useUsers();
   const [f, setF] = useState({ sub: '', password: '', role: 'red' });
   const [busy, setBusy] = useState(false);
+  const [edit, setEdit] = useState<{ sub: string; newSub: string; role: string; password: string } | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   const create = async () => {
     setBusy(true);
     try {
@@ -96,6 +102,33 @@ function UsersTab() {
   };
   const toggle = async (sub: string) => {
     try { await adminApi.toggleUser(sub); await qc.invalidateQueries({ queryKey: ['users'] }); toast.success(`User ${sub} updated`); } catch (e) { toast.error(errText(e)); }
+  };
+  const startEdit = (u: UserRow) => setEdit({ sub: u.sub, newSub: u.sub, role: u.role, password: '' });
+  const saveEdit = async () => {
+    if (!edit) return;
+    setBusy(true);
+    try {
+      const nextSub = edit.newSub.trim();
+      if (!nextSub) throw new Error('Username is required');
+      await adminApi.updateUser(edit.sub, {
+        new_sub: nextSub !== edit.sub ? nextSub : undefined,
+        role: edit.role,
+        password: edit.password ? edit.password : undefined,
+      });
+      toast.success(`User ${nextSub} updated`);
+      setEdit(null);
+      await qc.invalidateQueries({ queryKey: ['users'] });
+    } catch (e) { toast.error(errText(e)); } finally { setBusy(false); }
+  };
+  const remove = async (sub: string) => {
+    setBusy(true);
+    try {
+      await adminApi.deleteUser(sub);
+      toast.success(`User ${sub} deleted`);
+      if (edit?.sub === sub) setEdit(null);
+      setConfirmDelete(null);
+      await qc.invalidateQueries({ queryKey: ['users'] });
+    } catch (e) { toast.error(errText(e)); } finally { setBusy(false); }
   };
   return (
     <div className="grid gap-4 lg:grid-cols-[1fr_20rem]">
@@ -113,7 +146,11 @@ function UsersTab() {
                       <td className="capitalize">{u.role}</td>
                       <td><span className={u.disabled ? 'text-danger' : 'text-success'}>{u.disabled ? 'disabled' : 'active'}</span></td>
                       <td className="text-muted-foreground">{u.last_login_at ? formatWhen(u.last_login_at) : 'never'}</td>
-                      <td className="text-right"><Button size="sm" variant="ghost" onClick={() => toggle(u.sub)}>{u.disabled ? 'Enable' : 'Disable'}</Button></td>
+                      <td className="whitespace-nowrap py-2 text-right">
+                        <Button size="sm" variant="ghost" onClick={() => startEdit(u)}>Edit</Button>
+                        <Button size="sm" variant="ghost" onClick={() => toggle(u.sub)}>{u.disabled ? 'Enable' : 'Disable'}</Button>
+                        <Button size="sm" variant="ghost" className="text-danger" onClick={() => setConfirmDelete(u.sub)}>Delete</Button>
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -122,17 +159,102 @@ function UsersTab() {
           )}
         </CardContent>
       </Card>
+      {edit ? (
+        <Card>
+          <CardHeader><CardTitle>Edit user</CardTitle></CardHeader>
+          <CardContent className="space-y-3">
+            <Field label="Username"><Input value={edit.newSub} onChange={(e) => setEdit({ ...edit, newSub: e.target.value })} autoComplete="off" /></Field>
+            <Field label="Role">
+              <Select value={edit.role} onChange={(e) => setEdit({ ...edit, role: e.target.value })}>
+                {['red', 'blue', 'leader', 'admin'].map((r) => <option key={r} value={r}>{r}</option>)}
+              </Select>
+            </Field>
+            <Field label="New password" hint="Leave blank to keep the current password"><Input type="password" value={edit.password} onChange={(e) => setEdit({ ...edit, password: e.target.value })} autoComplete="new-password" /></Field>
+            <div className="flex gap-2">
+              <Button className="flex-1" disabled={busy || !edit.newSub.trim()} onClick={saveEdit}>Save changes</Button>
+              <Button variant="outline" disabled={busy} onClick={() => setEdit(null)}>Cancel</Button>
+            </div>
+          </CardContent>
+        </Card>
+      ) : (
+        <Card>
+          <CardHeader><CardTitle>Add user</CardTitle></CardHeader>
+          <CardContent className="space-y-3">
+            <Field label="Username"><Input value={f.sub} onChange={(e) => setF({ ...f, sub: e.target.value })} autoComplete="off" /></Field>
+            <Field label="Password"><Input type="password" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} autoComplete="new-password" /></Field>
+            <Field label="Role">
+              <Select value={f.role} onChange={(e) => setF({ ...f, role: e.target.value })}>
+                {['red', 'blue', 'leader', 'admin'].map((r) => <option key={r} value={r}>{r}</option>)}
+              </Select>
+            </Field>
+            <Button className="w-full" disabled={busy || !f.sub.trim() || !f.password} onClick={create}>Create user</Button>
+          </CardContent>
+        </Card>
+      )}
+      <ConfirmDialog
+        open={confirmDelete !== null}
+        title={`Delete user ${confirmDelete ?? ''}?`}
+        description="This permanently removes the account and its roster memberships. This cannot be undone."
+        confirmLabel="Delete user"
+        destructive
+        busy={busy}
+        onCancel={() => setConfirmDelete(null)}
+        onConfirm={() => { if (confirmDelete) void remove(confirmDelete); }}
+      />
+    </div>
+  );
+}
+
+function WifiApTab() {
+  const wifi = useWifiAp();
+  const copy = async (label: string, value: string) => {
+    try { await navigator.clipboard.writeText(value); toast.success(`${label} copied`); } catch { toast.error('Copy failed'); }
+  };
+  const item = (label: string, value: string | undefined, mono = false) => (
+    <Row
+      k={label}
+      v={
+        value ? (
+          <span className="inline-flex items-center gap-2">
+            <span className={mono ? 'font-mono text-sm' : ''}>{value}</span>
+            <Button size="sm" variant="ghost" onClick={() => copy(label, value)}>Copy</Button>
+          </span>
+        ) : (
+          '—'
+        )
+      }
+    />
+  );
+  return (
+    <div className="grid max-w-3xl gap-4">
       <Card>
-        <CardHeader><CardTitle>Add user</CardTitle></CardHeader>
-        <CardContent className="space-y-3">
-          <Field label="Username"><Input value={f.sub} onChange={(e) => setF({ ...f, sub: e.target.value })} autoComplete="off" /></Field>
-          <Field label="Password"><Input type="password" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} autoComplete="new-password" /></Field>
-          <Field label="Role">
-            <Select value={f.role} onChange={(e) => setF({ ...f, role: e.target.value })}>
-              {['red', 'blue', 'leader', 'admin'].map((r) => <option key={r} value={r}>{r}</option>)}
-            </Select>
-          </Field>
-          <Button className="w-full" disabled={busy || !f.sub.trim() || !f.password} onClick={create}>Create user</Button>
+        <CardHeader>
+          <CardTitle>Wi-Fi AP</CardTitle>
+          <span className="text-xs text-muted-foreground">LAN wireless access before OpenVPN</span>
+        </CardHeader>
+        <CardContent className="divide-y divide-border">
+          {wifi.isLoading ? <Skeleton className="h-48 w-full" /> : wifi.isError ? <p className="text-danger">{errText(wifi.error)}</p> : (
+            <>
+              {item('SSID', wifi.data?.ssid, true)}
+              {item('Password', wifi.data?.passphrase, true)}
+              {item('AP gateway', wifi.data?.gateway, true)}
+              {item('Portal', wifi.data?.portal_url, true)}
+              {item('OpenVPN endpoint', wifi.data?.openvpn_endpoint, true)}
+            </>
+          )}
+        </CardContent>
+      </Card>
+      <Card>
+        <CardHeader><CardTitle>Apply on PVE host</CardTitle></CardHeader>
+        <CardContent className="space-y-2">
+          <p className="text-muted-foreground">
+            The AP credentials are applied on the PVE host with the setup command below. Re-run it after changing the
+            host-side SSID or passphrase, then recreate the API container if the values above differ.
+          </p>
+          <pre className="overflow-x-auto rounded border border-border bg-muted p-3 text-xs">{wifi.data?.host_setup_command ?? 'scripts/pve_setup.sh ap setup'}</pre>
+          <Button size="sm" variant="outline" disabled={!wifi.data?.host_setup_command} onClick={() => wifi.data && void copy('Setup command', wifi.data.host_setup_command)}>
+            Copy command
+          </Button>
         </CardContent>
       </Card>
     </div>

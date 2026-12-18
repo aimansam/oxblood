@@ -44,7 +44,7 @@ templates, verifies, and syncs scenarios. After that the web UI only does:
   templates), `verify`, `sync`, `baselines` (build/retire snapshot baselines),
   `ensure` (non-interactive check → bake → verify → sync, plus `--baselines`).
 - The API runtime image installs `genisoimage` (NoCloud seed ISO builder) and
-  declares `cryptography` (WireGuard key generation).
+  declares `cryptography` (OpenVPN certificate generation).
 
 ## 1. Readiness / doctor (read-only)
 
@@ -57,7 +57,7 @@ templates, verifies, and syncs scenarios. After that the web UI only does:
 | Storage capacity | `PROXMOX_CLONE_STORAGE` free space vs scenario disk requirement × count + reserve |
 | Node memory | free RAM vs scenario `ram_mb` sum + `OXBLOOD_RANGE_HOST_RESERVE_MB` |
 | ISO / cloud image prereqs | Debian qcow2 downloadable; Windows ISO present; OPNsense ISO |
-| VPN config | `OXBLOOD_VPN_ENDPOINT` set |
+| VPN config | `OXBLOOD_OPENVPN_ENDPOINT` set |
 | Scenario sync | local YAML `version` vs DB `scenarios.version` |
 
 Output: PASS / WARN / FAIL table; non-zero exit on FAIL. `ensure` refuses to
@@ -78,7 +78,7 @@ seeded at runtime.
 2. Generate a NoCloud seed ISO (label `cidata`, `genisoimage`) with a
    cloud-config `runcmd` that waits for DNS, runs `apt-get install` for:
    `qemu-guest-agent`, `python3`, `python3-flask`, `samba`, `rsync`,
-   `wireguard-tools`, `iptables`, `nftables`, starts the agent, and touches
+   `iptables`, `nftables`, starts the agent, and touches
    `/var/lib/oxblood-bake-done`. Cloud images do not ship
    qemu-guest-agent preinstalled, so the package install runs from cloud-init
    before the guest agent is available.
@@ -90,7 +90,7 @@ seeded at runtime.
    partition and `resize2fs`, verifying the root filesystem is ~20 GiB.
 5. Graceful shutdown → detach the seed ISO → attach `local-lvm:cloudinit`
    (`citype=nocloud`, `ciuser=debian`, `ipconfig0=ip=dhcp`) → `template=1`.
-6. The role configs (Flask app, smb.conf, rsyncd.conf, wg0.conf, units) are
+6. The role configs (Flask app, smb.conf, rsyncd.conf, server.conf (OpenVPN), units) are
    already dropped by the runner via guest agent — nothing role-specific is
    baked.
 
@@ -184,8 +184,8 @@ UI files: `apps/web/src/features/scenarios/OrganizationsPage.tsx`,
   `InstallScenarioDialog.tsx` + `install.ts` — **Install scenario** dialog with
   status, progress, install/update/reinstall and uninstall confirmation.
 - `apps/api/Dockerfile` — installs `genisoimage` for NoCloud seed ISOs.
-- `apps/api/pyproject.toml` — declares `cryptography` (WireGuard).
-- `deploy/docker-compose.yml` + `.env.example` — pass `OXBLOOD_VPN_ENDPOINT`;
+- `apps/api/pyproject.toml` — declares `cryptography` (OpenVPN).
+- `deploy/docker-compose.yml` + `.env.example` — pass `OXBLOOD_OPENVPN_ENDPOINT`;
   scenarios dir points at `/workdir/scenarios`.
 - `scenarios/bank-harimau.scenario.yaml` — done: four role templates replaced
   with `tpl-debian-base`; `tpl-win11` → `tpl-win11-enterprise`; version bumped
@@ -223,7 +223,7 @@ Resolved:
    bake VMs or seed ISOs).
 
 Still open:
-4. `OXBLOOD_VPN_ENDPOINT` is wired in compose/`.env.example` but still empty in
+4. `OXBLOOD_OPENVPN_ENDPOINT` is wired in compose/`.env.example` but still empty in
    `deploy/.env` → doctor FAIL until the real `host:port` is set.
 5. Host memory capacity: doctor reports FAIL — both `bank-harimau` and
    `hospital-pantai-damai` need ~20 GiB RAM; only ~8 GiB is available after
@@ -242,7 +242,7 @@ Still open:
 
 Verified in `runner_assets.py`: **all role configuration is seeded at runtime**
 via the QEMU guest agent — DMZ Flask app + systemd unit (`:520`), Samba config
-(`:532`), rsyncd config (`:541`), WireGuard config, rsyslog forwarding, flags,
+(`:532`), rsyncd config (`:541`), OpenVPN config, rsyslog forwarding, flags,
 evidence; Windows AD/domain joins are `windows_setup` phases. Templates only
 need to provide the **base OS + agent + packages**.
 
@@ -253,7 +253,7 @@ What a template is genuinely required for:
 | `tpl-win2022-ad-auto` | Windows install (autounattend, 30–45 min) cannot happen per drill; needs qemu-guest-agent / Cloudbase-Init | static IP, AD promote, `svc_app` / `ws_user` / `it_admin` |
 | `tpl-win11-enterprise` | same (Windows client); scenario reference fixed | static IP, domain join, stored cred |
 | `tpl-opnsense` | installer appliance; its config is baked in the template (runner skips seeding it) | none (trunk router) |
-| `tpl-debian-base` | Debian 12 cloud image + cloud-init + qemu-guest-agent + packages (`python3`, `python3-flask`, `samba`, `rsync`, `wireguard-tools`, `iptables`, `nftables`) | Flask app, smb.conf, rsyncd.conf, wg0.conf, runs/units |
+| `tpl-debian-base` | Debian 12 cloud image + cloud-init + qemu-guest-agent + packages (`python3`, `python3-flask`, `samba`, `rsync`, `iptables`, `nftables`) | Flask app, smb.conf, rsyncd.conf, server.conf (OpenVPN), runs/units |
 
 **Decision — single `tpl-debian-base`:** replaces the four Debian role
 templates (`tpl-debian-vpn`, `tpl-debian-dmz-docker`, `tpl-debian-file-server`,
@@ -294,7 +294,7 @@ boot is required.
 
 - Windows / OPNsense ISO in PVE ISO storage.
 - Free `SSD-Backups` (or repoint `PROXMOX_CLONE_STORAGE`).
-- Set the real `OXBLOOD_VPN_ENDPOINT` (host:port players can reach).
+- Set the real `OXBLOOD_OPENVPN_ENDPOINT` (host:port players can reach).
 
 ## Build order
 
@@ -329,7 +329,7 @@ qcow2 already in `tools/cloud-images/debian-cloud.qcow2`.
 - **Per-instance (cloud-init, never in the template):** management-bridge
   static IP, SSH key, `/etc/oxblood/control.env` (0600) with `PROXMOX_*`,
   `OXBLOOD_TOKEN_SECRET`, bootstrap admin, `POSTGRES_PASSWORD`,
-  `OXBLOOD_VPN_ENDPOINT`, `OXBLOOD_SCENARIOS_DIR`.
+  `OXBLOOD_OPENVPN_ENDPOINT`, `OXBLOOD_SCENARIOS_DIR`.
 - **First boot:** `docker compose -f deploy/docker-compose.yml up -d` → API →
   `tools/pve_setup.py ensure` (check PVE, bake missing Debian templates, verify,
   sync scenarios).

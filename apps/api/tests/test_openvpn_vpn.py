@@ -1,4 +1,4 @@
-"""vpn-config endpoint tests (requires the PostgreSQL test database)."""
+"""OpenVPN profile endpoint tests (requires the PostgreSQL test database)."""
 
 from __future__ import annotations
 
@@ -10,7 +10,6 @@ from app.db.models_drill import Drill, DrillParticipant, DrillStatus
 from app.db.session import get_sessionmaker
 from app.runners.openvpn import generate_run_openvpn
 from app.runners.runner import build_runner
-from app.runners.wireguard import generate_run_wireguard
 
 
 def _seed_vpn_drill() -> tuple[int, int]:
@@ -59,36 +58,6 @@ def _seed_vpn_drill() -> tuple[int, int]:
             return d.id, run_id
 
     return asyncio.run(_go())
-
-
-def test_vpn_config_returns_players_side(client) -> None:
-    drill_id, run_id = _seed_vpn_drill()
-    build_runner()._wireguard_secrets[run_id] = generate_run_wireguard()  # noqa: SLF001
-    try:
-        resp = client.get(
-            f"/api/v2/drills/{drill_id}/vpn-config",
-            headers={"X-Oxblood-Token": sign_token("red-player", "red", 3600)},
-        )
-        assert resp.status_code == 200
-        assert resp.headers["content-type"].startswith("text/plain")
-        assert "oxblood-red.conf" in resp.headers["content-disposition"]
-        wg = build_runner()._wireguard_secrets[run_id]  # noqa: SLF001
-        assert wg["red"]["private"] in resp.text
-        assert "AllowedIPs = 10.30.10.0/24" in resp.text
-        # A red player must never receive the blue peer's private key.
-        assert wg["blue"]["private"] not in resp.text
-    finally:
-        build_runner()._wireguard_secrets.pop(run_id, None)  # noqa: SLF001
-
-
-def test_vpn_config_requires_prepared_range(client) -> None:
-    drill_id, run_id = _seed_vpn_drill()
-    resp = client.get(
-        f"/api/v2/drills/{drill_id}/vpn-config",
-        headers={"X-Oxblood-Token": sign_token("red-player", "red", 3600)},
-    )
-    # No wireguard secrets stored for this run.
-    assert resp.status_code == 409
 
 
 def test_openvpn_config_returns_players_side(client) -> None:

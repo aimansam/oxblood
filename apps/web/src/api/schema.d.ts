@@ -568,6 +568,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/wifi-ap": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Wi-Fi AP connection details (admin only)
+         * @description Return the host AP/portal/OpenVPN details configured for participants.
+         */
+        get: operations["get_wifi_ap_config_api_v1_admin_wifi_ap_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/audit": {
         parameters: {
             query?: never;
@@ -812,6 +832,30 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/users/{sub}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Admin: delete a user
+         * @description Delete an existing user. Blocks self-delete and deleting the last active admin.
+         */
+        delete: operations["delete_user_endpoint_api_v1_auth_users__sub__delete"];
+        options?: never;
+        head?: never;
+        /**
+         * Admin: edit a user's username, role, password, or disabled flag
+         * @description Edit an existing user. Prevents demoting/disabling the last active admin.
+         */
+        patch: operations["update_user_endpoint_api_v1_auth_users__sub__patch"];
         trace?: never;
     };
     "/api/v1/auth/users/{sub}/issue-reset": {
@@ -2724,29 +2768,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/drills/{drill_id}/vpn-config": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Get Vpn Config
-         * @description Return the caller's WireGuard client config as a downloadable file.
-         *
-         *     Players always receive their own side (their team's side in the running
-         *     round). Operators may request either side via ``?side=`` (defaults to red).
-         */
-        get: operations["get_vpn_config_api_v2_drills__drill_id__vpn_config_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v2/leaderboard": {
         parameters: {
             query?: never;
@@ -2999,7 +3020,6 @@ export interface components {
         Body_upload_qcow2_api_v1_admin_upload_qcow2_post: {
             /**
              * File
-             * Format: binary
              * @description The .qcow2 file to upload
              */
             file: string;
@@ -4299,6 +4319,20 @@ export interface components {
             remove_templates: boolean;
         };
         /**
+         * UpdateUserRequest
+         * @description Body for ``PATCH /auth/users/{sub}`` (admin only).
+         */
+        UpdateUserRequest: {
+            /** Disabled */
+            disabled?: boolean | null;
+            /** New Sub */
+            new_sub?: string | null;
+            /** Password */
+            password?: string | null;
+            /** Role */
+            role?: string | null;
+        };
+        /**
          * UserPublic
          * @description User row safe to return from the admin endpoint.
          *
@@ -5317,6 +5351,39 @@ export interface operations {
             };
         };
     };
+    get_wifi_ap_config_api_v1_admin_wifi_ap_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Oxblood-Token"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     search_audit_api_v1_audit_get: {
         parameters: {
             query?: {
@@ -5620,6 +5687,74 @@ export interface operations {
         responses: {
             /** @description Successful Response */
             201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserPublic"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_user_endpoint_api_v1_auth_users__sub__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Oxblood-Token"?: string | null;
+            };
+            path: {
+                sub: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_user_endpoint_api_v1_auth_users__sub__patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Oxblood-Token"?: string | null;
+            };
+            path: {
+                sub: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateUserRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -9080,42 +9215,6 @@ export interface operations {
                 "application/json": components["schemas"]["TimelineNote"];
             };
         };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    get_vpn_config_api_v2_drills__drill_id__vpn_config_get: {
-        parameters: {
-            query?: {
-                /** @description Operators: which side's config to fetch (red or blue). */
-                side?: string | null;
-            };
-            header?: {
-                "X-Oxblood-Token"?: string | null;
-            };
-            path: {
-                drill_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {

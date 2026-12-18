@@ -272,6 +272,86 @@ class UserNotFoundError(Exception):
     """
 
 
+async def count_active_admins(session: AsyncSession) -> int:
+    """Count enabled admin accounts (used to protect the last admin)."""
+    from sqlalchemy import func
+
+    stmt = select(func.count(db_models.User.id)).where(
+        db_models.User.role == Role.ADMIN.value,
+        db_models.User.disabled.is_(False),
+    )
+    return int((await session.execute(stmt)).scalar_one())
+
+
+async def update_user(
+    session: AsyncSession,
+    *,
+    sub: str,
+    new_sub: str | None = None,
+    role: str | None = None,
+    password: str | None = None,
+    disabled: bool | None = None,
+) -> db_models.User:
+    """Update a user's username, role, password, and/or disabled flag.
+
+    Validation mirrors :func:`create_user`; a rename collision raises
+    :class:`DuplicateSubError` and an unknown user raises
+    :class:`UserNotFoundError`. Caller commits.
+    """
+    user = await get_by_sub(session, sub)
+    if user is None:
+        raise UserNotFoundError(f"user with sub {sub!r} not found")
+
+    if new_sub is not None:
+        candidate = str(new_sub).strip()
+        if not candidate:
+            raise UserStoreError("sub must be a non-empty string")
+        if candidate != user.sub:
+            existing = await get_by_sub(session, candidate)
+            if existing is not None and existing.id != user.id:
+                raise DuplicateSubError(f"user with sub {candidate!r} already exists")
+            user.sub = candidate
+            # Reset tokens are username-bound; invalidate any pending one.
+            user.reset_token = None
+            user.reset_token_expires_at = None
+    if role is not None:
+        candidate_role = str(role).strip()
+        valid_roles = {r.value for r in Role}
+        if candidate_role not in valid_roles:
+            raise UserStoreError(
+                f"role {candidate_role!r} not in {sorted(valid_roles)}; "
+                f"must be one of: {', '.join(sorted(valid_roles))}"
+            )
+        user.role = candidate_role
+    if password is not None:
+        if not isinstance(password, str) or not password:
+            raise UserStoreError("password must be a non-empty string")
+        user.password_hash = hash_password(password)
+        user.must_change_password = False
+    if disabled is not None:
+        user.disabled = bool(disabled)
+
+    try:
+        await session.flush()
+    except Exception as exc:  # IntegrityError on duplicate renamed sub
+        await session.rollback()
+        msg = str(exc).lower()
+        if "uq_users_sub" in msg or "unique" in msg or "duplicate" in msg:
+            raise DuplicateSubError(f"user with sub {new_sub!r} already exists") from exc
+        raise
+    await session.refresh(user)
+    return user
+
+
+async def delete_user(session: AsyncSession, *, sub: str) -> None:
+    """Delete a user row. Unknown sub raises :class:`UserNotFoundError`."""
+    user = await get_by_sub(session, sub)
+    if user is None:
+        raise UserNotFoundError(f"user with sub {sub!r} not found")
+    await session.delete(user)
+    await session.flush()
+
+
 # --- password reset (F-reset-ux) -------------------------------------------
 #
 # One-time password reset flow. Three primitives:
@@ -425,8 +505,11 @@ __all__ = [
     "hash_password",
     "issue_reset_token",
     "list_users",
+    "count_active_admins",
+    "delete_user",
     "set_password",
     "set_user_disabled",
     "touch_last_login",
+    "update_user",
     "verify_password",
 ]

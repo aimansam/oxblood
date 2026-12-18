@@ -43,7 +43,7 @@ everything else using `scripts/cleanup.sh`. Set `OXBLOOD_DEMO_PORT` to use a por
 
 One service serves both the UI and the API, plus a PostgreSQL database. Rate limits and wizard job progress live in the API's memory, so it runs a single worker. The old `/`, `/login` and `/drill/` URLs redirect to `/app/`.
 
-Participants bring their own machines through the PVE host Wi-Fi AP and OpenVPN (or an optional Tailscale/public-relay path), with WireGuard profiles still available when a reachable endpoint exists. The API runner drives Proxmox over its API to clone templates or restore seeded snapshot baselines. See [docs/architecture.md](docs/architecture.md) and [docs/wifi-ap.md](docs/wifi-ap.md).
+Participants bring their own machines through the PVE host Wi-Fi AP and OpenVPN (or an optional Tailscale/public-relay path), with downloadable OpenVPN profiles. The API runner drives Proxmox over its API to clone templates or restore seeded snapshot baselines. See [docs/architecture.md](docs/architecture.md) and [docs/wifi-ap.md](docs/wifi-ap.md).
 
 ## Quickstart
 

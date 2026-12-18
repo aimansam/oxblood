@@ -106,13 +106,15 @@ class Settings(BaseSettings):
     # via OXBLOOD_PORTAL_PATH. Trailing slash is required.
     portal_path: str = "/"
 
-    # BYOM entry: the host:port where participants' WireGuard clients reach the
-    # vpn_gateway (e.g. "198.51.100.10:51820"). Empty means the endpoint is
-    # omitted from issued client configs (players fill it in by hand).
-    vpn_endpoint: str = ""
-    # Public/LAN host:port for OpenVPN profiles (default port 1194). Falls
-    # back to vpn_endpoint when unset.
+    # BYOM entry: public/LAN host:port where participants' OpenVPN clients
+    # reach the vpn_gateway (default port 1194).
     openvpn_endpoint: str = ""
+    # Host Wi-Fi AP details shown in the admin portal (configured host-side by
+    # scripts/pve_setup.sh ap setup; see docs/wifi-ap.md).
+    wifi_ap_ssid: str = "OxBlood-Range"
+    wifi_ap_passphrase: str = "OxBloodRange2026!"
+    wifi_ap_gateway: str = "192.168.50.1"
+    wifi_ap_portal_url: str = "http://oxblood:5000/app/"
 
     # Drill lifecycle (L2 2.8) — legacy fallback for runs that do not carry
     # a scenario/drill duration. Normal runs use the explicit drill limit or

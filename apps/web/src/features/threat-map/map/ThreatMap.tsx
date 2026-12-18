@@ -77,7 +77,7 @@ export function ThreatMap({
     ) : (
       <div>
         <strong className="block text-lg">No machines are assigned to your team</strong>
-        <p className="text-muted-foreground">Bring your own machine and connect with your WireGuard config; your mission objectives are in the side panel.</p>
+        <p className="text-muted-foreground">Bring your own machine and connect with your OpenVPN config; your mission objectives are in the side panel.</p>
       </div>
     );
     return (

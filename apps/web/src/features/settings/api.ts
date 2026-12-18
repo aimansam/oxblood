@@ -45,6 +45,14 @@ export interface Orphan {
   reason?: string;
   age_seconds?: number;
 }
+export interface WifiApConfig {
+  ssid: string;
+  passphrase: string;
+  gateway: string;
+  portal_url: string;
+  openvpn_endpoint: string;
+  host_setup_command: string;
+}
 export interface Health {
   health?: { status?: string; version?: string; env?: string } | null;
   ready?: { status?: string; checks?: Record<string, string> } | null;
@@ -54,6 +62,8 @@ export const adminApi = {
   savePve: (input: PveConfigInput) => http.post<unknown>('/api/v1/admin/pve-config', input),
   revertPve: () => http.delete<unknown>('/api/v1/admin/pve-config'),
   createUser: (sub: string, password: string, role: string) => http.post<unknown>('/api/v1/auth/users', { sub, password, role }),
+  updateUser: (sub: string, patch: { new_sub?: string; role?: string; password?: string; disabled?: boolean }) => http.patch<unknown>(`/api/v1/auth/users/${encodeURIComponent(sub)}`, patch),
+  deleteUser: (sub: string) => http.delete<unknown>(`/api/v1/auth/users/${encodeURIComponent(sub)}`),
   toggleUser: (sub: string) => http.post<unknown>(`/api/v1/auth/users/${encodeURIComponent(sub)}/toggle-disabled`),
   setupBridges: (node: string, dryRun: boolean) => http.post<unknown>('/api/v1/admin/pve-setup-bridges', { node: node || 'pve', dry_run: dryRun }),
   cleanupOrphans: (assetIds: number[], pveVms: { vmid: number; node: string }[]) =>
@@ -61,6 +71,7 @@ export const adminApi = {
 };
 
 export const usePveConfig = () => useQuery({ queryKey: ['pve-config'], queryFn: () => http.get<PveConfig>('/api/v1/admin/pve-config'), retry: false });
+export const useWifiAp = () => useQuery({ queryKey: ['wifi-ap'], queryFn: () => http.get<WifiApConfig>('/api/v1/admin/wifi-ap'), retry: false });
 export const useUsers = () =>
   useQuery({
     queryKey: ['users'],
