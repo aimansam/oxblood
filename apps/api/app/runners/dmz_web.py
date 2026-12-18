@@ -331,7 +331,7 @@ def main():
         print(f"DMZ pivot seed: login failed ({status})", file=sys.stderr)
         return 1
     login = json.loads(body.decode("utf-8"))
-    if not login.get("success"):
+    if login.get("status") != "success" and not login.get("success"):
         print(f"DMZ pivot seed: login unsuccessful: {login}", file=sys.stderr)
         return 1
     auth_headers = {
