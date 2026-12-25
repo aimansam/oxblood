@@ -177,6 +177,20 @@ async def _participant_is_enrolled(
     }
 
 
+def _is_operator(token: TokenData | None) -> bool:
+    return token is not None and str(token.role or "").lower() in {"admin", "leader"}
+
+
+async def _require_viewer(db: AsyncSession, drill_id: int, token: TokenData | None) -> None:
+    """Operators see everything; players only for drills they are enrolled in."""
+    if token is None:
+        raise HTTPException(status_code=401, detail="Authentication required")
+    if _is_operator(token):
+        return
+    if not await _participant_is_enrolled(db, drill_id, token):
+        raise HTTPException(status_code=403, detail="You are not enrolled in this drill.")
+
+
 async def _require_participant_workspace_access(
     db: AsyncSession, drill, token: TokenData | None
 ) -> None:

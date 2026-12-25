@@ -5,6 +5,9 @@
 - ``GET  /api/v1/scenarios/{name}``  get one scenario by name
 - ``DELETE /api/v1/scenarios/{name}`` soft-delete (set archived_at)
 - ``POST /api/v1/scenarios/{name}/restore`` un-archive
+
+The spec holds flag values, guest passwords and the intended attack path. Only admins and leaders
+get it; players get the title, briefing and their own side's play guide. Writes are admin only.
 """
 
 from __future__ import annotations
@@ -21,6 +24,7 @@ from pydantic import BaseModel, ConfigDict
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.auth import Role, TokenData, require_role
 from app.core.config import settings
 from app.db import models as db_models
 from app.db.session import get_session
@@ -32,6 +36,10 @@ from app.services.scenario_sync import (
 )
 
 router = APIRouter()
+
+_OPERATOR_ROLES = {Role.ADMIN.value, Role.LEADER.value}
+_any_role = require_role(Role.ADMIN, Role.LEADER, Role.RED, Role.BLUE)
+_admin_only = [Depends(require_role(Role.ADMIN))]
 
 # Validator instance, built once at import. Reused for every POST.
 _validator: Draft202012Validator | None = None
@@ -109,6 +117,28 @@ def _row_to_dict(row: db_models.Scenario) -> dict:
     }
 
 
+def _row_for(row: db_models.Scenario, token: TokenData) -> dict:
+    """The scenario as this caller may see it.
+
+    Players get an allow-list, so a field added to the scenario format later stays hidden from them
+    until someone decides otherwise.
+    """
+    full = _row_to_dict(row)
+    if token.role in _OPERATOR_ROLES:
+        return full
+    document = row.spec if isinstance(row.spec, dict) else {}
+    inner = document.get("spec")
+    runtime = inner if isinstance(inner, dict) else document
+    guide = runtime.get("play_guide")
+    steps = guide.get(token.role) if isinstance(guide, dict) else None
+    return {
+        **full,
+        "vulnerabilities": [],
+        "source_path": None,
+        "spec": {"spec": {"play_guide": {token.role: steps or []}}},
+    }
+
+
 # --- GET / -----------------------------------------------------------------
 
 
@@ -117,13 +147,14 @@ async def list_scenarios(
     include_archived: bool = False,
     include_run_count: bool = False,
     session: AsyncSession = Depends(get_session),
+    token: TokenData = Depends(_any_role),
 ) -> dict:
     q = select(db_models.Scenario)
     if not include_archived:
         q = q.where(db_models.Scenario.archived_at.is_(None))
     q = q.order_by(db_models.Scenario.name)
     rows = (await session.execute(q)).scalars().all()
-    items = [_row_to_dict(r) for r in rows]
+    items = [_row_for(r, token) for r in rows]
     # Optional: attach run_count per scenario for the Operate page.
     if include_run_count and rows:
         scenario_ids = [r.id for r in rows]
@@ -147,19 +178,23 @@ async def list_scenarios(
 
 
 @router.get("/{name}", summary="Get one scenario by name")
-async def get_scenario(name: str, session: AsyncSession = Depends(get_session)) -> dict:
+async def get_scenario(
+    name: str,
+    session: AsyncSession = Depends(get_session),
+    token: TokenData = Depends(_any_role),
+) -> dict:
     row = (
         await session.execute(select(db_models.Scenario).where(db_models.Scenario.name == name))
     ).scalar_one_or_none()
     if row is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, f"scenario {name!r} not found")
-    return _row_to_dict(row)
+    return _row_for(row, token)
 
 
 # --- POST / ----------------------------------------------------------------
 
 
-@router.post("", summary="Import a scenario YAML")
+@router.post("", summary="Import a scenario YAML", dependencies=_admin_only)
 async def import_scenario(
     body: dict,
     session: AsyncSession = Depends(get_session),
@@ -258,7 +293,7 @@ async def import_scenario(
 # --- DELETE / restore -------------------------------------------------------
 
 
-@router.delete("/{name}", summary="Archive a scenario")
+@router.delete("/{name}", summary="Archive a scenario", dependencies=_admin_only)
 async def archive_scenario(
     name: str,
     session: AsyncSession = Depends(get_session),
@@ -273,7 +308,7 @@ async def archive_scenario(
     return {"name": row.name, "archived_at": row.archived_at.isoformat()}
 
 
-@router.post("/{name}/restore", summary="Restore an archived scenario")
+@router.post("/{name}/restore", summary="Restore an archived scenario", dependencies=_admin_only)
 async def restore_scenario(
     name: str,
     session: AsyncSession = Depends(get_session),

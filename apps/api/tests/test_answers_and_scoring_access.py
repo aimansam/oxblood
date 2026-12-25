@@ -1,0 +1,294 @@
+"""Players must not be able to read the answers, or change anyone's score."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+
+import pytest
+from app.core.auth import sign_token
+from app.db.models import Scenario, Template, User
+from app.db.models_drill import (
+    Drill,
+    DrillFlag,
+    DrillFlagSubmission,
+    DrillObjective,
+    DrillParticipant,
+    DrillStatus,
+    Score,
+    Submission,
+)
+from app.db.session import get_sessionmaker
+from sqlalchemy import select
+
+FLAG, SEED, GUEST_PASSWORD = "FLAG{the_answer}", "round-secret", "GuestPw!2026"
+SPEC = {
+    "metadata": {"organization": "Bank", "summary": "Briefing."},
+    "spec": {
+        "flags": [{"id": "red-user", "side": "red", "value": FLAG}],
+        "vulnerabilities": [{"asset": "web", "detail": "read /root/root.txt"}],
+        "attack_path": [{"asset": "web", "goal": "secret route"}],
+        "assets": [{"role": "web", "template": "t", "access": {"password": GUEST_PASSWORD}}],
+        "play_guide": {"red": ["Red step"], "blue": ["Blue step"]},
+    },
+}
+
+
+def run(coro):
+    return asyncio.run(coro)
+
+
+def auth(sub, role):
+    return {"X-Oxblood-Token": sign_token(sub, role, 3600)}
+
+
+@pytest.fixture
+def world(client):
+    """A live drill with ana (red) and ben (blue) enrolled; eve (red) is an outsider."""
+
+    async def setup():
+        async with get_sessionmaker()() as db:
+            scenario = Scenario(
+                name="bank",
+                title="Bank",
+                version=1,
+                difficulty="beginner",
+                duration_min=60,
+                tags=[],
+                authors=[],
+                spec=SPEC,
+            )
+            users = {
+                n: User(sub=n, password_hash="x", role=r)
+                for n, r in (("ana", "red"), ("ben", "blue"), ("eve", "red"), ("lead", "leader"))
+            }
+            drill = Drill(
+                title="Live",
+                max_participants=10,
+                status=DrillStatus.ACTIVE,
+                environment_config={"flag_seed": SEED, "provision_status": "started"},
+            )
+            db.add_all([scenario, drill, *users.values()])
+            await db.flush()
+            flag = DrillFlag(drill_id=drill.id, name="red-user", value=FLAG, points=100)
+            objective = DrillObjective(drill_id=drill.id, title="Get in", points=10)
+            template = Template(
+                name="tpl",
+                title="T",
+                scenario_id=scenario.id,
+                snapshot=SPEC["spec"],
+                created_by="x",
+            )
+            db.add_all([flag, objective, template])
+            for name in ("ana", "ben"):
+                db.add(
+                    DrillParticipant(
+                        drill_id=drill.id,
+                        user_id=users[name].id,
+                        role=users[name].role,
+                        status="registered",
+                    )
+                )
+            await db.commit()
+            ids = {n: u.id for n, u in users.items()}
+            return {
+                **ids,
+                "drill": drill.id,
+                "flag": flag.id,
+                "objective": objective.id,
+                "template": template.id,
+            }
+
+    return client, run(setup())
+
+
+def submit(client, ids, headers, user_id=0, **body):
+    return client.post(
+        f"/api/v2/submissions?user_id={user_id}",
+        headers=headers,
+        json={"drill_id": ids["drill"], "lab_flag_id": 0, "flag_value": FLAG, **body},
+    )
+
+
+# --- the answers -----------------------------------------------------------------
+
+
+@pytest.mark.parametrize("path", ["/api/v1/scenarios", "/api/v1/scenarios/bank"])
+def test_scenarios_need_a_sign_in_and_players_get_no_answers(world, path):
+    client, _ = world
+    assert client.get(path).status_code == 401
+    assert client.get(path, headers=auth("ana", "password_change")).status_code == 403
+
+    seen = client.get(path, headers=auth("ana", "red"))
+    assert seen.status_code == 200
+    for secret in (FLAG, GUEST_PASSWORD, "secret route", "root.txt", "Blue step"):
+        assert secret not in seen.text
+    row = seen.json()["items"][0] if "items" in seen.json() else seen.json()
+    assert row["title"] == "Bank" and row["organization"] == "Bank"
+    assert row["spec"]["spec"]["play_guide"] == {"red": ["Red step"]}  # the mission screen's guide
+
+    assert FLAG in client.get(path, headers=auth("lead", "leader")).text
+
+
+@pytest.mark.parametrize(
+    ("method", "path"),
+    [
+        ("POST", "/api/v1/scenarios"),
+        ("DELETE", "/api/v1/scenarios/bank"),
+        ("POST", "/api/v1/scenarios/bank/restore"),
+    ],
+)
+def test_only_admins_change_the_scenario_catalog(world, method, path):
+    client, _ = world
+    kwargs = {"json": {}} if path.endswith("scenarios") else {}
+    assert client.request(method, path, **kwargs).status_code == 401
+    for sub, role in (("ana", "red"), ("lead", "leader")):
+        refused = client.request(method, path, headers=auth(sub, role), **kwargs)
+        assert refused.status_code == 403 and FLAG not in refused.text
+    assert client.request(method, path, headers=auth("root", "admin"), **kwargs).status_code != 403
+
+
+def test_drill_payloads_never_carry_the_round_flag_seed(world):
+    client, ids = world
+    for headers in ({}, auth("ana", "red"), auth("lead", "leader")):
+        for path in ("", f"/{ids['drill']}", f"/{ids['drill']}/status?refresh=false"):
+            r = client.get(f"/api/v2/drills{path}", headers=headers)
+            assert r.status_code == 200, r.text
+            assert SEED not in r.text and "flag_seed" not in r.text
+            assert "provision_status" in r.text  # the rest of the environment is still there
+
+
+def test_template_snapshots_are_for_operators(world):
+    client, ids = world
+    for path in ("/api/v1/templates", f"/api/v1/templates/{ids['template']}"):
+        player = client.get(path, headers=auth("ana", "red"))
+        assert player.status_code == 200
+        assert FLAG not in player.text and GUEST_PASSWORD not in player.text
+        assert FLAG in client.get(path, headers=auth("lead", "leader")).text
+
+
+# --- submitting --------------------------------------------------------------------
+
+
+def test_a_submission_counts_only_for_the_signed_in_player(world):
+    client, ids = world
+    assert submit(client, ids, {}, user_id=ids["ana"]).status_code == 401
+    assert submit(client, ids, auth("ben", "blue"), user_id=ids["ana"]).status_code == 403
+    assert submit(client, ids, auth("lead", "leader"), user_id=ids["ana"]).status_code == 403
+    assert submit(client, ids, auth("eve", "red")).status_code == 403  # not enrolled
+    assert submit(client, ids, auth("ghost", "red")).status_code == 403  # no such account
+
+    ok = submit(client, ids, auth("ana", "red"), user_id=ids["ana"], team_id=99)
+    assert ok.status_code == 200 and ok.json()["is_correct"] is True
+
+    async def rows():
+        async with get_sessionmaker()() as db:
+            subs = (await db.execute(select(Submission))).scalars().all()
+            scores = (await db.execute(select(Score))).scalars().all()
+            ghost = (await db.execute(select(User).where(User.sub == "ghost"))).first()
+            return [(s.user_id, s.team_id) for s in subs], [s.user_id for s in scores], ghost
+
+    assert run(rows()) == ([(ids["ana"], None)], [ids["ana"]], None)
+
+
+def test_a_submission_cannot_dodge_the_drill_or_inflate_points(world):
+    client, ids = world
+    ana = auth("ana", "red")
+    # Without a drill this told anyone whether a guess was right, unscored and unlimited.
+    assert submit(client, ids, ana, drill_id=None, lab_flag_id=ids["flag"]).status_code == 400
+    assert submit(client, ids, ana, hints_used=-50).status_code == 422
+
+
+# --- changing flags, objectives and points -------------------------------------------
+
+
+def test_only_operators_change_flags_and_objectives(world):
+    client, ids = world
+    base = f"/api/v2/drills/{ids['drill']}"
+    calls = [
+        ("POST", f"{base}/flags", {"value": "FLAG{mine}"}),
+        ("POST", f"{base}/objectives", {"title": "Mine", "points": 5}),
+        ("PATCH", f"{base}/objectives/{ids['objective']}", {"status": "completed"}),
+        ("POST", f"{base}/scenarios", {"scenario_id": 1}),
+        ("GET", f"{base}/scenarios", None),
+        ("DELETE", f"{base}/flags/{ids['flag']}", None),
+    ]
+    for method, path, body in calls:
+        assert client.request(method, path, json=body).status_code == 401, path
+        assert (
+            client.request(method, path, json=body, headers=auth("ana", "red")).status_code == 403
+        )
+    for method, path, body in calls:
+        if path.endswith("/scenarios") and method == "POST":
+            continue  # covered by test_link_scenario_endpoint_returns_catalog_identity
+        r = client.request(method, path, json=body, headers=auth("lead", "leader"))
+        assert r.status_code == 200, (path, r.text)
+
+
+def test_milestone_points_are_for_the_blue_side(world):
+    client, ids = world
+    path, body = f"/api/v2/drills/{ids['drill']}/milestones", {"milestone": "detection"}
+    assert client.post(path, json=body).status_code == 401
+    assert client.post(path, json=body, headers=auth("eve", "red")).status_code == 403
+    assert client.post(path, json=body, headers=auth("ana", "red")).status_code == 403
+    assert client.post(path, json=body, headers=auth("ben", "blue")).status_code == 200
+
+
+# --- reading results -------------------------------------------------------------------
+
+
+def test_players_read_their_own_results_and_their_drills_standings(world):
+    client, ids = world
+    ana, ben, eve, lead = (
+        auth("ana", "red"),
+        auth("ben", "blue"),
+        auth("eve", "red"),
+        auth("lead", "leader"),
+    )
+    sid = submit(client, ids, ana).json()["submission_id"]
+    uid, drill = ids["ana"], ids["drill"]
+
+    own = [
+        f"/api/v2/submissions?user_id={uid}",
+        f"/api/v2/submissions/{sid}",
+        f"/api/v2/users/{uid}/scores",
+        f"/api/v2/users/{uid}/first-blood",
+        f"/api/v2/users/{uid}/stats",
+        f"/api/v2/scores/history?user_id={uid}",
+    ]
+    for path in own:
+        codes = [client.get(path, headers=h).status_code for h in ({}, ben, ana, lead)]
+        assert codes == [401, 403, 200, 200], path
+
+    standings = [
+        f"/api/v2/leaderboard/drill/{drill}",
+        f"/api/v2/drills/{drill}/scores",
+        f"/api/v2/drills/{drill}/first-blood",
+        f"/api/v2/drills/{drill}/stats",
+        f"/api/v2/drills/{drill}/objectives",
+        f"/api/v2/drills/{drill}/flags",
+    ]
+    for path in standings:
+        codes = [client.get(path, headers=h).status_code for h in ({}, eve, ben, lead)]
+        assert codes == [401, 403, 200, 200], path
+        assert FLAG not in json.dumps(client.get(path, headers=ben).json())
+
+    # Every player's guesses, correct ones included: referees only.
+    codes = [
+        client.get(f"/api/v2/drills/{drill}/submissions", headers=h).status_code
+        for h in ({}, ben, lead)
+    ]
+    assert codes == [401, 403, 200]
+    assert client.get("/api/v2/leaderboard").status_code == 401
+
+
+def test_wrong_guesses_are_still_recorded(world):
+    client, ids = world
+    r = submit(client, ids, auth("ana", "red"), flag_value="FLAG{nope}")
+    assert r.status_code == 200 and r.json()["is_correct"] is False
+
+    async def count():
+        async with get_sessionmaker()() as db:
+            return len((await db.execute(select(DrillFlagSubmission))).scalars().all())
+
+    assert run(count()) == 1

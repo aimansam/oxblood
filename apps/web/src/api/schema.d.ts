@@ -6716,7 +6716,9 @@ export interface operations {
                 include_archived?: boolean;
                 include_run_count?: boolean;
             };
-            header?: never;
+            header?: {
+                "X-Oxblood-Token"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -6745,7 +6747,9 @@ export interface operations {
     import_scenario_api_v1_scenarios_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Oxblood-Token"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -6782,7 +6786,9 @@ export interface operations {
     get_scenario_api_v1_scenarios__name__get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Oxblood-Token"?: string | null;
+            };
             path: {
                 name: string;
             };
@@ -6815,7 +6821,9 @@ export interface operations {
     archive_scenario_api_v1_scenarios__name__delete: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Oxblood-Token"?: string | null;
+            };
             path: {
                 name: string;
             };
@@ -6848,7 +6856,9 @@ export interface operations {
     restore_scenario_api_v1_scenarios__name__restore_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Oxblood-Token"?: string | null;
+            };
             path: {
                 name: string;
             };
@@ -7537,7 +7547,9 @@ export interface operations {
     get_drill_first_bloods_endpoint_api_v2_drills__drill_id__first_blood_get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Oxblood-Token"?: string | null;
+            };
             path: {
                 drill_id: number;
             };
@@ -7568,7 +7580,9 @@ export interface operations {
     get_flags_api_v2_drills__drill_id__flags_get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Oxblood-Token"?: string | null;
+            };
             path: {
                 drill_id: number;
             };
@@ -7599,7 +7613,9 @@ export interface operations {
     post_flag_api_v2_drills__drill_id__flags_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Oxblood-Token"?: string | null;
+            };
             path: {
                 drill_id: number;
             };
@@ -7634,7 +7650,9 @@ export interface operations {
     remove_flag_api_v2_drills__drill_id__flags__flag_id__delete: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Oxblood-Token"?: string | null;
+            };
             path: {
                 drill_id: number;
                 flag_id: number;
@@ -7810,7 +7828,9 @@ export interface operations {
     get_objectives_api_v2_drills__drill_id__objectives_get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Oxblood-Token"?: string | null;
+            };
             path: {
                 drill_id: number;
             };
@@ -7841,7 +7861,9 @@ export interface operations {
     post_objective_api_v2_drills__drill_id__objectives_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Oxblood-Token"?: string | null;
+            };
             path: {
                 drill_id: number;
             };
@@ -7876,7 +7898,9 @@ export interface operations {
     patch_objective_status_api_v2_drills__drill_id__objectives__objective_id__patch: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Oxblood-Token"?: string | null;
+            };
             path: {
                 drill_id: number;
                 objective_id: number;
@@ -8565,7 +8589,9 @@ export interface operations {
     get_scenarios_api_v2_drills__drill_id__scenarios_get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Oxblood-Token"?: string | null;
+            };
             path: {
                 drill_id: number;
             };
@@ -8596,7 +8622,9 @@ export interface operations {
     post_scenario_api_v2_drills__drill_id__scenarios_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Oxblood-Token"?: string | null;
+            };
             path: {
                 drill_id: number;
             };
@@ -8734,7 +8762,9 @@ export interface operations {
     get_drill_scores_endpoint_api_v2_drills__drill_id__scores_get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Oxblood-Token"?: string | null;
+            };
             path: {
                 drill_id: number;
             };
@@ -8798,7 +8828,9 @@ export interface operations {
     get_drill_stats_endpoint_api_v2_drills__drill_id__stats_get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Oxblood-Token"?: string | null;
+            };
             path: {
                 drill_id: number;
             };
@@ -8900,7 +8932,9 @@ export interface operations {
                 skip?: number;
                 limit?: number;
             };
-            header?: never;
+            header?: {
+                "X-Oxblood-Token"?: string | null;
+            };
             path: {
                 drill_id: number;
             };
@@ -9253,7 +9287,9 @@ export interface operations {
             query?: {
                 limit?: number;
             };
-            header?: never;
+            header?: {
+                "X-Oxblood-Token"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -9284,7 +9320,9 @@ export interface operations {
             query?: {
                 limit?: number;
             };
-            header?: never;
+            header?: {
+                "X-Oxblood-Token"?: string | null;
+            };
             path: {
                 drill_id: number;
             };
@@ -9320,7 +9358,9 @@ export interface operations {
                 /** @description Filter by drill */
                 drill_id?: number | null;
             };
-            header?: never;
+            header?: {
+                "X-Oxblood-Token"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -9356,7 +9396,9 @@ export interface operations {
                 skip?: number;
                 limit?: number;
             };
-            header?: never;
+            header?: {
+                "X-Oxblood-Token"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -9384,9 +9426,9 @@ export interface operations {
     };
     post_submission_api_v2_submissions_post: {
         parameters: {
-            query: {
-                /** @description User ID (0 = resolve from X-Oxblood-Token sub) */
-                user_id: number;
+            query?: {
+                /** @description Optional; must be the caller's own id (0 = the caller) */
+                user_id?: number;
             };
             header?: {
                 "X-Oxblood-Token"?: string | null;
@@ -9423,7 +9465,9 @@ export interface operations {
     get_submission_details_api_v2_submissions__submission_id__get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Oxblood-Token"?: string | null;
+            };
             path: {
                 submission_id: number;
             };
@@ -9454,7 +9498,9 @@ export interface operations {
     get_user_first_bloods_endpoint_api_v2_users__user_id__first_blood_get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Oxblood-Token"?: string | null;
+            };
             path: {
                 user_id: number;
             };
@@ -9485,7 +9531,9 @@ export interface operations {
     get_user_scores_endpoint_api_v2_users__user_id__scores_get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Oxblood-Token"?: string | null;
+            };
             path: {
                 user_id: number;
             };
@@ -9516,7 +9564,9 @@ export interface operations {
     get_user_stats_endpoint_api_v2_users__user_id__stats_get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Oxblood-Token"?: string | null;
+            };
             path: {
                 user_id: number;
             };

@@ -14,8 +14,8 @@ template's snapshot.  See F7.2 for the reset endpoint.
 
 RBAC:
   * create / delete -> admin only
-  * read -> any role (admin / leader / red / blue /
-    and players)
+  * read -> any role; only admin / leader get the ``snapshot``, which
+    holds flag values and guest credentials
 
 The "team members" filter is intentionally NOT applied to
 templates.  Templates are shared, public-by-default range
@@ -41,7 +41,12 @@ router = APIRouter()
 # --- helpers -----------------------------------------------------------
 
 
-def _serialize_template(t: Template) -> dict[str, Any]:
+def _is_operator(token) -> bool:
+    return token is not None and token.role in {Role.ADMIN.value, Role.LEADER.value}
+
+
+def _serialize_template(t: Template, *, with_snapshot: bool = True) -> dict[str, Any]:
+    """``with_snapshot=False`` for players: the snapshot holds flag values and guest passwords."""
     return {
         "id": t.id,
         "name": t.name,
@@ -49,7 +54,7 @@ def _serialize_template(t: Template) -> dict[str, Any]:
         "description": t.description,
         "from_run_id": t.from_run_id,
         "scenario_id": t.scenario_id,
-        "snapshot": t.snapshot,
+        "snapshot": t.snapshot if with_snapshot else None,
         "created_by": t.created_by,
         "created_at": (t.created_at.isoformat() if t.created_at else None),
         "updated_at": (t.updated_at.isoformat() if t.updated_at else None),
@@ -209,7 +214,7 @@ async def list_templates(
     """
     rows = (await session.execute(select(Template).order_by(Template.id.desc()))).scalars().all()
     return {
-        "items": [_serialize_template(t) for t in rows],
+        "items": [_serialize_template(t, with_snapshot=_is_operator(token)) for t in rows],
         "total": len(rows),
     }
 
@@ -234,7 +239,7 @@ async def get_template(
     token=Depends(current_token),
 ) -> dict:
     t = await _load_template_or_404(session, template_id)
-    return _serialize_template(t)
+    return _serialize_template(t, with_snapshot=_is_operator(token))
 
 
 @router.delete(

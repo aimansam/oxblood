@@ -20,6 +20,8 @@ from app.services.drill_service import (
 )
 from app.services.submission_service import record_milestone_score
 
+from .access import _competitor_token, _is_operator, _require_viewer
+
 router = APIRouter()
 log = logging.getLogger("app.routers.drills_v2")
 
@@ -102,6 +104,10 @@ async def post_milestone(
     drill = await get_drill(db, drill_id)
     if not drill:
         raise HTTPException(status_code=404, detail="Drill not found")
+    await _require_viewer(db, drill_id, token)
+    viewer = await _competitor_token(db, drill_id, token)
+    if not _is_operator(viewer) and (viewer is None or viewer.role != "blue"):
+        raise HTTPException(status_code=403, detail="Only the Blue side records milestones.")
     milestone = data.milestone.strip().lower()
     if milestone not in {"detection", "containment"}:
         raise HTTPException(

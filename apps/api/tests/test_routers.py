@@ -28,17 +28,17 @@ def admin_headers():
     return {"X-Oxblood-Token": tok}
 
 
-def test_list_scenarios_returns_empty(client):
-    r = client.get("/api/v1/scenarios")
+def test_list_scenarios_returns_empty(client, admin_headers):
+    r = client.get("/api/v1/scenarios", headers=admin_headers)
     assert r.status_code == 200
     body = r.json()
     assert body["items"] == []
     assert body["total"] == 0
 
 
-def test_create_scenario_requires_body(client):
+def test_create_scenario_requires_body(client, admin_headers):
     """POST without `yaml` or `path` returns 400."""
-    r = client.post("/api/v1/scenarios", json={})
+    r = client.post("/api/v1/scenarios", json={}, headers=admin_headers)
     assert r.status_code == 400
 
 
@@ -151,7 +151,7 @@ def test_cancel_drill_returns_200_for_running_run(client, admin_headers):
     """
     # Try to start (no scenario seeded; expect 404 or 422). Either way,
     # the cancel endpoint is exercised via the 404 path on a fake id.
-    scenarios = client.get("/api/v1/scenarios").json()["items"]
+    scenarios = client.get("/api/v1/scenarios", headers=admin_headers).json()["items"]
     if not scenarios:
         # No scenarios -> /cancel on a fake id must be 404.
         cancel = client.post("/api/v1/drills/99999/cancel", headers=admin_headers)

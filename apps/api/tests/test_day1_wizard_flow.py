@@ -346,7 +346,7 @@ def test_full_day1_wizard_flow(client: TestClient, pve_token: tuple[dict[str, An
     assert "vmbr100" in s["vnets_present"]
 
     # Step 4: launch a drill against first-live-drill.
-    scenarios = client.get("/api/v1/scenarios").json()["items"]
+    scenarios = client.get("/api/v1/scenarios", headers=headers).json()["items"]
     sl = next(s for s in scenarios if s["name"] == "first-live-drill")
     r = client.post(
         "/api/v1/drills",

@@ -9,6 +9,7 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.auth import Role, TokenData, current_token, require_role
 from app.db import models as catalog_models
 from app.db.session import get_session
 from app.services.drill_service import (
@@ -24,9 +25,11 @@ from app.services.drill_service import (
     set_objective_status,
 )
 
+from .access import _require_viewer
 from .schemas import ObjectiveCreate, ScenarioLink
 
 router = APIRouter()
+_OPERATORS = (Role.ADMIN, Role.LEADER)
 log = logging.getLogger("app.routers.drills_v2")
 
 
@@ -39,11 +42,13 @@ log = logging.getLogger("app.routers.drills_v2")
 async def get_objectives(
     drill_id: int,
     db: AsyncSession = Depends(get_session),
+    token: TokenData | None = Depends(current_token),
 ):
     """Get all objectives for a drill."""
     drill = await get_drill(db, drill_id)
     if not drill:
         raise HTTPException(status_code=404, detail="Drill not found")
+    await _require_viewer(db, drill_id, token)
     objectives = await list_drill_objectives(db, drill_id)
     return {
         "objectives": [
@@ -66,6 +71,7 @@ async def post_objective(
     drill_id: int,
     data: ObjectiveCreate,
     db: AsyncSession = Depends(get_session),
+    token: TokenData = Depends(require_role(*_OPERATORS)),
 ):
     """Create a drill objective."""
     drill = await get_drill(db, drill_id)
@@ -98,11 +104,13 @@ class FlagCreate(BaseModel):
 async def get_flags(
     drill_id: int,
     db: AsyncSession = Depends(get_session),
+    token: TokenData | None = Depends(current_token),
 ):
     """List flags for a drill (metadata only — values are secret)."""
     drill = await get_drill(db, drill_id)
     if not drill:
         raise HTTPException(status_code=404, detail="Drill not found")
+    await _require_viewer(db, drill_id, token)
     flags = await list_drill_flags(db, drill_id)
     return {
         "flags": [
@@ -123,6 +131,7 @@ async def post_flag(
     drill_id: int,
     data: FlagCreate,
     db: AsyncSession = Depends(get_session),
+    token: TokenData = Depends(require_role(*_OPERATORS)),
 ):
     """Create a Drill-native flag."""
     drill = await get_drill(db, drill_id)
@@ -149,6 +158,7 @@ async def remove_flag(
     drill_id: int,
     flag_id: int,
     db: AsyncSession = Depends(get_session),
+    token: TokenData = Depends(require_role(*_OPERATORS)),
 ):
     """Delete a Drill flag."""
     drill = await get_drill(db, drill_id)
@@ -169,6 +179,7 @@ async def remove_flag(
 async def get_scenarios(
     drill_id: int,
     db: AsyncSession = Depends(get_session),
+    token: TokenData = Depends(require_role(*_OPERATORS)),
 ):
     """Get all scenarios linked to a drill."""
     drill = await get_drill(db, drill_id)
@@ -216,6 +227,7 @@ async def post_scenario(
     drill_id: int,
     data: ScenarioLink,
     db: AsyncSession = Depends(get_session),
+    token: TokenData = Depends(require_role(*_OPERATORS)),
 ):
     """Link a lab scenario to a drill."""
     drill = await get_drill(db, drill_id)
@@ -250,6 +262,7 @@ async def patch_objective_status(
     objective_id: int,
     data: ObjectiveStatusUpdate,
     db: AsyncSession = Depends(get_session),
+    token: TokenData = Depends(require_role(*_OPERATORS)),
 ):
     """A leader marks an objective pending / in-progress / completed."""
     drill = await get_drill(db, drill_id)

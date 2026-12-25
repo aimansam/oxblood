@@ -524,12 +524,14 @@ def test_link_scenario_endpoint_returns_catalog_identity(sessionmaker):
     app.dependency_overrides[get_session] = _override_session
     try:
         client = TestClient(app)
+        headers = {"X-Oxblood-Token": sign_token("operator", "leader", 60)}
         response = client.post(
             f"/api/v2/drills/{drill_id}/scenarios",
             json={"scenario_id": scenario_id},
+            headers=headers,
         )
         drill_body = client.get(f"/api/v2/drills/{drill_id}").json()
-        scenarios_body = client.get(f"/api/v2/drills/{drill_id}/scenarios").json()
+        scenarios_body = client.get(f"/api/v2/drills/{drill_id}/scenarios", headers=headers).json()
     finally:
         app.dependency_overrides.pop(get_session, None)
 

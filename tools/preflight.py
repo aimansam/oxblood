@@ -335,6 +335,15 @@ def check_acl_for_writes(client, report, user: str = "oxblood@pve@pam") -> None:
 def check_scenario_in_db(client, name, report):
     try:
         r = client.get("/api/v1/scenarios", timeout=5.0)
+        if r.status_code in (401, 403):
+            report.add(
+                f"Scenario {name!r} in DB",
+                False,
+                f"HTTP {r.status_code}: listing scenarios needs a sign-in",
+                "Set OXBLOOD_TOKEN, e.g. OXBLOOD_TOKEN=$(python tools/issue_token.py "
+                "--user preflight --role leader)",
+            )
+            return
         if r.status_code != 200:
             report.add(
                 f"Scenario {name!r} in DB",
@@ -412,7 +421,9 @@ def main():
 
     report = Report()
 
-    with httpx.Client(base_url=args.api_base, timeout=10.0) as client:
+    token = os.environ.get("OXBLOOD_TOKEN")
+    headers = {"X-Oxblood-Token": token} if token else {}
+    with httpx.Client(base_url=args.api_base, timeout=10.0, headers=headers) as client:
         check_api_health(client, report)
         check_prom_env(client, report)
         if any(r.name.startswith("PROXMOX") and r.passed for r in report.results):

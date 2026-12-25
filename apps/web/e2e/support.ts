@@ -35,7 +35,7 @@ export async function createDrill(request: APIRequestContext, title: string, sce
 }
 
 export async function firstScenarioId(request: APIRequestContext): Promise<number> {
-  const res = await request.get('/api/v1/scenarios');
+  const res = await request.get('/api/v1/scenarios', { headers: { 'X-Oxblood-Token': await adminToken(request) } });
   return (await res.json()).items[0].id;
 }
 

@@ -10,7 +10,7 @@ test('play a whole exercise: prepare, start, a player scores from the map, pause
   };
 
   const headers = { 'X-Oxblood-Token': await adminToken(request) };
-  const scenarios = (await (await request.get('/api/v1/scenarios')).json()).items as { id: number; name: string }[];
+  const scenarios = (await (await request.get('/api/v1/scenarios', { headers })).json()).items as { id: number; name: string }[];
   const scenario = scenarios.find((s) => s.name === 'bank-harimau') ?? scenarios[0];
   const title = uniqueName('Lifecycle');
   const made = await request.post('/api/v2/drills', { headers, data: { title, drill_type: 'individual', duration_limit_minutes: 60, max_participants: 10, scenario_id: scenario.id } });
@@ -105,7 +105,7 @@ test('the wizard prepares a range and "Open live range" takes the operator into 
 
 test('the exercise card says why Start is refused and can add test players', async ({ page, request }) => {
   const headers = { 'X-Oxblood-Token': await adminToken(request) };
-  const scenarios = (await (await request.get('/api/v1/scenarios')).json()).items as { id: number; name: string }[];
+  const scenarios = (await (await request.get('/api/v1/scenarios', { headers })).json()).items as { id: number; name: string }[];
   const scenario = scenarios.find((s) => s.name === 'bank-harimau') ?? scenarios[0];
   const title = uniqueName('Blockers');
   const made = await request.post('/api/v2/drills', { headers, data: { title, drill_type: 'individual', duration_limit_minutes: 60, max_participants: 10, scenario_id: scenario.id } });

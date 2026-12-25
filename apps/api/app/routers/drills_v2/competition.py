@@ -21,7 +21,7 @@ from app.services.drill_quality import build_quality_report
 from app.services.drill_service import get_drill
 from app.services.flag_rotation import rotate_round_flags
 
-from .access import _get_runner, _participant_is_enrolled
+from .access import _get_runner, _is_operator, _require_viewer
 from .provisioning import _reset_range_background, _set_range_reset
 from .schemas import (
     CaptainUpdate,
@@ -48,10 +48,6 @@ _ROSTER_EDITABLE_STATUSES = {DrillStatus.SCHEDULED, DrillStatus.ACTIVE, DrillSta
 def _require_roster_editable(drill) -> None:
     if drill.status not in _ROSTER_EDITABLE_STATUSES:
         raise HTTPException(status_code=409, detail="Roster is locked after the drill ends.")
-
-
-def _is_operator(token: TokenData | None) -> bool:
-    return token is not None and str(token.role or "").lower() in {"admin", "leader"}
 
 
 async def _drill_or_404(db: AsyncSession, drill_id: int):
@@ -105,16 +101,6 @@ async def _viewer_user_id(db: AsyncSession, token: TokenData | None) -> int | No
         return None
     row = await db.execute(select(User.id).where(User.sub == token.sub))
     return row.scalar_one_or_none()
-
-
-async def _require_viewer(db: AsyncSession, drill_id: int, token: TokenData | None) -> None:
-    """Operators see everything; players only for drills they are enrolled in."""
-    if token is None:
-        raise HTTPException(status_code=401, detail="Authentication required")
-    if _is_operator(token):
-        return
-    if not await _participant_is_enrolled(db, drill_id, token):
-        raise HTTPException(status_code=403, detail="You are not enrolled in this drill.")
 
 
 # --- teams ------------------------------------------------------------------

@@ -4,6 +4,16 @@ from __future__ import annotations
 
 from typing import Any
 
+# Server-side secrets kept in ``environment_config``. ``flag_seed`` derives every round's flag values.
+_SECRET_ENV_KEYS = frozenset({"flag_seed"})
+
+
+def public_environment(environment: dict[str, Any] | None) -> dict[str, Any] | None:
+    """``environment_config`` as API responses may show it: without server-side secrets."""
+    if environment is None:
+        return None
+    return {k: v for k, v in environment.items() if k not in _SECRET_ENV_KEYS}
+
 
 def provision_phase(environment: dict[str, Any] | None) -> str:
     """Translate persisted provisioning fields into a stable UI phase."""
@@ -97,7 +107,7 @@ def drill_to_dict(drill: Any) -> dict[str, Any]:
         "duration_limit_minutes": drill.duration_limit_minutes,
         "max_participants": drill.max_participants,
         "rules": drill.rules,
-        "environment_config": drill.environment_config,
+        "environment_config": public_environment(drill.environment_config),
         "run_owner": (drill.environment_config or {}).get("run_owner_sub"),
         "lifecycle": lifecycle_snapshot(drill),
         "created_by": drill.created_by,

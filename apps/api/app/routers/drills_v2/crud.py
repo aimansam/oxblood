@@ -18,6 +18,7 @@ from app.db.models_drill import (
 from app.db.session import get_session
 from app.modules.drills.lifecycle import (
     drill_to_dict,
+    public_environment,
 )
 from app.modules.drills.lifecycle import (
     lifecycle_snapshot as _drill_lifecycle,
@@ -229,7 +230,7 @@ async def get_drill_status(
         "drill_id": drill.id,
         "status": drill.status.value if hasattr(drill.status, "value") else str(drill.status),
         "lifecycle": _drill_lifecycle(drill),
-        "environment_config": drill.environment_config or {},
+        "environment_config": public_environment(drill.environment_config) or {},
         "provision": provision,
     }
 

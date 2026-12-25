@@ -1233,6 +1233,7 @@
           },
           "hints_used": {
             "default": 0,
+            "minimum": 0.0,
             "title": "Hints Used",
             "type": "integer"
           },
@@ -7698,6 +7699,22 @@
               "title": "Include Run Count",
               "type": "boolean"
             }
+          },
+          {
+            "in": "header",
+            "name": "X-Oxblood-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Oxblood-Token"
+            }
           }
         ],
         "responses": {
@@ -7730,6 +7747,24 @@
       "post": {
         "description": "Two accepted shapes:\n\n1. ``{\"yaml\": \"<full YAML string>\"}`` \u2014 body is parsed and validated.\n2. ``{\"path\": \"relative/or/absolute/path.scenario.yaml\"}`` \u2014 file is\n   read from the configured ``scenarios_dir`` (or absolute).\n\nReturns the upserted row (200). 422 if YAML is malformed or fails the\nschema. 409 if metadata.name is missing.",
         "operationId": "import_scenario_api_v1_scenarios_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Oxblood-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Oxblood-Token"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -7784,6 +7819,22 @@
               "title": "Name",
               "type": "string"
             }
+          },
+          {
+            "in": "header",
+            "name": "X-Oxblood-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Oxblood-Token"
+            }
           }
         ],
         "responses": {
@@ -7825,6 +7876,22 @@
             "schema": {
               "title": "Name",
               "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Oxblood-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Oxblood-Token"
             }
           }
         ],
@@ -7869,6 +7936,22 @@
             "schema": {
               "title": "Name",
               "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Oxblood-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Oxblood-Token"
             }
           }
         ],
@@ -9059,6 +9142,22 @@
               "title": "Drill Id",
               "type": "integer"
             }
+          },
+          {
+            "in": "header",
+            "name": "X-Oxblood-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Oxblood-Token"
+            }
           }
         ],
         "responses": {
@@ -9100,6 +9199,22 @@
               "title": "Drill Id",
               "type": "integer"
             }
+          },
+          {
+            "in": "header",
+            "name": "X-Oxblood-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Oxblood-Token"
+            }
           }
         ],
         "responses": {
@@ -9138,6 +9253,22 @@
             "schema": {
               "title": "Drill Id",
               "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Oxblood-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Oxblood-Token"
             }
           }
         ],
@@ -9198,6 +9329,22 @@
             "schema": {
               "title": "Flag Id",
               "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Oxblood-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Oxblood-Token"
             }
           }
         ],
@@ -9500,6 +9647,22 @@
               "title": "Drill Id",
               "type": "integer"
             }
+          },
+          {
+            "in": "header",
+            "name": "X-Oxblood-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Oxblood-Token"
+            }
           }
         ],
         "responses": {
@@ -9538,6 +9701,22 @@
             "schema": {
               "title": "Drill Id",
               "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Oxblood-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Oxblood-Token"
             }
           }
         ],
@@ -9598,6 +9777,22 @@
             "schema": {
               "title": "Objective Id",
               "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Oxblood-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Oxblood-Token"
             }
           }
         ],
@@ -10849,6 +11044,22 @@
               "title": "Drill Id",
               "type": "integer"
             }
+          },
+          {
+            "in": "header",
+            "name": "X-Oxblood-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Oxblood-Token"
+            }
           }
         ],
         "responses": {
@@ -10887,6 +11098,22 @@
             "schema": {
               "title": "Drill Id",
               "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Oxblood-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Oxblood-Token"
             }
           }
         ],
@@ -11119,6 +11346,22 @@
               "title": "Drill Id",
               "type": "integer"
             }
+          },
+          {
+            "in": "header",
+            "name": "X-Oxblood-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Oxblood-Token"
+            }
           }
         ],
         "responses": {
@@ -11216,6 +11459,22 @@
             "schema": {
               "title": "Drill Id",
               "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Oxblood-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Oxblood-Token"
             }
           }
         ],
@@ -11406,6 +11665,22 @@
               "minimum": 1,
               "title": "Limit",
               "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Oxblood-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Oxblood-Token"
             }
           }
         ],
@@ -12046,6 +12321,22 @@
               "title": "Limit",
               "type": "integer"
             }
+          },
+          {
+            "in": "header",
+            "name": "X-Oxblood-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Oxblood-Token"
+            }
           }
         ],
         "responses": {
@@ -12098,6 +12389,22 @@
               "minimum": 1,
               "title": "Limit",
               "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Oxblood-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Oxblood-Token"
             }
           }
         ],
@@ -12161,6 +12468,22 @@
               ],
               "description": "Filter by drill",
               "title": "Drill Id"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Oxblood-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Oxblood-Token"
             }
           }
         ],
@@ -12246,6 +12569,22 @@
               "title": "Limit",
               "type": "integer"
             }
+          },
+          {
+            "in": "header",
+            "name": "X-Oxblood-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Oxblood-Token"
+            }
           }
         ],
         "responses": {
@@ -12278,12 +12617,13 @@
         "operationId": "post_submission_api_v2_submissions_post",
         "parameters": [
           {
-            "description": "User ID (0 = resolve from X-Oxblood-Token sub)",
+            "description": "Optional; must be the caller's own id (0 = the caller)",
             "in": "query",
             "name": "user_id",
-            "required": true,
+            "required": false,
             "schema": {
-              "description": "User ID (0 = resolve from X-Oxblood-Token sub)",
+              "default": 0,
+              "description": "Optional; must be the caller's own id (0 = the caller)",
               "title": "User Id",
               "type": "integer"
             }
@@ -12354,6 +12694,22 @@
               "title": "Submission Id",
               "type": "integer"
             }
+          },
+          {
+            "in": "header",
+            "name": "X-Oxblood-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Oxblood-Token"
+            }
           }
         ],
         "responses": {
@@ -12394,6 +12750,22 @@
             "schema": {
               "title": "User Id",
               "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Oxblood-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Oxblood-Token"
             }
           }
         ],
@@ -12436,6 +12808,22 @@
               "title": "User Id",
               "type": "integer"
             }
+          },
+          {
+            "in": "header",
+            "name": "X-Oxblood-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Oxblood-Token"
+            }
           }
         ],
         "responses": {
@@ -12476,6 +12864,22 @@
             "schema": {
               "title": "User Id",
               "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Oxblood-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Oxblood-Token"
             }
           }
         ],

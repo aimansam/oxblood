@@ -1,18 +1,23 @@
 """Submissions and scoring router for OxBlood v2.
 
 Provides endpoints for flag submissions, evidence uploads, scoring, leaderboards, and statistics.
+
+Access: a submission always counts for the signed-in account. Players read only their own submissions
+and scores, and the standings of drills they are enrolled in; admins and leaders read everything.
 """
 
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.auth import current_token
+from app.core.auth import Role, TokenData, current_token, require_role
+from app.db.models import User
 from app.db.models_drill import DrillFlag
 from app.db.session import get_session
+from app.routers.drills_v2.access import _is_operator, _require_viewer
 from app.services import competition_flags as comp_flags
 from app.services.drill_service import record_drill_event
 from app.services.submission_service import (
@@ -32,6 +37,9 @@ from app.services.submission_service import (
 
 router = APIRouter(prefix="/api/v2", tags=["Submissions & Scoring v2"])
 
+_any_role = require_role(Role.ADMIN, Role.LEADER, Role.RED, Role.BLUE)
+_operator = require_role(Role.ADMIN, Role.LEADER)
+
 
 # ============================================================================
 # Pydantic Models
@@ -43,13 +51,31 @@ class FlagSubmissionCreate(BaseModel):
     lab_id: int | None = None
     lab_flag_id: int
     flag_value: str
-    hints_used: int = 0
+    hints_used: int = Field(0, ge=0)  # a negative count would add points
     team_id: int | None = None
 
 
 # ============================================================================
 # Helper Functions
 # ============================================================================
+
+
+async def _require_self(session: AsyncSession, user_id: int, token: TokenData) -> None:
+    """Players may only name their own account; admins and leaders may name anyone's."""
+    if _is_operator(token):
+        return
+    own = (await session.execute(select(User.id).where(User.sub == token.sub))).scalar_one_or_none()
+    if own is None or own != user_id:
+        raise HTTPException(status_code=403, detail="You can only see your own results.")
+
+
+async def _drill_viewer(
+    drill_id: int,
+    session: AsyncSession = Depends(get_session),
+    token: TokenData | None = Depends(current_token),
+) -> None:
+    """Dependency for a drill's standings: operators, or players enrolled in it."""
+    await _require_viewer(session, drill_id, token)
 
 
 def submission_to_dict(submission) -> dict:
@@ -139,9 +165,9 @@ def score_history_to_dict(sh) -> dict:
 @router.post("/submissions")
 async def post_submission(
     data: FlagSubmissionCreate,
-    user_id: int = Query(..., description="User ID (0 = resolve from X-Oxblood-Token sub)"),
+    user_id: int = Query(0, description="Optional; must be the caller's own id (0 = the caller)"),
     session: AsyncSession = Depends(get_session),
-    token=Depends(current_token),
+    token: TokenData = Depends(_any_role),
 ):
     """Submit a flag.
 
@@ -150,23 +176,21 @@ async def post_submission(
     guesses flag IDs. Explicit lab_flag_id > 0 keeps working as before.
     """
     try:
-        # Drill-native identity: user_id=0 means "resolve from token sub".
-        # Creates the Drill users row on first submit (sub is the identity).
-        from app.db.models import User as _DrillUser
-
-        if not user_id:
-            sub = token.sub if token else None
-            if not sub:
-                raise ValueError("Authentication required (missing X-Oxblood-Token)")
-            existing = await session.execute(select(_DrillUser).where(_DrillUser.sub == sub))
-            user = existing.scalar_one_or_none()
-            if user is None:
-                # password_hash NOT NULL — mark as token-provisioned; this row
-                # can never pass password login (no valid argon2 PHC string).
-                user = _DrillUser(sub=sub, password_hash="token-provisioned", role="blue")
-                session.add(user)
-                await session.flush()
-            user_id = user.id
+        # The signed-in account is the only identity: nobody submits for someone else.
+        existing = await session.execute(select(User).where(User.sub == token.sub))
+        user = existing.scalar_one_or_none()
+        if user_id and (user is None or user.id != user_id):
+            raise HTTPException(status_code=403, detail="You can only submit for yourself.")
+        if data.drill_id is None:
+            raise ValueError("drill_id is required")
+        await _require_viewer(session, data.drill_id, token)
+        if user is None:
+            # An operator token without an account row (tools/issue_token.py). password_hash is
+            # NOT NULL; this value is no valid argon2 string, so the row can never sign in.
+            user = User(sub=token.sub, password_hash="token-provisioned", role="blue")
+            session.add(user)
+            await session.flush()
+        user_id = user.id
         if data.drill_id:
             try:
                 ctx = await comp_flags.team_context(session, data.drill_id, user_id)
@@ -206,10 +230,10 @@ async def post_submission(
             flag_value=data.flag_value,
             hints_used=data.hints_used,
             drill_flag=drill_flag,
-            team_id=data.team_id,
+            team_id=data.team_id if _is_operator(token) else None,
         )
         if result.get("is_correct") and data.drill_id:
-            actor = (token.sub if token else None) or ("user-%s" % user_id)
+            actor = token.sub
             try:
                 if result.get("first_blood"):
                     await record_drill_event(
@@ -262,8 +286,10 @@ async def get_submissions(
     skip: int = Query(0, ge=0),
     limit: int = Query(50, ge=1, le=200),
     session: AsyncSession = Depends(get_session),
+    token: TokenData = Depends(_any_role),
 ):
     """List user's submissions."""
+    await _require_self(session, user_id, token)
     submissions = await list_user_submissions(session, user_id, drill_id, skip, limit)
     return {
         "submissions": [submission_to_dict(s) for s in submissions],
@@ -275,11 +301,13 @@ async def get_submissions(
 async def get_submission_details(
     submission_id: int,
     session: AsyncSession = Depends(get_session),
+    token: TokenData = Depends(_any_role),
 ):
     """Get submission details."""
     submission = await get_submission(session, submission_id)
     if not submission:
         raise HTTPException(status_code=404, detail="Submission not found")
+    await _require_self(session, submission.user_id, token)
 
     result = submission_to_dict(submission)
 
@@ -292,7 +320,7 @@ async def get_submission_details(
     return result
 
 
-@router.get("/drills/{drill_id}/submissions")
+@router.get("/drills/{drill_id}/submissions", dependencies=[Depends(_operator)])
 async def get_drill_submissions(
     drill_id: int,
     skip: int = Query(0, ge=0),
@@ -320,7 +348,7 @@ async def get_drill_submissions(
 # ============================================================================
 
 
-@router.get("/drills/{drill_id}/scores")
+@router.get("/drills/{drill_id}/scores", dependencies=[Depends(_drill_viewer)])
 async def get_drill_scores_endpoint(
     drill_id: int,
     session: AsyncSession = Depends(get_session),
@@ -337,8 +365,10 @@ async def get_drill_scores_endpoint(
 async def get_user_scores_endpoint(
     user_id: int,
     session: AsyncSession = Depends(get_session),
+    token: TokenData = Depends(_any_role),
 ):
     """Get all scores for a user."""
+    await _require_self(session, user_id, token)
     scores = await get_user_scores(session, user_id)
     return {
         "scores": [score_to_dict(s) for s in scores],
@@ -346,7 +376,7 @@ async def get_user_scores_endpoint(
     }
 
 
-@router.get("/leaderboard")
+@router.get("/leaderboard", dependencies=[Depends(_any_role)])
 async def get_global_leaderboard(
     limit: int = Query(100, ge=1, le=500),
     session: AsyncSession = Depends(get_session),
@@ -376,6 +406,7 @@ class LeaderboardOut(BaseModel):
 
 @router.get(
     "/leaderboard/drill/{drill_id}",
+    dependencies=[Depends(_drill_viewer)],
     response_model=LeaderboardOut,
     response_model_exclude_unset=True,
 )
@@ -397,8 +428,10 @@ async def get_score_history_endpoint(
     user_id: int = Query(..., description="User ID"),
     drill_id: int | None = Query(None, description="Filter by drill"),
     session: AsyncSession = Depends(get_session),
+    token: TokenData = Depends(_any_role),
 ):
     """Get score change history."""
+    await _require_self(session, user_id, token)
     history = await get_score_history(session, user_id, drill_id)
     return {
         "history": [score_history_to_dict(h) for h in history],
@@ -411,7 +444,7 @@ async def get_score_history_endpoint(
 # ============================================================================
 
 
-@router.get("/drills/{drill_id}/first-blood")
+@router.get("/drills/{drill_id}/first-blood", dependencies=[Depends(_drill_viewer)])
 async def get_drill_first_bloods_endpoint(
     drill_id: int,
     session: AsyncSession = Depends(get_session),
@@ -428,8 +461,10 @@ async def get_drill_first_bloods_endpoint(
 async def get_user_first_bloods_endpoint(
     user_id: int,
     session: AsyncSession = Depends(get_session),
+    token: TokenData = Depends(_any_role),
 ):
     """Get first bloods achieved by a user."""
+    await _require_self(session, user_id, token)
     first_bloods = await get_user_first_bloods(session, user_id)
     return {
         "first_bloods": [first_blood_to_dict(fb) for fb in first_bloods],
@@ -442,7 +477,7 @@ async def get_user_first_bloods_endpoint(
 # ============================================================================
 
 
-@router.get("/drills/{drill_id}/stats")
+@router.get("/drills/{drill_id}/stats", dependencies=[Depends(_drill_viewer)])
 async def get_drill_stats_endpoint(
     drill_id: int,
     session: AsyncSession = Depends(get_session),
@@ -456,7 +491,9 @@ async def get_drill_stats_endpoint(
 async def get_user_stats_endpoint(
     user_id: int,
     session: AsyncSession = Depends(get_session),
+    token: TokenData = Depends(_any_role),
 ):
     """Get statistics for a user."""
+    await _require_self(session, user_id, token)
     stats = await get_user_stats(session, user_id)
     return stats
