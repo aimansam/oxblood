@@ -45,7 +45,8 @@ test('a referee runs a two-team round and the scoreboard follows', async ({ page
 
   // --- referee: penalty needs a reason, then shows in the ledger and the totals
   await page.getByRole('tab', { name: 'Scoreboard and referee' }).click();
-  await expect(page.getByText(reds.sub)).toHaveCount(0); // players are listed under "Top players", collapsed
+  await expect(page.getByText('Top players')).toBeVisible(); // the scoreboard has loaded
+  await expect(page.getByText(reds.sub)).toBeHidden(); // players are listed there, collapsed
   await page.getByLabel('Team', { exact: true }).selectOption({ label: 'Alpha' });
   await page.getByLabel('Type', { exact: true }).selectOption('penalty');
   await page.getByLabel('Points', { exact: true }).fill('20');
