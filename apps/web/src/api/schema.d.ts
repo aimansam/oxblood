@@ -1705,7 +1705,7 @@ export interface paths {
         };
         /**
          * Get Drills
-         * @description List drills with optional status filter.
+         * @description List drills with optional status filter; players get only the ones they are enrolled in.
          */
         get: operations["get_drills_api_v2_drills_get"];
         put?: never;

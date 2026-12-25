@@ -152,10 +152,8 @@ def test_only_admins_change_the_scenario_catalog(world, method, path):
 
 def test_drill_payloads_never_carry_the_round_flag_seed(world):
     client, ids = world
-    for headers in ({}, auth("ana", "red"), auth("lead", "leader")):
+    for headers in (auth("ana", "red"), auth("lead", "leader")):
         for path in ("", f"/{ids['drill']}", f"/{ids['drill']}/status?refresh=false"):
-            if not headers and "/status" in path:
-                continue  # needs a sign-in: test_status_timeline_and_announcements_need_a_sign_in
             r = client.get(f"/api/v2/drills{path}", headers=headers)
             assert r.status_code == 200, r.text
             assert SEED not in r.text and "flag_seed" not in r.text
@@ -271,6 +269,25 @@ def test_only_operators_change_flags_and_objectives(world):
             continue  # covered by test_link_scenario_endpoint_returns_catalog_identity
         r = client.request(method, path, json=body, headers=auth("lead", "leader"))
         assert r.status_code == 200, (path, r.text)
+
+
+def test_the_exercise_list_details_and_health_need_a_sign_in(world):
+    client, ids = world
+    base = "/api/v2/drills"
+    assert client.get(base).status_code == 401
+    assert client.get(base, headers=auth("ana", "password_change")).status_code == 403
+
+    def listed(headers):
+        return [d["id"] for d in client.get(base, headers=headers).json()["drills"]]
+
+    assert listed(auth("eve", "red")) == []  # signed in, enrolled in nothing
+    assert listed(auth("ana", "red")) == listed(auth("lead", "leader")) == [ids["drill"]]
+
+    viewers = ({}, auth("ana", "password_change"), auth("eve", "red"))
+    viewers += (auth("ana", "red"), auth("lead", "leader"))
+    for path in ("", "/range-health?refresh=false"):
+        codes = [client.get(f"{base}/{ids['drill']}{path}", headers=h).status_code for h in viewers]
+        assert codes == [401, 403, 403, 200, 200], path
 
 
 def test_status_timeline_and_announcements_need_a_sign_in(world):

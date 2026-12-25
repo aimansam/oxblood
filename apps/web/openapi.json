@@ -8219,7 +8219,7 @@
     },
     "/api/v2/drills": {
       "get": {
-        "description": "List drills with optional status filter.",
+        "description": "List drills with optional status filter; players get only the ones they are enrolled in.",
         "operationId": "get_drills_api_v2_drills_get",
         "parameters": [
           {

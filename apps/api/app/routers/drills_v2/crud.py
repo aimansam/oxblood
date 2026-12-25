@@ -56,6 +56,7 @@ from .access import (
     _can_view_credentials,
     _competitor_token,
     _get_runner,
+    _is_operator,
     _participant_can_access,
     _require_participant_workspace_access,
     _require_viewer,
@@ -88,15 +89,15 @@ async def get_drills(
     skip: int = Query(0, ge=0),
     limit: int = Query(50, ge=1, le=200),
     db: AsyncSession = Depends(get_session),
-    token: TokenData | None = Depends(current_token),
+    token: TokenData = Depends(require_role(Role.ADMIN, Role.LEADER, Role.RED, Role.BLUE)),
 ):
-    """List drills with optional status filter."""
+    """List drills with optional status filter; players get only the ones they are enrolled in."""
     if status in (None, DrillStatus.ACTIVE):
         timed_out = await timeout_overdue_drills(db)
         for drill in timed_out:
             await _stop_drill_provision_run(db, drill)
     drills = await list_drills(db, status=status, skip=skip, limit=limit)
-    if token and str(token.role or "").lower() in {"red", "blue"}:
+    if not _is_operator(token):
         user = (await db.execute(select(User).where(User.sub == token.sub))).scalar_one_or_none()
         if user is None:
             drills = []
@@ -189,6 +190,7 @@ async def get_drill_endpoint(
     drill = await get_drill(db, drill_id)
     if not drill:
         raise HTTPException(status_code=404, detail="Drill not found")
+    await _require_viewer(db, drill.id, token)
     if drill.status == DrillStatus.ACTIVE:
         timed = await timeout_drill(db, drill.id)
         if timed and timed.status != DrillStatus.ACTIVE:
@@ -249,6 +251,7 @@ async def get_drill_range_health(
     drill = await get_drill(db, drill_id)
     if not drill:
         raise HTTPException(status_code=404, detail="Drill not found")
+    await _require_viewer(db, drill.id, token)
     if refresh:
         try:
             await _refresh_drill_provision_state(db, drill)

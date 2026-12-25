@@ -530,7 +530,10 @@ def test_link_scenario_endpoint_returns_catalog_identity(sessionmaker):
             json={"scenario_id": scenario_id},
             headers=headers,
         )
-        drill_body = client.get(f"/api/v2/drills/{drill_id}").json()
+        drill_body = client.get(
+            f"/api/v2/drills/{drill_id}",
+            headers={"X-Oxblood-Token": sign_token("operator", "leader", 60)},
+        ).json()
         scenarios_body = client.get(f"/api/v2/drills/{drill_id}/scenarios", headers=headers).json()
     finally:
         app.dependency_overrides.pop(get_session, None)
@@ -594,7 +597,10 @@ def test_v2_prepare_provisions_without_starting_scenario_backed_drill(sessionmak
             f"/api/v2/drills/{drill_id}/prepare",
             headers={"X-Oxblood-Token": sign_token("operator", "leader", 60)},
         )
-        body = client.get(f"/api/v2/drills/{drill_id}").json()
+        body = client.get(
+            f"/api/v2/drills/{drill_id}",
+            headers={"X-Oxblood-Token": sign_token("operator", "leader", 60)},
+        ).json()
     finally:
         app.dependency_overrides.pop(get_session, None)
 
@@ -666,7 +672,10 @@ def test_v2_start_retries_failed_provision_for_active_drill(sessionmaker, monkey
             f"/api/v2/drills/{drill_id}/prepare",
             headers={"X-Oxblood-Token": sign_token("operator", "leader", 60)},
         )
-        body = client.get(f"/api/v2/drills/{drill_id}").json()
+        body = client.get(
+            f"/api/v2/drills/{drill_id}",
+            headers={"X-Oxblood-Token": sign_token("operator", "leader", 60)},
+        ).json()
     finally:
         app.dependency_overrides.pop(get_session, None)
 
@@ -909,7 +918,10 @@ def test_v2_range_health_reports_human_readiness(sessionmaker, monkeypatch):
     _patch(monkeypatch, "_get_runner", lambda: FakeRunner())
     try:
         client = TestClient(app)
-        response = client.get(f"/api/v2/drills/{drill_id}/range-health")
+        response = client.get(
+            f"/api/v2/drills/{drill_id}/range-health",
+            headers={"X-Oxblood-Token": sign_token("operator", "leader", 60)},
+        )
     finally:
         app.dependency_overrides.pop(get_session, None)
 
@@ -988,7 +1000,10 @@ def test_v2_failed_provision_retry_cleans_previous_run_first(sessionmaker, monke
             f"/api/v2/drills/{drill_id}/prepare",
             headers={"X-Oxblood-Token": sign_token("operator", "leader", 60)},
         )
-        body = client.get(f"/api/v2/drills/{drill_id}").json()
+        body = client.get(
+            f"/api/v2/drills/{drill_id}",
+            headers={"X-Oxblood-Token": sign_token("operator", "leader", 60)},
+        ).json()
     finally:
         app.dependency_overrides.pop(get_session, None)
 
@@ -1045,7 +1060,10 @@ def test_v2_stop_cleans_up_provision_run(sessionmaker, monkeypatch, status, expe
             f"/api/v2/drills/{drill_id}/stop",
             headers={"X-Oxblood-Token": sign_token("operator", "leader", 60)},
         )
-        body = client.get(f"/api/v2/drills/{drill_id}").json()
+        body = client.get(
+            f"/api/v2/drills/{drill_id}",
+            headers={"X-Oxblood-Token": sign_token("operator", "leader", 60)},
+        ).json()
     finally:
         app.dependency_overrides.pop(get_session, None)
 
@@ -1152,7 +1170,10 @@ def test_v2_get_marks_overdue_active_drill_completed(sessionmaker):
     app.dependency_overrides[get_session] = _override_session
     try:
         client = TestClient(app)
-        response = client.get(f"/api/v2/drills/{drill_id}")
+        response = client.get(
+            f"/api/v2/drills/{drill_id}",
+            headers={"X-Oxblood-Token": sign_token("operator", "leader", 60)},
+        )
         events = client.get(
             f"/api/v2/drills/{drill_id}/timeline",
             headers={"X-Oxblood-Token": sign_token("operator", "leader", 60)},
@@ -1350,7 +1371,10 @@ def test_v2_prepare_builds_one_range_copy_per_match_and_stop_removes_all(session
             f"/api/v2/drills/{drill_id}/prepare",
             headers={"X-Oxblood-Token": sign_token("operator", "leader", 60)},
         )
-        env = client.get(f"/api/v2/drills/{drill_id}").json()["environment_config"]
+        env = client.get(
+            f"/api/v2/drills/{drill_id}",
+            headers={"X-Oxblood-Token": sign_token("operator", "leader", 60)},
+        ).json()["environment_config"]
     finally:
         app.dependency_overrides.pop(get_session, None)
 
@@ -1421,7 +1445,10 @@ def test_v2_refused_preflight_does_not_keep_the_environment_locked(sessionmaker,
     try:
         client = TestClient(app)
         assert client.post(f"/api/v2/drills/{first_id}/prepare", headers=headers).status_code == 200
-        first = client.get(f"/api/v2/drills/{first_id}").json()["environment_config"]
+        first = client.get(
+            f"/api/v2/drills/{first_id}",
+            headers={"X-Oxblood-Token": sign_token("operator", "leader", 60)},
+        ).json()["environment_config"]
         fake_runner.refuse = False
         again = client.post(f"/api/v2/drills/{second_id}/prepare", headers=headers)
     finally:
