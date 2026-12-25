@@ -22,12 +22,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db import models as catalog_models
 from app.db.models_drill import Drill, DrillFlag, DrillRound, DrillTeam, DrillTeamFlag
 from app.modules.drills.lifecycle import provision_run_id
-from app.runners.adapter import SeedSpec
+from app.runners.flag_files import build_flag_seed
 from app.services import matches as match_svc
 
 log = logging.getLogger("app.services.flag_rotation")
 
-FLAG_DIR = "/opt/oxblood/flags"
 _SAFE_NAME = re.compile(r"[^A-Za-z0-9_.-]")
 
 
@@ -62,30 +61,31 @@ def _name_side(name: str) -> str | None:
     return "red" if lowered.startswith("red-") else "blue" if lowered.startswith("blue-") else None
 
 
-async def _plant(adapter: Any, machines: list[Any], name: str, value: str, old: str) -> str | None:
+async def _plant(
+    adapter: Any, machines: list[Any], spec: dict, name: str, value: str, old: str
+) -> str | None:
     """Write ``value`` on every machine. On failure put ``old`` back where the new one landed."""
+
+    async def write(asset: Any, content: str) -> None:
+        seed = build_flag_seed(
+            role=asset.role,
+            template=str(asset.template or ""),
+            scenario_spec=spec,
+            flag_id=name,
+            value=content,
+        )
+        await adapter.apply_guest_seed(asset.pve_vmid, asset.pve_node, seed)
+
     done: list[Any] = []
     try:
         for asset in machines:
-            await adapter.apply_guest_seed(
-                asset.pve_vmid,
-                asset.pve_node,
-                SeedSpec(
-                    role=asset.role,
-                    files={f"{FLAG_DIR}/{name}.txt": value + "\n"},
-                    runcmd=[f"chmod -R 700 {FLAG_DIR.rsplit('/', 1)[0]}"],
-                ),
-            )
+            await write(asset, value)
             done.append(asset)
     except Exception as exc:  # noqa: BLE001 - guest agent errors vary
         log.warning("flag_rotation.plant_failed flag=%s err=%s", name, exc)
         for asset in done:
             try:
-                await adapter.apply_guest_seed(
-                    asset.pve_vmid,
-                    asset.pve_node,
-                    SeedSpec(role=asset.role, files={f"{FLAG_DIR}/{name}.txt": old + "\n"}),
-                )
+                await write(asset, old)
             except Exception:  # noqa: BLE001
                 pass
         return str(exc)
@@ -109,9 +109,10 @@ async def rotate_round_flags(
             return report
         scenario = await db.get(catalog_models.Scenario, drill.scenario_id)
         doc = (scenario.spec if scenario else None) or {}
+        spec = doc.get("spec") or doc
         planted_on = {
             str(f.get("id") or f.get("name")): str(f.get("planted_on_role") or "")
-            for f in (doc.get("spec") or doc).get("flags") or []
+            for f in spec.get("flags") or []
             if isinstance(f, dict)
         }
         runs = match_svc.run_ids(drill)
@@ -176,7 +177,7 @@ async def rotate_round_flags(
                         continue
                     label = f"{flag.name} (match {copy})"
                     value = derive_flag_value(seed, round_number, flag.name, owner.id)
-                    error = await _plant(adapter, machines, flag.name, value, flag.value)
+                    error = await _plant(adapter, machines, spec, flag.name, value, flag.value)
                     if error:
                         report["failed"].append({"flag": label, "error": error})
                         continue
@@ -204,7 +205,7 @@ async def rotate_round_flags(
             if not machines:
                 continue  # nothing to plant on: leave the value alone
             new_value = derive_flag_value(seed, round_number, flag.name)
-            error = await _plant(adapter, machines, flag.name, new_value, flag.value)
+            error = await _plant(adapter, machines, spec, flag.name, new_value, flag.value)
             if error:
                 report["failed"].append({"flag": flag.name, "error": error})
                 continue

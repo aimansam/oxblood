@@ -61,6 +61,9 @@ no machine, and flags that are not red/blue, keep one value for everyone.
 Starting a round gives every flag that lives on a machine a new value, `FLAG{<name>_r<round>_<hex>}`,
 derived from a per-drill secret. The value is written to the machine first and saved only when that
 worked, so a flag whose planting failed keeps its old value (the card then offers **Re-plant flags**).
+The value goes where players find it: `C:\oxblood\flags\<name>.txt` on Windows, `/opt/oxblood/flags/<name>.txt`
+on Linux, and for the Bank Harimau web machine the challenge containers (`user.txt`, a few seconds
+while they restart) and `/root/root.txt`.
 Flags with no machine, or drills with no prepared range, are left alone. Run **Reset range** before the
 round: a reset rolls the machines back to their baseline, which holds the scenario's original files.
 A player who submits a previous round's value is told it is from an earlier round.
@@ -115,6 +118,7 @@ without baselines cannot be reset in place; the reset refuses and names the mach
   the Blue workstation before the first round.
 - **Blue-team detection points** are awarded by a referee ("Detection" in the referee form); nothing
   scores blue automatically from alerts.
-- **Flags are fixed strings**, the same for every team. Teams that share a flag will both score it;
-  use the ledger and rate limit to spot this, and keep the rules of engagement written down.
+- **Windows flag files in older baselines:** baselines built before 2026-12-26 may lack
+  `C:\oxblood\flags`. Starting a round writes the files; an exercise without rounds needs the baselines
+  rebuilt.
 - **Memory:** see the scenario RAM footprints before choosing a scenario for 20 players.

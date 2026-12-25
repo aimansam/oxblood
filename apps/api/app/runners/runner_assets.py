@@ -12,12 +12,17 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db import models
 from app.db.models import AssetStatus, AuditAction
 from app.runners.adapter import CloneSpec, SeedSpec
-from app.runners.bank_web import BANK_WEB_SEED_TIMEOUT, build_bank_web_seed
+from app.runners.bank_web import (
+    BANK_WEB_SEED_TIMEOUT,
+    build_bank_web_seed,
+    is_bank_web_machine,
+)
 from app.runners.dmz_web import (
     DMZ_WEB_SEED_TIMEOUT,
     build_dmz_web_seed,
     is_dmz_web_template,
 )
+from app.runners.flag_files import LINUX_FLAG_DIR, is_windows_template, windows_flag_commands
 from app.runners.openvpn import (
     build_openvpn_gateway_files_and_commands,
     generate_run_openvpn,
@@ -423,11 +428,7 @@ class AssetSeedingMixin(RunnerBase):
         raw_seed_cfg = scenario_spec.get("seed")
         if not isinstance(raw_seed_cfg, dict):
             raw_seed_cfg = {}
-        bank_web_mode = (
-            base_role == "dmz_gateway"
-            and is_dmz_web_template(template)
-            and isinstance(raw_seed_cfg.get("bank_web"), dict)
-        )
+        bank_web_mode = is_bank_web_machine(base_role, template, scenario_spec)
 
         matched_flags = []
         for flag in scenario_spec.get("flags") or []:
@@ -437,20 +438,14 @@ class AssetSeedingMixin(RunnerBase):
             ):
                 matched_flags.append(flag)
 
-        is_windows = "win" in template or "windows" in template
-        win_flag_cmds: list[str] = []
+        is_windows = is_windows_template(template)
+        windows_flags: dict[str, str] = {}
         for flag in matched_flags:
             flag_id = str(flag.get("id") or "flag")
             if is_windows:
-                flag_val = str(flag.get("value") or "").replace("'", "''")
-                win_flag_cmds.append(
-                    f"Set-Content -Path 'C:\\oxblood\\flags\\{flag_id}.txt' -Value '{flag_val}'"
-                )
-                win_flag_cmds.append(
-                    f"icacls 'C:\\oxblood\\flags\\{flag_id}.txt' /grant 'Everyone:(R)' | Out-Null"
-                )
+                windows_flags[flag_id] = str(flag.get("value") or "")
             elif not bank_web_mode:
-                files[f"/opt/oxblood/flags/{flag_id}.txt"] = str(flag.get("value") or "") + "\n"
+                files[f"{LINUX_FLAG_DIR}/{flag_id}.txt"] = str(flag.get("value") or "") + "\n"
 
         # Compact ranges keep Blue-team evidence on the investigation
         # workstation instead of dedicating a separate log-aggregator VM.
@@ -488,12 +483,6 @@ class AssetSeedingMixin(RunnerBase):
             for command in (windows_setup.get("commands") or [])
             if str(command).strip()
         ]
-        if win_flag_cmds:
-            # Plant flags in C:\oxblood\flags\ after all other windows_commands.
-            windows_commands.append(
-                "New-Item -Path 'C:\\oxblood\\flags' -ItemType Directory -Force | Out-Null"
-            )
-            windows_commands.extend(win_flag_cmds)
         windows_phases: list[dict] = []
         for phase in windows_setup.get("phases") or []:
             if not isinstance(phase, dict):
@@ -512,6 +501,21 @@ class AssetSeedingMixin(RunnerBase):
                         "timeout_seconds": int(phase.get("timeout_seconds") or 900),
                     }
                 )
+        if windows_flags:
+            # Last, after every other step. A guest with phases runs only its phases, so the flags
+            # have to be one of them.
+            flag_commands = windows_flag_commands(windows_flags)
+            if windows_phases:
+                windows_phases.append(
+                    {
+                        "name": "flags",
+                        "commands": flag_commands,
+                        "reboot": False,
+                        "timeout_seconds": 300,
+                    }
+                )
+            else:
+                windows_commands.extend(flag_commands)
 
         log.info(
             "runner.seed.plan role=%s template=%s windows_commands=%s windows_phases=%s files=%s commands=%s",
