@@ -63,10 +63,30 @@ async def submit_flag(
     # Validate flag
     is_correct = flag_value.strip() == flag_value_expected.strip()
 
+    # A flag scores once per player. Locking the flag row makes two simultaneous submissions of it
+    # queue up, so the second one sees the first.
+    already_captured = False
+    if is_correct and drill_id:
+        await db.execute(
+            select(DrillFlag.id).where(DrillFlag.id == lab_flag_id).with_for_update(key_share=True)
+        )
+        captured = await db.execute(
+            select(DrillFlagSubmission.id)
+            .join(Submission, Submission.id == DrillFlagSubmission.submission_id)
+            .where(
+                Submission.user_id == user_id,
+                Submission.drill_id == drill_id,
+                DrillFlagSubmission.lab_flag_id == lab_flag_id,
+                DrillFlagSubmission.is_correct.is_(True),
+            )
+            .limit(1)
+        )
+        already_captured = captured.scalar_one_or_none() is not None
+
     # Calculate points
     points_earned = 0
     time_decay_factor = 1.0
-    if is_correct:
+    if is_correct and not already_captured:
         time_decay_factor = calculate_time_decay(elapsed_seconds, decay_window)
         points_earned = calculate_flag_points(drill_flag, time_decay_factor, hints_used)
 
@@ -106,7 +126,7 @@ async def submit_flag(
     # Update score if correct
     first_blood = None
     objective_completed = False
-    if is_correct and drill_id:
+    if is_correct and drill_id and not already_captured:
         await update_user_score(db, user_id, drill_id, points_earned, "flag_capture", team_id)
 
         if drill_flag.objective_id:
@@ -132,6 +152,8 @@ async def submit_flag(
         "time_decay_factor": float(time_decay_factor),
         "attempt_number": attempt_number,
         "first_blood": first_blood is not None,
+        "already_captured": already_captured,
+        "message": "You already captured this flag." if already_captured else None,
         "objective_completed": objective_completed,
         "objective_id": drill_flag.objective_id,
     }

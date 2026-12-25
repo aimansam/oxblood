@@ -9,6 +9,8 @@ interface SubmissionResult {
   is_correct: boolean;
   points_earned?: number;
   first_blood?: boolean;
+  already_captured?: boolean;
+  message?: string | null;
 }
 
 /** Player flag submission, floating over the live map. The server resolves which flag it matches. */
@@ -29,7 +31,9 @@ export function FlagPanel({ drillId }: { drillId: number }) {
         flag_value: flag,
         hints_used: 0,
       });
-      if (result.is_correct) {
+      if (result.already_captured) {
+        toast.info(result.message ?? 'Flag already captured');
+      } else if (result.is_correct) {
         toast.success(result.first_blood ? `First blood! +${result.points_earned ?? 0} pts` : `Correct! +${result.points_earned ?? 0} pts`);
         await queryClient.invalidateQueries({ queryKey: ['leaderboard', drillId] });
       } else {

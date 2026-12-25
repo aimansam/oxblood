@@ -232,7 +232,7 @@ async def post_submission(
             drill_flag=drill_flag,
             team_id=data.team_id if _is_operator(token) else None,
         )
-        if result.get("is_correct") and data.drill_id:
+        if result.get("is_correct") and data.drill_id and not result.get("already_captured"):
             actor = token.sub
             try:
                 if result.get("first_blood"):

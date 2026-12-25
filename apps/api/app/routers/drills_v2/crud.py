@@ -57,8 +57,8 @@ from .access import (
     _competitor_token,
     _get_runner,
     _participant_can_access,
-    _participant_is_enrolled,
     _require_participant_workspace_access,
+    _require_viewer,
 )
 from .health import _range_health, _refresh_drill_provision_state
 from .provisioning import _stop_drill_provision_run
@@ -158,7 +158,10 @@ async def post_drill(
         raise HTTPException(status_code=400, detail=str(e)) from e
 
 
-@router.delete("/{drill_id}/announcements/{announcement_id}")
+@router.delete(
+    "/{drill_id}/announcements/{announcement_id}",
+    dependencies=[Depends(require_role(Role.ADMIN, Role.LEADER))],
+)
 async def remove_announcement(
     drill_id: int,
     announcement_id: int,
@@ -213,9 +216,7 @@ async def get_drill_status(
     drill = await get_drill(db, drill_id)
     if not drill:
         raise HTTPException(status_code=404, detail="Drill not found")
-    if token and str(token.role or "").lower() in {"red", "blue"}:
-        if not await _participant_is_enrolled(db, drill.id, token):
-            raise HTTPException(status_code=403, detail="You are not enrolled in this drill.")
+    await _require_viewer(db, drill.id, token)
     if refresh:
         provision = await _refresh_drill_provision_state(db, drill)
     else:

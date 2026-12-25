@@ -11,7 +11,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.auth import Role, TokenData, require_role
+from app.core.auth import Role, TokenData, current_token, require_role
 from app.db.models import User
 from app.db.models_drill import (
     DrillEvent,
@@ -32,6 +32,7 @@ from app.services.drill_service import (
 )
 from app.services.users import create_user
 
+from .access import _require_viewer
 from .schemas import AnnouncementCreate, CandidateListOut, ParticipantAdd, ParticipantListOut
 
 router = APIRouter()
@@ -488,11 +489,13 @@ async def delete_participant(
 async def get_announcements(
     drill_id: int,
     db: AsyncSession = Depends(get_session),
+    token: TokenData | None = Depends(current_token),
 ):
     """Get all announcements for a drill."""
     drill = await get_drill(db, drill_id)
     if not drill:
         raise HTTPException(status_code=404, detail="Drill not found")
+    await _require_viewer(db, drill_id, token)
     announcements = await list_drill_announcements(db, drill_id)
     return {
         "announcements": [
@@ -509,7 +512,9 @@ async def get_announcements(
     }
 
 
-@router.post("/{drill_id}/announcements")
+@router.post(
+    "/{drill_id}/announcements", dependencies=[Depends(require_role(Role.ADMIN, Role.LEADER))]
+)
 async def post_announcement(
     drill_id: int,
     data: AnnouncementCreate,

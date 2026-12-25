@@ -749,7 +749,10 @@ def test_v2_status_refresh_updates_asset_state(sessionmaker, monkeypatch):
     _patch(monkeypatch, "_get_runner", lambda: FakeRunner())
     try:
         client = TestClient(app)
-        response = client.get(f"/api/v2/drills/{drill_id}/status")
+        response = client.get(
+            f"/api/v2/drills/{drill_id}/status",
+            headers={"X-Oxblood-Token": sign_token("operator", "leader", 60)},
+        )
     finally:
         app.dependency_overrides.pop(get_session, None)
 
@@ -1150,7 +1153,10 @@ def test_v2_get_marks_overdue_active_drill_completed(sessionmaker):
     try:
         client = TestClient(app)
         response = client.get(f"/api/v2/drills/{drill_id}")
-        events = client.get(f"/api/v2/drills/{drill_id}/timeline").json()
+        events = client.get(
+            f"/api/v2/drills/{drill_id}/timeline",
+            headers={"X-Oxblood-Token": sign_token("operator", "leader", 60)},
+        ).json()
     finally:
         app.dependency_overrides.pop(get_session, None)
 

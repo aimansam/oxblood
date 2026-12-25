@@ -10,6 +10,7 @@ from app.core.auth import sign_token
 from app.db.models import Scenario, Template, User
 from app.db.models_drill import (
     Drill,
+    DrillEvent,
     DrillFlag,
     DrillFlagSubmission,
     DrillObjective,
@@ -19,6 +20,7 @@ from app.db.models_drill import (
     Submission,
 )
 from app.db.session import get_sessionmaker
+from app.services.submission_service import submit_flag
 from sqlalchemy import select
 
 FLAG, SEED, GUEST_PASSWORD = "FLAG{the_answer}", "round-secret", "GuestPw!2026"
@@ -152,6 +154,8 @@ def test_drill_payloads_never_carry_the_round_flag_seed(world):
     client, ids = world
     for headers in ({}, auth("ana", "red"), auth("lead", "leader")):
         for path in ("", f"/{ids['drill']}", f"/{ids['drill']}/status?refresh=false"):
+            if not headers and "/status" in path:
+                continue  # needs a sign-in: test_status_timeline_and_announcements_need_a_sign_in
             r = client.get(f"/api/v2/drills{path}", headers=headers)
             assert r.status_code == 200, r.text
             assert SEED not in r.text and "flag_seed" not in r.text
@@ -199,6 +203,50 @@ def test_a_submission_cannot_dodge_the_drill_or_inflate_points(world):
     assert submit(client, ids, ana, hints_used=-50).status_code == 422
 
 
+def totals(ids):
+    async def read():
+        async with get_sessionmaker()() as db:
+            scores = (await db.execute(select(Score))).scalars().all()
+            events = (await db.execute(select(DrillEvent.kind))).scalars().all()
+            return {s.user_id: (s.total_points, s.flags_captured) for s in scores}, sorted(events)
+
+    return run(read())
+
+
+def test_the_same_flag_scores_once_per_player(world):
+    client, ids = world
+    ana, ben = auth("ana", "red"), auth("ben", "blue")
+    submit(client, ids, ana, flag_value="FLAG{nope}")  # a wrong guess must not use up the flag
+
+    first = submit(client, ids, ana).json()
+    assert first["points_earned"] > 0 and first["first_blood"] and not first["already_captured"]
+    once = totals(ids)
+    for body in ({}, {"lab_flag_id": ids["flag"]}, {"flag_value": f" {FLAG} "}):
+        again = submit(client, ids, ana, **body).json()
+        assert again["is_correct"] and again["already_captured"] and again["message"]
+        assert again["points_earned"] == 0 and not again["first_blood"]
+    assert totals(ids) == once  # no points, no extra capture, no second timeline entry
+
+    other = submit(client, ids, ben).json()  # someone else's capture still counts
+    assert other["points_earned"] > 0 and not other["already_captured"]
+
+
+def test_simultaneous_submissions_of_one_flag_score_once(world):
+    _, ids = world
+
+    async def one():
+        async with get_sessionmaker()() as db:
+            return await submit_flag(db, ids["ana"], ids["drill"], None, ids["flag"], FLAG)
+
+    async def burst():
+        return await asyncio.gather(*(one() for _ in range(4)))
+
+    results = run(burst())
+    assert sorted(r["already_captured"] for r in results) == [False, True, True, True]
+    points = sum(r["points_earned"] for r in results)
+    assert totals(ids)[0] == {ids["ana"]: (points, 1)}
+
+
 # --- changing flags, objectives and points -------------------------------------------
 
 
@@ -223,6 +271,28 @@ def test_only_operators_change_flags_and_objectives(world):
             continue  # covered by test_link_scenario_endpoint_returns_catalog_identity
         r = client.request(method, path, json=body, headers=auth("lead", "leader"))
         assert r.status_code == 200, (path, r.text)
+
+
+def test_status_timeline_and_announcements_need_a_sign_in(world):
+    client, ids = world
+    base = f"/api/v2/drills/{ids['drill']}"
+    viewers = ({}, auth("eve", "red"), auth("ana", "red"), auth("lead", "leader"))
+    for path in ("/status?refresh=false", "/timeline", "/announcements"):
+        codes = [client.get(base + path, headers=h).status_code for h in viewers]
+        assert codes == [401, 403, 200, 200], path
+
+    writes = (
+        ("/timeline", {"title": "Note"}),
+        ("/announcements", {"title": "Hello", "content": "All"}),
+    )
+    for path, body in writes:
+        codes = [client.post(base + path, json=body, headers=h).status_code for h in viewers]
+        assert codes == [401, 403, 403, 200], path
+    (item,) = client.get(f"{base}/announcements", headers=viewers[3]).json()["announcements"]
+    codes = [
+        client.delete(f"{base}/announcements/{item['id']}", headers=h).status_code for h in viewers
+    ]
+    assert codes == [401, 403, 403, 200]
 
 
 def test_milestone_points_are_for_the_blue_side(world):

@@ -10,7 +10,7 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.auth import TokenData, current_token
+from app.core.auth import Role, TokenData, current_token, require_role
 from app.db import models as catalog_models
 from app.db.session import get_session
 from app.services.drill_service import (
@@ -47,11 +47,13 @@ async def get_timeline(
     drill_id: int,
     limit: int = 100,
     db: AsyncSession = Depends(get_session),
+    token: TokenData | None = Depends(current_token),
 ):
     """Chronological exercise timeline for one drill."""
     drill = await get_drill(db, drill_id)
     if not drill:
         raise HTTPException(status_code=404, detail="Drill not found")
+    await _require_viewer(db, drill_id, token)
     events = await list_drill_events(db, drill_id, limit)
     return {
         "events": [
@@ -69,7 +71,7 @@ async def get_timeline(
     }
 
 
-@router.post("/{drill_id}/timeline")
+@router.post("/{drill_id}/timeline", dependencies=[Depends(require_role(Role.ADMIN, Role.LEADER))])
 async def post_timeline_note(
     drill_id: int,
     data: TimelineNote,
