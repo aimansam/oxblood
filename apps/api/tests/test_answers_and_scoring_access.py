@@ -271,7 +271,7 @@ def test_only_operators_change_flags_and_objectives(world):
         assert r.status_code == 200, (path, r.text)
 
 
-def test_the_exercise_list_details_and_health_need_a_sign_in(world):
+def test_the_exercise_list_details_health_and_range_views_need_a_sign_in(world):
     client, ids = world
     base = "/api/v2/drills"
     assert client.get(base).status_code == 401
@@ -285,7 +285,7 @@ def test_the_exercise_list_details_and_health_need_a_sign_in(world):
 
     viewers = ({}, auth("ana", "password_change"), auth("eve", "red"))
     viewers += (auth("ana", "red"), auth("lead", "leader"))
-    for path in ("", "/range-health?refresh=false"):
+    for path in ("", "/range-health?refresh=false", "/threat-map", "/access"):
         codes = [client.get(f"{base}/{ids['drill']}{path}", headers=h).status_code for h in viewers]
         assert codes == [401, 403, 403, 200, 200], path
 

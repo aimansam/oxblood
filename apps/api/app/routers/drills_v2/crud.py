@@ -278,6 +278,7 @@ async def get_drill_access(
     drill = await get_drill(db, drill_id)
     if not drill:
         raise HTTPException(status_code=404, detail="Drill not found")
+    await _require_viewer(db, drill.id, token)
     env = drill.environment_config or {}
     run_id = await run_id_for_viewer(db, drill, token, match)
     if run_id is None:
@@ -401,6 +402,7 @@ async def get_drill_threat_map(
     drill = await get_drill(db, drill_id)
     if not drill:
         raise HTTPException(status_code=404, detail="Drill not found")
+    await _require_viewer(db, drill.id, token)
     await _require_participant_workspace_access(db, drill, token)
 
     access = await get_drill_access(drill_id, match, db, token)
