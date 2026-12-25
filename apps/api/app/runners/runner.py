@@ -430,6 +430,7 @@ class Runner(AssetSeedingMixin, BaselineMixin, WatchdogMixin):
                             session=session,
                             asset=asset,
                             asset_spec=asset_spec,
+                            scenario_spec=spec,
                             baseline=baseline,
                             actor=req.started_by,
                         )

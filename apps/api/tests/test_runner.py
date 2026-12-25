@@ -24,6 +24,7 @@ from app.db.base import Base
 from app.db.models import AssetStatus, AuditAction, RunStatus
 from app.runners.adapter import CloneSpec
 from app.runners.mock_adapter import MockProxmoxAdapter
+from app.runners.openvpn import generate_run_openvpn
 from app.runners.runner import (
     Runner,
     RunnerError,
@@ -182,6 +183,62 @@ async def test_reset_run_to_baselines_restores_every_vm_in_place(session: AsyncS
     assert len(adapter.snapshots_restored) == restored_before + 2
     run = await session.get(models.Run, result.run_id)
     assert run.status == RunStatus.RUNNING
+
+
+@pytest.mark.asyncio
+async def test_reset_gives_the_vpn_gateway_the_same_setup_as_the_start(
+    session: AsyncSession,
+) -> None:
+    """A reset once re-seeded the gateway with no routes, so its only rule dropped all players."""
+
+    class RecordingAdapter(MockProxmoxAdapter):
+        async def apply_guest_seed(self, vmid, node, seed, **kwargs):
+            self.seeds = [*getattr(self, "seeds", []), seed]
+            return await super().apply_guest_seed(vmid, node, seed, **kwargs)
+
+    scenario = _scenario_with(
+        "reset-vpn", [{**_asset("vpn_gateway"), "networks": ["front", "back"]}]
+    )
+    scenario.spec["spec"] |= {
+        "networks": [
+            {"name": "front", "cidr": "10.30.10.0/24"},
+            {"name": "back", "cidr": "10.30.40.0/24"},
+        ],
+        "entry": {
+            "red": {"routes": ["front"], "dns": ["10.30.10.40"]},
+            "blue": {"routes": ["back"]},
+        },
+    }
+    session.add(scenario)
+    await session.commit()
+    adapter = RecordingAdapter(ip_template="10.30.10.1")
+    adapter.seed_template("tpl-x", 9000)
+    runner = Runner(adapter=adapter)
+    await runner.build_snapshot_baselines(scenario.id, session)
+    result = await runner.start_run(RunRequest(scenario_id=scenario.id), session)
+    at_start = adapter.seeds[-1]
+    # The first profile download creates the certificates that players then hold.
+    issued = runner._openvpn_secrets[result.run_id] = generate_run_openvpn()
+
+    session.expunge_all()  # a real reset runs later, in its own session
+    adapter.seeds = []
+    try:
+        await runner.reset_run_to_baselines(result.run_id, session, poll_s=0)
+    finally:
+        runner._forget_run_secrets(result.run_id)
+
+    (after_reset,) = adapter.seeds
+    forward = [c for c in after_reset.runcmd if "FORWARD" in c]
+    assert [c.rsplit(" ", 1)[1] for c in forward] == ["ACCEPT", "ACCEPT", "DROP"]
+    assert "-s 10.201.10.0/24 -d 10.30.10.0/24" in forward[0]
+    assert "-s 10.201.20.0/24 -d 10.30.40.0/24" in forward[1]
+    assert after_reset.runcmd == at_start.runcmd
+    pki = "/etc/openvpn/oxblood"
+    for path in (f"{pki}/ccd/red", f"{pki}/ccd/blue"):  # each side's address and DNS
+        assert after_reset.files[path] == at_start.files[path]
+    # Profiles that players already downloaded keep working.
+    assert after_reset.files[f"{pki}/ca.crt"] == issued["ca_cert"]
+    assert after_reset.files[f"{pki}/server.crt"] == issued["server_cert"]
 
 
 @pytest.mark.asyncio

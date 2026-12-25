@@ -90,6 +90,7 @@ class BaselineMixin(RunnerBase):
                 session=session,
                 asset=asset,
                 asset_spec=specs.get(re.sub(r"_\d+$", "", asset.role), {}),
+                scenario_spec=spec,
                 baseline=baselines[asset.id],  # type: ignore[arg-type]
                 actor=actor,
             )
@@ -393,6 +394,7 @@ class BaselineMixin(RunnerBase):
         session: AsyncSession,
         asset: models.Asset,
         asset_spec: dict,
+        scenario_spec: dict,
         baseline: models.SnapshotBaseline,
         actor: str | None,
     ) -> None:
@@ -419,7 +421,6 @@ class BaselineMixin(RunnerBase):
                         exc,
                     )
             await self._adapter.start_vm(baseline.pve_vmid, baseline.pve_node)
-            scenario_spec = getattr(asset, "_oxblood_scenario_spec", {}) or {}
             if str(asset.role) == "vpn_gateway" and "win" not in str(asset.template or "").lower():
                 vpn_seed = self._build_seed_spec(  # type: ignore[attr-defined]
                     asset=asset,
