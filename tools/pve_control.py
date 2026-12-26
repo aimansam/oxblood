@@ -486,6 +486,16 @@ def _setup(args: argparse.Namespace) -> int:
     ok, detail = _wait_http(ip, timeout_s=180.0)
     if not ok:
         print(f"[WARN] portal is not ready yet: {detail}")
+    else:
+        print("[..] turning on updates from the web UI and nightly backups")
+        ready, code, out, err = pve_setup._qga_try_exec(
+            client, node, vmid, ["/opt/oxblood/scripts/update.sh", "--setup"], timeout_s=300.0
+        )
+        if not ready or code != 0:
+            print(
+                f"[WARN] not turned on (rc={code}): {(err or out)[-500:]}\n"
+                "       Run /opt/oxblood/scripts/update.sh --setup on the control VM."
+            )
     print(f"Control VM ready: vmid={vmid} ip={ip}")
     print(f"Portal: http://{ip}:5000/app/")
     print(

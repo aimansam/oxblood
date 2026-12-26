@@ -26,6 +26,8 @@ services:
       OXBLOOD_SYNC_ON_STARTUP: ${OXBLOOD_SYNC_ON_STARTUP:-true}
       OXBLOOD_DEV_SCENARIOS: ${OXBLOOD_DEV_SCENARIOS:-false}
       OXBLOOD_INSTALL_ID: ${OXBLOOD_INSTALL_ID:-}
+      # Where the Update page looks for a newer version.
+      OXBLOOD_UPDATE_IMAGE: ${OXBLOOD_API_IMAGE:-oxblood/api}
       # F3-prep credential login. See README.md §8 for the operator
       # guide. Set BOTH to bootstrap the first admin user on API
       # startup; empty defaults mean no auto-admin. Remove both vars
@@ -62,6 +64,10 @@ services:
       # Repo root, read-only. Only the scripts in scripts/ and tools/ need it; the app itself
       # runs from the image.
       - ${OXBLOOD_REPO_ROOT:-..}:/workdir:ro
+      # How the Update page asks the server for an update and reads its progress. The app has no access to Docker.
+      # `scripts/update.sh --setup` sets both to folders on the server; until then they are empty volumes.
+      - ${OXBLOOD_UPDATE_REQUESTS:-update-requests}:/run/oxblood-update/requests
+      - ${OXBLOOD_UPDATE_STATUS:-update-status}:/run/oxblood-update/status:ro
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://localhost:8000/healthz"]
       interval: 15s
@@ -88,6 +94,8 @@ services:
 
 volumes:
   postgres-data:
+  update-requests:
+  update-status:
 
 networks:
   oxblood-net:

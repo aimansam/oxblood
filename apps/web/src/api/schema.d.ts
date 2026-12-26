@@ -548,6 +548,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Running and newest version, and the progress of an update */
+        get: operations["get_update_api_v1_admin_update_get"];
+        put?: never;
+        /** Ask the server to update OxBlood, or to go back to the version before */
+        post: operations["start_update_api_v1_admin_update_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/upload-qcow2": {
         parameters: {
             query?: never;
@@ -4330,6 +4348,97 @@ export interface components {
              */
             remove_templates: boolean;
         };
+        /** UpdateInfo */
+        UpdateInfo: {
+            /** Available */
+            available: boolean;
+            /**
+             * Blocked
+             * @description Why an update has to wait
+             */
+            blocked: string | null;
+            /** Built At */
+            built_at: string;
+            /**
+             * Changes
+             * @description Titles of the changes in between, newest first
+             */
+            changes: string[];
+            /**
+             * Current
+             * @description Running version, e.g. sha-1a2b3c4; empty in a local build
+             */
+            current: string;
+            /**
+             * Latest
+             * @description Newest version that passed CI; empty when unknown
+             */
+            latest: string;
+            /** Latest Built At */
+            latest_built_at: string;
+            /** Lookup Error */
+            lookup_error: string | null;
+            /**
+             * Previous
+             * @description Version used before the last update; empty when none
+             */
+            previous: string;
+            progress: components["schemas"]["UpdateProgress"] | null;
+            /**
+             * Ready
+             * @description scripts/update.sh --setup was run on this server
+             */
+            ready: boolean;
+        };
+        /**
+         * UpdateProgress
+         * @description What the server says about the last or running update.
+         */
+        UpdateProgress: {
+            /**
+             * Action
+             * @default update
+             */
+            action: string;
+            /**
+             * Message
+             * @default
+             */
+            message: string;
+            /**
+             * State
+             * @description requested, no_answer, running, done, refused, failed or rolled_back
+             */
+            state: string;
+            /**
+             * Step
+             * @default
+             */
+            step: string;
+            /**
+             * Target
+             * @default
+             */
+            target: string;
+            /**
+             * Updated At
+             * @default
+             */
+            updated_at: string;
+        };
+        /** UpdateRequest */
+        UpdateRequest: {
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "update" | "back";
+            /**
+             * Version
+             * @default
+             */
+            version: string;
+        };
         /**
          * UpdateUserRequest
          * @description Body for ``PATCH /auth/users/{sub}`` (admin only).
@@ -5312,6 +5421,76 @@ export interface operations {
                 content: {
                     "application/json": {
                         [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_update_api_v1_admin_update_get: {
+        parameters: {
+            query?: {
+                refresh?: boolean;
+            };
+            header?: {
+                "X-Oxblood-Token"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UpdateInfo"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_update_api_v1_admin_update_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Oxblood-Token"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
                     };
                 };
             };

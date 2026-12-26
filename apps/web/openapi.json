@@ -3551,6 +3551,161 @@
         "title": "UninstallScenarioRequest",
         "type": "object"
       },
+      "UpdateInfo": {
+        "properties": {
+          "available": {
+            "title": "Available",
+            "type": "boolean"
+          },
+          "blocked": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why an update has to wait",
+            "title": "Blocked"
+          },
+          "built_at": {
+            "title": "Built At",
+            "type": "string"
+          },
+          "changes": {
+            "description": "Titles of the changes in between, newest first",
+            "items": {
+              "type": "string"
+            },
+            "title": "Changes",
+            "type": "array"
+          },
+          "current": {
+            "description": "Running version, e.g. sha-1a2b3c4; empty in a local build",
+            "title": "Current",
+            "type": "string"
+          },
+          "latest": {
+            "description": "Newest version that passed CI; empty when unknown",
+            "title": "Latest",
+            "type": "string"
+          },
+          "latest_built_at": {
+            "title": "Latest Built At",
+            "type": "string"
+          },
+          "lookup_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lookup Error"
+          },
+          "previous": {
+            "description": "Version used before the last update; empty when none",
+            "title": "Previous",
+            "type": "string"
+          },
+          "progress": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UpdateProgress"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ready": {
+            "description": "scripts/update.sh --setup was run on this server",
+            "title": "Ready",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "current",
+          "built_at",
+          "latest",
+          "latest_built_at",
+          "available",
+          "changes",
+          "lookup_error",
+          "previous",
+          "ready",
+          "blocked",
+          "progress"
+        ],
+        "title": "UpdateInfo",
+        "type": "object"
+      },
+      "UpdateProgress": {
+        "description": "What the server says about the last or running update.",
+        "properties": {
+          "action": {
+            "default": "update",
+            "title": "Action",
+            "type": "string"
+          },
+          "message": {
+            "default": "",
+            "title": "Message",
+            "type": "string"
+          },
+          "state": {
+            "description": "requested, no_answer, running, done, refused, failed or rolled_back",
+            "title": "State",
+            "type": "string"
+          },
+          "step": {
+            "default": "",
+            "title": "Step",
+            "type": "string"
+          },
+          "target": {
+            "default": "",
+            "title": "Target",
+            "type": "string"
+          },
+          "updated_at": {
+            "default": "",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "state"
+        ],
+        "title": "UpdateProgress",
+        "type": "object"
+      },
+      "UpdateRequest": {
+        "properties": {
+          "action": {
+            "enum": [
+              "update",
+              "back"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "version": {
+            "default": "",
+            "pattern": "^(sha-[0-9a-f]{7})?$",
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "action"
+        ],
+        "title": "UpdateRequest",
+        "type": "object"
+      },
       "UpdateUserRequest": {
         "description": "Body for ``PATCH /auth/users/{sub}`` (admin only).",
         "properties": {
@@ -5295,6 +5450,126 @@
           }
         },
         "summary": "Upsert scenario YAML files from disk into the DB without restarting",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/update": {
+      "get": {
+        "operationId": "get_update_api_v1_admin_update_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "refresh",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Refresh",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Oxblood-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Oxblood-Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpdateInfo"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Running and newest version, and the progress of an update",
+        "tags": [
+          "admin"
+        ]
+      },
+      "post": {
+        "operationId": "start_update_api_v1_admin_update_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Oxblood-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Oxblood-Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "title": "Response Start Update Api V1 Admin Update Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Ask the server to update OxBlood, or to go back to the version before",
         "tags": [
           "admin"
         ]

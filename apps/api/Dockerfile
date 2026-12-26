@@ -60,6 +60,14 @@ COPY scenarios ./scenarios
 COPY templates/manifest.yaml ./templates/manifest.yaml
 # The web UI, served by the API at /app/ (baked in, never bind-mounted).
 COPY --from=web /web/dist ./web
+# Files the server itself needs in step with this version; scripts/update.sh takes them from here.
+COPY deploy/docker-compose.yml ./host/deploy/
+COPY scripts/update.sh scripts/backup_db.sh ./host/scripts/
+# Which version this is. Empty in a local build.
+ARG BUILD_SHA=""
+ARG BUILD_DATE=""
+ENV OXBLOOD_BUILD_SHA=$BUILD_SHA \
+    OXBLOOD_BUILD_DATE=$BUILD_DATE
 USER oxblood
 
 EXPOSE 8000

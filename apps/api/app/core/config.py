@@ -39,6 +39,11 @@ class Settings(BaseSettings):
     metrics_token: SecretStr | None = None
     # Demo mode: an in-memory Proxmox that has every template, so the whole app runs without a cluster.
     demo: bool = False
+    # Which version runs (set in the published image) and where updates come from. See services/app_update.py.
+    build_sha: str = ""
+    build_date: str = ""
+    update_image: str = ""
+    update_dir: str = "/run/oxblood-update"
     api_host: str = "0.0.0.0"
     api_port: int = 8000
 

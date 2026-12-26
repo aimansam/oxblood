@@ -46,6 +46,9 @@ test('infrastructure and maintenance degrade gracefully without Proxmox', async 
   await signInAsAdmin(page);
   await page.goto('/app/infrastructure');
   await expect(page.getByText('Unavailable').first()).toBeVisible();
+  await page.goto('/app/settings?tab=updates');
+  await expect(page.getByText('This copy was built from source')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Update now' })).toHaveCount(0);
   await page.goto('/app/settings?tab=maintenance');
   await expect(page.getByRole('heading', { name: 'Platform health' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Remove unused VMs' })).toBeDisabled();

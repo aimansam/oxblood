@@ -4,7 +4,7 @@
 # Dumps the `oxblood` database from the running postgres container into a
 # gzip file outside the repo, verifies it, and prunes old copies.
 #
-#   BACKUP_DIR      where dumps go            (default /DATA/Backups/oxblood)
+#   BACKUP_DIR      where dumps go            (default /var/backups/oxblood, or /DATA/Backups/oxblood where it exists)
 #   KEEP_DAYS       how long to keep them     (default 14)
 #   PG_CONTAINER    postgres container name   (default oxblood-postgres)
 #   PG_USER / PG_DB                           (default oxblood / oxblood)
@@ -12,7 +12,10 @@
 # Restore:  gunzip -c <file> | docker exec -i oxblood-postgres psql -U oxblood -d oxblood
 set -euo pipefail
 
-BACKUP_DIR="${BACKUP_DIR:-/DATA/Backups/oxblood}"
+if [ -z "${BACKUP_DIR:-}" ]; then
+  BACKUP_DIR=/var/backups/oxblood
+  [ ! -d /DATA/Backups/oxblood ] || BACKUP_DIR=/DATA/Backups/oxblood
+fi
 KEEP_DAYS="${KEEP_DAYS:-14}"
 PG_CONTAINER="${PG_CONTAINER:-oxblood-postgres}"
 PG_USER="${PG_USER:-oxblood}"
@@ -20,6 +23,7 @@ PG_DB="${PG_DB:-oxblood}"
 
 log() { printf '%s backup_db: %s\n' "$(date -u +%FT%TZ)" "$*"; }
 
+umask 077 # a dump holds password hashes
 mkdir -p "$BACKUP_DIR"
 stamp="$(date -u +%Y%m%dT%H%M%SZ)"
 final="$BACKUP_DIR/${PG_DB}_${stamp}.sql.gz"

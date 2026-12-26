@@ -33,7 +33,8 @@ async def healthz() -> HealthResponse:
     """Return 200 if the process is alive. Used by Docker / Traefik."""
     from app.core.config import settings
 
-    return HealthResponse(status="ok", version=__version__, env=settings.env)
+    version = settings.build_sha[:7] or __version__
+    return HealthResponse(status="ok", version=version, env=settings.env)
 
 
 @router.get("/readyz", response_model=ReadinessResponse, summary="Readiness probe")

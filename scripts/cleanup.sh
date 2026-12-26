@@ -107,4 +107,8 @@ else
   say "Done. OxBlood is removed."
   [ -z "$BACKUP_FILE" ] || say "Your database backup is $BACKUP_FILE (restore steps: deploy/backup/README.md)."
 fi
+if [ -f /etc/systemd/system/oxblood-update.path ]; then
+  say "Nightly backups and web updates are still scheduled. Turn them off as root with:"
+  say "  systemctl disable --now oxblood-backup.timer oxblood-update.path"
+fi
 say "Set it up again with: scripts/install.sh"

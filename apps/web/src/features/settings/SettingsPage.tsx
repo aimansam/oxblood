@@ -27,6 +27,7 @@ import {
   useUsers,
   useWifiAp,
 } from './api';
+import { UpdatesTab } from './UpdatesTab';
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : 'Request failed');
 const Row = ({ k, v }: { k: string; v: React.ReactNode }) => (
@@ -50,12 +51,14 @@ export function SettingsPage() {
           {isAdmin && <TabsTrigger value="proxmox">Proxmox</TabsTrigger>}
           {isAdmin && <TabsTrigger value="wifi">Wi-Fi AP</TabsTrigger>}
           {isAdmin && <TabsTrigger value="maintenance">Maintenance</TabsTrigger>}
+          {isAdmin && <TabsTrigger value="updates">Updates</TabsTrigger>}
         </TabsList>
         <TabsContent value="account"><AccountTab /></TabsContent>
         {isAdmin && <TabsContent value="users"><UsersTab /></TabsContent>}
         {isAdmin && <TabsContent value="proxmox"><ProxmoxTab /></TabsContent>}
         {isAdmin && <TabsContent value="wifi"><WifiApTab /></TabsContent>}
         {isAdmin && <TabsContent value="maintenance"><MaintenanceTab /></TabsContent>}
+        {isAdmin && <TabsContent value="updates"><UpdatesTab /></TabsContent>}
       </Tabs>
     </>
   );

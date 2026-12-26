@@ -13,6 +13,8 @@ test('operator pages fit a phone and the menu opens', async ({ page }) => {
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
     expect(await noHorizontalScroll(page), path).toBeLessThanOrEqual(1);
   }
+  await page.getByRole('tab', { name: 'Updates' }).click(); // the last tab: the bar scrolls
+  await expect(page.getByRole('tab', { name: 'Updates' })).toBeInViewport({ ratio: 0.9 });
   await page.getByRole('button', { name: 'Toggle navigation' }).click();
   await expect(page.getByRole('dialog', { name: 'Navigation' })).toBeVisible();
 });

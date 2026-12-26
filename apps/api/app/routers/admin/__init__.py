@@ -15,6 +15,7 @@ including future additions. Routes:
   * ``GET  /progress/{kind}/{job_id}``      — poll a job's status
   * ``GET  /progress``                      — list in-flight jobs
   * ``GET  /drill-template-status``         — does the canonical template exist?
+  * ``GET/POST /update``                    — show or ask for an update of OxBlood itself
   * ``POST /start-first-drill``             — convenience: run first-live-drill
 
 Security note: this whole module used to be LAN-only. As of L2 2.9
@@ -29,10 +30,10 @@ from __future__ import annotations
 
 from fastapi import APIRouter
 
-from . import assets, bridges, pve_config, status, wifi_ap, wizard
+from . import app_update, assets, bridges, pve_config, status, wifi_ap, wizard
 
 # Modules that hold patchable module-level names (see tests).
-SUBMODULES = (wizard, bridges, pve_config, assets, status, wifi_ap)
+SUBMODULES = (wizard, bridges, pve_config, assets, status, wifi_ap, app_update)
 
 router = APIRouter()
 for _module in SUBMODULES:
