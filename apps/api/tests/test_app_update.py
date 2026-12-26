@@ -16,7 +16,12 @@ from app.services import app_update as svc
 OLD, NEW = "a" * 40, "b" * 40
 REAL_CLIENT = httpx.AsyncClient
 URL = "/api/v1/admin/update"
-ADMIN = {"X-Oxblood-Token": sign_token("boss", Role.ADMIN.value, 3600)}
+
+
+@pytest.fixture
+def admin() -> dict[str, str]:
+    """Signed per test: another test file sets the signing secret while the files load."""
+    return {"X-Oxblood-Token": sign_token("boss", Role.ADMIN.value, 3600)}
 
 
 @pytest.fixture
@@ -88,56 +93,56 @@ def test_only_admins_may_look_or_update(client, server):
         assert client.post(URL, headers=headers, json={"action": "back"}).status_code == code
 
 
-def test_shows_the_new_version_and_what_changed(client, server):
-    body = client.get(URL, headers=ADMIN).json()
+def test_shows_the_new_version_and_what_changed(client, server, admin):
+    body = client.get(URL, headers=admin).json()
     assert (body["current"], body["latest"]) == ("sha-aaaaaaa", "sha-bbbbbbb")
     assert body["available"] and body["ready"] and body["blocked"] is None
     assert body["changes"] == ["second", "first"]
     assert body["progress"] is None and body["previous"] == ""
 
 
-def test_the_lookup_is_remembered_until_asked_again(client, server, monkeypatch):
+def test_the_lookup_is_remembered_until_asked_again(client, server, admin, monkeypatch):
     seen = published(monkeypatch)
-    client.get(URL, headers=ADMIN)
+    client.get(URL, headers=admin)
     count = len(seen)
-    client.get(URL, headers=ADMIN)
+    client.get(URL, headers=admin)
     assert len(seen) == count
-    client.get(f"{URL}?refresh=true", headers=ADMIN)
+    client.get(f"{URL}?refresh=true", headers=admin)
     assert len(seen) == 2 * count
 
 
 @pytest.mark.parametrize(
     ("created", "newer"), [("2026-12-02T00:00:00Z", True), ("2026-11-01T00:00:00Z", False)]
 )
-def test_without_github_the_build_dates_decide(client, server, monkeypatch, created, newer):
+def test_without_github_the_build_dates_decide(client, server, admin, monkeypatch, created, newer):
     published(monkeypatch, created=created, compare=403)
-    body = client.get(URL, headers=ADMIN).json()
+    body = client.get(URL, headers=admin).json()
     assert body["available"] is newer
     assert body["changes"] == [] and body["lookup_error"] is None
 
 
-def test_offline_or_built_from_source_is_explained(client, server, monkeypatch):
+def test_offline_or_built_from_source_is_explained(client, server, admin, monkeypatch):
     published(monkeypatch, fail=True)
-    body = client.get(URL, headers=ADMIN).json()
+    body = client.get(URL, headers=admin).json()
     assert not body["available"] and "internet" in body["lookup_error"]
     svc.clear_cache()
     monkeypatch.setattr(settings, "build_sha", "")
-    assert "built from source" in client.get(URL, headers=ADMIN).json()["lookup_error"]
+    assert "built from source" in client.get(URL, headers=admin).json()["lookup_error"]
 
 
-def test_asking_leaves_one_request_and_a_second_one_is_refused(client, server):
+def test_asking_leaves_one_request_and_a_second_one_is_refused(client, server, admin):
     ask = {"action": "update", "version": "sha-bbbbbbb"}
-    assert client.post(URL, headers=ADMIN, json=ask).status_code == 202
+    assert client.post(URL, headers=admin, json=ask).status_code == 202
     request = server / "requests" / "request"
     assert request.read_text() == "update sha-bbbbbbb\n"
-    assert client.get(URL, headers=ADMIN).json()["progress"]["state"] == "requested"
-    assert client.post(URL, headers=ADMIN, json=ask).status_code == 409
+    assert client.get(URL, headers=admin).json()["progress"]["state"] == "requested"
+    assert client.post(URL, headers=admin, json=ask).status_code == 409
 
     long_ago = time.time() - 120
     os.utime(request, (long_ago, long_ago))
-    progress = client.get(URL, headers=ADMIN).json()["progress"]
+    progress = client.get(URL, headers=admin).json()["progress"]
     assert progress["state"] == "no_answer" and "systemctl" in progress["message"]
-    assert client.post(URL, headers=ADMIN, json=ask).status_code == 202
+    assert client.post(URL, headers=admin, json=ask).status_code == 202
 
 
 @pytest.mark.parametrize(
@@ -151,40 +156,40 @@ def test_asking_leaves_one_request_and_a_second_one_is_refused(client, server):
         ({"action": "remove"}, 422),
     ],
 )
-def test_anything_else_is_refused(client, server, ask, code):
-    assert client.post(URL, headers=ADMIN, json=ask).status_code == code
+def test_anything_else_is_refused(client, server, admin, ask, code):
+    assert client.post(URL, headers=admin, json=ask).status_code == code
     assert not (server / "requests" / "request").exists()
 
 
-def test_going_back_needs_a_version_the_server_recorded(client, server):
+def test_going_back_needs_a_version_the_server_recorded(client, server, admin):
     previous = server / "status" / "previous"
     previous.write_text("../../etc\n")
-    assert client.get(URL, headers=ADMIN).json()["previous"] == ""
+    assert client.get(URL, headers=admin).json()["previous"] == ""
     previous.write_text("sha-1234567\n")
-    assert client.get(URL, headers=ADMIN).json()["previous"] == "sha-1234567"
-    assert client.post(URL, headers=ADMIN, json={"action": "back"}).status_code == 202
+    assert client.get(URL, headers=admin).json()["previous"] == "sha-1234567"
+    assert client.post(URL, headers=admin, json={"action": "back"}).status_code == 202
     assert (server / "requests" / "request").read_text() == "back\n"
 
 
-def test_refused_without_the_service_and_while_one_runs(client, server):
+def test_refused_without_the_service_and_while_one_runs(client, server, admin):
     write_status(server, state="running", step="backup", message="Backing up")
     previous = server / "status" / "previous"
     previous.write_text("sha-1234567\n")
-    assert client.get(URL, headers=ADMIN).json()["progress"]["step"] == "backup"
-    assert client.post(URL, headers=ADMIN, json={"action": "back"}).status_code == 409
+    assert client.get(URL, headers=admin).json()["progress"]["step"] == "backup"
+    assert client.post(URL, headers=admin, json={"action": "back"}).status_code == 409
     write_status(server, state="done")
     (server / "status" / "service").unlink()
-    assert client.get(URL, headers=ADMIN).json()["ready"] is False
-    reply = client.post(URL, headers=ADMIN, json={"action": "back"})
+    assert client.get(URL, headers=admin).json()["ready"] is False
+    reply = client.post(URL, headers=admin, json={"action": "back"})
     assert reply.status_code == 409 and "not set up" in reply.json()["detail"]
 
 
-def test_an_interrupted_update_does_not_look_busy_forever(client, server):
+def test_an_interrupted_update_does_not_look_busy_forever(client, server, admin):
     write_status(server, state="running", updated_at="2026-01-01T00:00:00Z")
-    progress = client.get(URL, headers=ADMIN).json()["progress"]
+    progress = client.get(URL, headers=admin).json()["progress"]
     assert progress["state"] == "failed" and "interrupted" in progress["message"]
     (server / "status" / "status.json").write_text("{half")
-    assert client.get(URL, headers=ADMIN).json()["progress"] is None
+    assert client.get(URL, headers=admin).json()["progress"] is None
 
 
 async def _add(row) -> None:
