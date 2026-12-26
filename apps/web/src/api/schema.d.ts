@@ -4348,6 +4348,24 @@ export interface components {
              */
             remove_templates: boolean;
         };
+        /** UpdateChanges */
+        UpdateChanges: {
+            /**
+             * Features
+             * @description Newest first
+             */
+            features: string[];
+            /**
+             * Fixes
+             * @description Newest first
+             */
+            fixes: string[];
+            /**
+             * Other
+             * @description Number of docs, test and internal changes
+             */
+            other: number;
+        };
         /** UpdateInfo */
         UpdateInfo: {
             /** Available */
@@ -4359,21 +4377,25 @@ export interface components {
             blocked: string | null;
             /** Built At */
             built_at: string;
-            /**
-             * Changes
-             * @description Titles of the changes in between, newest first
-             */
-            changes: string[];
+            /** @description What changed between the two */
+            changes: components["schemas"]["UpdateChanges"];
             /**
              * Current
-             * @description Running version, e.g. sha-1a2b3c4; empty in a local build
+             * @description Running version: v1.2.3, or sha-1a2b3c4 between releases; empty in a local build
              */
             current: string;
             /**
+             * Current Build
+             * @description Commit it was built from, e.g. 1a2b3c4
+             */
+            current_build: string;
+            /**
              * Latest
-             * @description Newest version that passed CI; empty when unknown
+             * @description Newest released version; empty when unknown
              */
             latest: string;
+            /** Latest Build */
+            latest_build: string;
             /** Latest Built At */
             latest_built_at: string;
             /** Lookup Error */

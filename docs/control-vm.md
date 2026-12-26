@@ -35,7 +35,7 @@ Run from the repo host with the API container available:
 
 Options: `--name`, `--vmid`, `--template`, `--bridge`, `--dns`, `--cores`,
 `--memory-mb`, `--disk-gb`, `--repo-url`, `--repo-ref`, `--image`, `--image-tag`, `--recreate`. The image
-defaults to `ghcr.io/aimansam/oxblood:latest`; pin an immutable `sha-<short>` or release tag for deployments.
+defaults to `ghcr.io/aimansam/oxblood:latest`; pin a release (`vX.Y.Z`) or an immutable `sha-<short>` for deployments.
 For later upgrades, update `OXBLOOD_API_TAG` in `/opt/oxblood/deploy/.env`, then run `pull api` and
 `up -d --no-build api`. Secrets
 are read from `deploy/.env` inside the API container and written only to the

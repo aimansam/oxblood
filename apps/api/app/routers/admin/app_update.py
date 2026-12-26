@@ -29,13 +29,23 @@ class UpdateProgress(BaseModel):
     updated_at: str = ""
 
 
+class UpdateChanges(BaseModel):
+    features: list[str] = Field(description="Newest first")
+    fixes: list[str] = Field(description="Newest first")
+    other: int = Field(description="Number of docs, test and internal changes")
+
+
 class UpdateInfo(BaseModel):
-    current: str = Field(description="Running version, e.g. sha-1a2b3c4; empty in a local build")
+    current: str = Field(
+        description="Running version: v1.2.3, or sha-1a2b3c4 between releases; empty in a local build"
+    )
+    current_build: str = Field(description="Commit it was built from, e.g. 1a2b3c4")
     built_at: str
-    latest: str = Field(description="Newest version that passed CI; empty when unknown")
+    latest: str = Field(description="Newest released version; empty when unknown")
+    latest_build: str
     latest_built_at: str
     available: bool
-    changes: list[str] = Field(description="Titles of the changes in between, newest first")
+    changes: UpdateChanges = Field(description="What changed between the two")
     lookup_error: str | None
     previous: str = Field(description="Version used before the last update; empty when none")
     ready: bool = Field(description="scripts/update.sh --setup was run on this server")
@@ -45,7 +55,7 @@ class UpdateInfo(BaseModel):
 
 class UpdateRequest(BaseModel):
     action: Literal["update", "back"]
-    version: str = Field(default="", pattern=r"^(sha-[0-9a-f]{7})?$")
+    version: str = Field(default="", pattern=r"^(v\d{1,6}\.\d{1,6}\.\d{1,6}|sha-[0-9a-f]{7})?$")
 
 
 @router.get("/update", summary="Running and newest version, and the progress of an update")
@@ -55,12 +65,14 @@ async def get_update(
     latest = await svc.latest_version(refresh=refresh)
     progress = svc.progress()
     return UpdateInfo(
-        current=svc.version_name(settings.build_sha),
+        current=svc.current_name(),
+        current_build=settings.build_sha[:7],
         built_at=settings.build_date,
-        latest=svc.version_name(latest.sha),
+        latest=latest.name,
+        latest_build=latest.sha[:7],
         latest_built_at=latest.built_at,
         available=latest.newer,
-        changes=latest.changes,
+        changes=UpdateChanges.model_validate(latest.changes, from_attributes=True),
         lookup_error=latest.error,
         previous=svc.previous_version(),
         ready=svc.service_ready(),

@@ -33,7 +33,9 @@ _FAILURE_CACHE_S = 30.0
 _NO_ANSWER_S = 60.0
 _INTERRUPTED_S = 50 * 60.0  # the service itself is stopped after 45 minutes
 _MAX_CHANGES = 30
-_VERSION = re.compile(r"sha-[0-9a-f]{7,40}")
+_RELEASE = re.compile(r"v\d{1,6}\.\d{1,6}\.\d{1,6}", re.ASCII)
+_VERSION = re.compile(rf"{_RELEASE.pattern}|sha-[0-9a-f]{{7,40}}", re.ASCII)
+_TITLE = re.compile(r"(feat|fix|perf)(?:\([^)]*\))?!?:\s*(.+)")
 _SHA = re.compile(r"[0-9a-f]{40}")
 _GHCR_IMAGE = re.compile(r"ghcr\.io/([a-z0-9._-]+/[a-z0-9._-]+)")
 _GITHUB_REPO = re.compile(r"https://github\.com/([\w.-]+/[\w.-]+)")
@@ -52,12 +54,22 @@ class UpdateError(Exception):
 
 
 @dataclass
-class Latest:
-    """The newest version that passed CI, or why it is unknown."""
+class Changes:
+    """What is new for the people who use it; ``other`` counts docs, tests and internal work."""
 
+    features: list[str] = field(default_factory=list)
+    fixes: list[str] = field(default_factory=list)
+    other: int = 0
+
+
+@dataclass
+class Latest:
+    """The newest released version, or why it is unknown."""
+
+    name: str = ""
     sha: str = ""
     built_at: str = ""
-    changes: list[str] = field(default_factory=list)
+    changes: Changes = field(default_factory=Changes)
     newer: bool = False
     error: str | None = None
 
@@ -65,8 +77,15 @@ class Latest:
 _cache: tuple[Latest, float] | None = None
 
 
-def version_name(sha: str) -> str:
+def version_name(sha: str, release: str = "") -> str:
+    """The release name, or the commit for a version in between."""
+    if _RELEASE.fullmatch(release):
+        return release
     return f"sha-{sha[:7]}" if sha else ""
+
+
+def current_name() -> str:
+    return version_name(settings.build_sha, settings.version)
 
 
 def clear_cache() -> None:
@@ -102,8 +121,20 @@ async def _published(client: httpx.AsyncClient, name: str) -> dict[str, str]:
     return dict(reply.json()["config"].get("Labels") or {})
 
 
-async def _changes(client: httpx.AsyncClient, source: str, sha: str) -> tuple[bool, list[str]]:
-    """Whether ``sha`` comes after the running version, and the titles of the commits between them."""
+def group_changes(titles: list[str], total: int) -> Changes:
+    """Sort commit titles (newest first) by their "feat:" or "fix:" prefix."""
+    changes = Changes()
+    for title in titles:
+        if match := _TITLE.fullmatch(title):
+            group = changes.features if match[1] == "feat" else changes.fixes
+            group.append(match[2][:1].upper() + match[2][1:200])
+    changes.other = max(total, len(titles)) - len(changes.features) - len(changes.fixes)
+    del changes.features[_MAX_CHANGES:], changes.fixes[_MAX_CHANGES:]
+    return changes
+
+
+async def _changes(client: httpx.AsyncClient, source: str, sha: str) -> tuple[bool, Changes]:
+    """Whether ``sha`` comes after the running version, and what changed between them."""
     repo = _GITHUB_REPO.fullmatch(source)
     if repo is None:
         raise ValueError("the image does not name its GitHub repository")
@@ -113,8 +144,8 @@ async def _changes(client: httpx.AsyncClient, source: str, sha: str) -> tuple[bo
     )
     reply.raise_for_status()
     body = reply.json()
-    titles = [str(c["commit"]["message"]).split("\n", 1)[0][:200] for c in body.get("commits", [])]
-    return body["status"] == "ahead", titles[::-1][:_MAX_CHANGES]
+    titles = [str(c["commit"]["message"]).split("\n", 1)[0] for c in body.get("commits", [])]
+    return body["status"] == "ahead", group_changes(titles[::-1], int(body.get("total_commits", 0)))
 
 
 async def _look_up() -> Latest:
@@ -129,7 +160,11 @@ async def _look_up() -> Latest:
             sha = labels.get("org.opencontainers.image.revision", "")
             if not _SHA.fullmatch(sha):
                 raise ValueError("the published image does not say which version it is")
-            latest = Latest(sha=sha, built_at=labels.get("org.opencontainers.image.created", ""))
+            latest = Latest(
+                name=version_name(sha, labels.get("org.opencontainers.image.version", "")),
+                sha=sha,
+                built_at=labels.get("org.opencontainers.image.created", ""),
+            )
             if sha != settings.build_sha:
                 latest.newer = latest.built_at > settings.build_date
                 try:
@@ -250,7 +285,7 @@ async def request(action: str, version: str, actor: str, session: AsyncSession) 
         line = "back"
     else:
         latest = await latest_version()
-        if not latest.newer or version != version_name(latest.sha):
+        if not latest.newer or version != latest.name:
             raise UpdateError("That is not the newest version. Check again first.")
         line = f"update {version}"
     path = _request_file()

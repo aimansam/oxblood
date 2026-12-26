@@ -3551,6 +3551,38 @@
         "title": "UninstallScenarioRequest",
         "type": "object"
       },
+      "UpdateChanges": {
+        "properties": {
+          "features": {
+            "description": "Newest first",
+            "items": {
+              "type": "string"
+            },
+            "title": "Features",
+            "type": "array"
+          },
+          "fixes": {
+            "description": "Newest first",
+            "items": {
+              "type": "string"
+            },
+            "title": "Fixes",
+            "type": "array"
+          },
+          "other": {
+            "description": "Number of docs, test and internal changes",
+            "title": "Other",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "features",
+          "fixes",
+          "other"
+        ],
+        "title": "UpdateChanges",
+        "type": "object"
+      },
       "UpdateInfo": {
         "properties": {
           "available": {
@@ -3574,21 +3606,26 @@
             "type": "string"
           },
           "changes": {
-            "description": "Titles of the changes in between, newest first",
-            "items": {
-              "type": "string"
-            },
-            "title": "Changes",
-            "type": "array"
+            "$ref": "#/components/schemas/UpdateChanges",
+            "description": "What changed between the two"
           },
           "current": {
-            "description": "Running version, e.g. sha-1a2b3c4; empty in a local build",
+            "description": "Running version: v1.2.3, or sha-1a2b3c4 between releases; empty in a local build",
             "title": "Current",
             "type": "string"
           },
+          "current_build": {
+            "description": "Commit it was built from, e.g. 1a2b3c4",
+            "title": "Current Build",
+            "type": "string"
+          },
           "latest": {
-            "description": "Newest version that passed CI; empty when unknown",
+            "description": "Newest released version; empty when unknown",
             "title": "Latest",
+            "type": "string"
+          },
+          "latest_build": {
+            "title": "Latest Build",
             "type": "string"
           },
           "latest_built_at": {
@@ -3629,8 +3666,10 @@
         },
         "required": [
           "current",
+          "current_build",
           "built_at",
           "latest",
+          "latest_build",
           "latest_built_at",
           "available",
           "changes",
@@ -3695,7 +3734,7 @@
           },
           "version": {
             "default": "",
-            "pattern": "^(sha-[0-9a-f]{7})?$",
+            "pattern": "^(v\\d{1,6}\\.\\d{1,6}\\.\\d{1,6}|sha-[0-9a-f]{7})?$",
             "title": "Version",
             "type": "string"
           }

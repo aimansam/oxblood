@@ -67,7 +67,7 @@ Once per server, as root (new control VMs made by `pve_setup.sh control setup` h
 
 After that, use **Settings > Updates** in the web UI, or on the server:
 
-    scripts/update.sh            # to the newest version that passed CI
+    scripts/update.sh            # to the newest released version
     scripts/update.sh --check    # only look
     scripts/update.sh --back     # to the version used before the last update
 
@@ -80,9 +80,22 @@ the scripts are updated along, except files you changed yourself, which are left
 
 How it works: the app has no access to Docker. It writes one line to `/var/lib/oxblood-update/requests`, and the
 systemd unit `oxblood-update` runs the script, which accepts only "back" or the newest version by name. Its log is
-`journalctl -u oxblood-update`. `latest` on GHCR is moved by `.github/workflows/promote.yml` only after both CI and
-the image build of a commit on `main` succeed. A copy built from source is updated with
+`journalctl -u oxblood-update`. A copy built from source is updated with
 `git pull && docker compose -f deploy/docker-compose.yml up -d --build api`.
+
+### Releasing a version
+
+Pushing to `main` offers nothing to servers. To release what is on `main`, tag it:
+
+    git tag v1.2.3 && git push origin v1.2.3
+
+Raise the last number for fixes, the middle one for new features and the first one when people have to do something
+themselves after updating. `.github/workflows/version.yml` then waits for CI and the image of that commit, puts the
+name on that same image and moves `latest`, which is what servers update to. It refuses a commit that failed CI or is
+not on `main`, a lower number than the last release, and a name that was already used. Settings > Updates lists the
+`feat:` and `fix:` commit titles since the running version, so write those for the people who use OxBlood.
+
+To try a commit before releasing it: `scripts/update.sh --to sha-1a2b3c4`.
 
 ### Removing OxBlood
 
@@ -102,8 +115,8 @@ publish the API port. It runs the published GHCR image and reads its settings fr
 
     cp deploy/.env.example deploy/.env.production      # edit: secrets and the public hostname
 
-Images are published by `.github/workflows/release.yml` on `main` (`sha-<short>`, `main`) and
-`v*` tags (`vX.Y.Z`, `X.Y`). Production deploys use the version tag:
+Images are published by `.github/workflows/release.yml` on `main` (`sha-<short>`, `main`) and named by
+`version.yml` (`vX.Y.Z`, `latest`; see "Releasing a version"). Production deploys use the version tag:
 
     # on the production host, after the GitHub `production` environment is approved
     RELEASE_TAG=vX.Y.Z OXBLOOD_API_IMAGE=ghcr.io/aimansam/oxblood ./scripts/deploy_production.sh

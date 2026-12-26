@@ -3,7 +3,6 @@ name: Publish image
 on:
   push:
     branches: [main]
-    tags: ["v*"]
   workflow_dispatch:
 
 concurrency:
@@ -36,13 +35,11 @@ jobs:
         uses: docker/metadata-action@v5
         with:
           images: ghcr.io/${{ github.repository }}
-          # "latest" means "passed CI" and is what servers update to: promote.yml moves it, not this workflow.
+          # "latest" is what servers update to: version.yml moves it when a version is tagged, not this workflow.
           flavor: latest=false
           tags: |
             type=sha,prefix=sha-,format=short
             type=ref,event=branch
-            type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}}
 
       - name: Build and push API image
         id: build

@@ -33,7 +33,7 @@ async def healthz() -> HealthResponse:
     """Return 200 if the process is alive. Used by Docker / Traefik."""
     from app.core.config import settings
 
-    version = settings.build_sha[:7] or __version__
+    version = settings.version or settings.build_sha[:7] or __version__
     return HealthResponse(status="ok", version=version, env=settings.env)
 
 

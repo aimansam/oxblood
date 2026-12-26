@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Update OxBlood on this server.
 #
-#   scripts/update.sh                  update to the newest version that passed CI
+#   scripts/update.sh                  update to the newest released version
 #   scripts/update.sh --check          only say whether there is one
-#   scripts/update.sh --to sha-1a2b3c4 use one version (CI is not checked: that is up to you)
+#   scripts/update.sh --to v1.2.3      use one version, or an unreleased commit of main as sha-1a2b3c4
 #   scripts/update.sh --back           return to the version used before the last update
 #   scripts/update.sh --setup          once per server: the Update page in Settings and a nightly backup (needs root)
 #
@@ -21,16 +21,28 @@ KEEP_VERSIONS=3
 UNITS="${OXBLOOD_SYSTEMD_DIR:-/etc/systemd/system}"
 API=oxblood-api
 PG=oxblood-postgres
+RELEASE='v[0-9]+\.[0-9]+\.[0-9]+'
+VERSION="($RELEASE|sha-[0-9a-f]{7,40})"
 # The shell must not override what deploy/.env says.
 unset OXBLOOD_API_IMAGE OXBLOOD_API_TAG
 
-ACTION="" STARTED="" STEP="" TARGET="" CURRENT="" PREVIOUS="" NOTE="" FINISHED=1 WORK="" REQUEST=""
+ACTION="" STARTED="" STEP="" TARGET="" CURRENT="" HERE="" PREVIOUS="" NOTE="" FINISHED=1 WORK="" REQUEST=""
 
 say() { printf '%s\n' "$*"; }
 compose() { docker compose -f "$REPO/deploy/docker-compose.yml" --env-file "$ENV_FILE" "$@"; }
 psql_db() { docker exec "$PG" psql -X -U oxblood -v ON_ERROR_STOP=1 "$@"; }
 now() { date -u +%Y-%m-%dT%H:%M:%SZ; }
 label() { docker image inspect -f "{{index .Config.Labels \"org.opencontainers.image.$2\"}}" "$1" 2>/dev/null; }
+version_of() { # version_of IMAGE: its release name, or the commit it was built from
+  local name
+  name="$(label "$1" version)"
+  if [[ ! "$name" =~ ^$RELEASE$ ]]; then
+    name="$(label "$1" revision)"
+    [[ "$name" =~ ^[0-9a-f]{40}$ ]] || return 1
+    name="sha-${name:0:7}"
+  fi
+  printf '%s\n' "$name"
+}
 running_image() { docker inspect -f '{{.Config.Image}}' "$API" 2>/dev/null; }
 db_version() { psql_db -d oxblood -Atc 'select version_num from alembic_version' 2>/dev/null; }
 
@@ -152,7 +164,7 @@ roll_back() { # roll_back REASON
   say "--- last lines of the app's log"
   docker logs --tail 40 "$API" 2>&1 || true
   say "---"
-  step rollback "$1 Returning to $CURRENT."
+  step rollback "$1 Returning to $HERE."
   set_env OXBLOOD_API_TAG "$CURRENT" || finish failed 1 "$1 deploy/.env could not be written; set OXBLOOD_API_TAG=$CURRENT there."
   unsync_files
   db="$(db_version)"
@@ -162,23 +174,27 @@ roll_back() { # roll_back REASON
     NOTE="${NOTE:+$NOTE }The database was restored from the backup made just before."
   fi
   compose up -d --no-build --no-deps api || true
-  wait_ready "$CURRENT" || finish failed 1 "$1 The old version $CURRENT did not come back either. The backup is $BACKUP on the server."
-  finish rolled_back 1 "$1 OxBlood is back on $CURRENT."
+  wait_ready "$CURRENT" || finish failed 1 "$1 The old version $HERE did not come back either. The backup is $BACKUP on the server."
+  finish rolled_back 1 "$1 OxBlood is back on $HERE."
 }
 
 prune_versions() { # keep the running version, the one before it and the newest others, three in all
-  local tag kept=2
-  [ -n "$PREVIOUS" ] || kept=1
-  for tag in $(docker image ls "$IMAGE" --format '{{.Tag}}' | grep -E '^sha-[0-9a-f]+$'); do
+  local tag id seen="" kept=0
+  while read -r tag id; do
+    [[ "$tag" =~ ^$VERSION$ ]] || continue
+    case " $seen " in *" $id "*) ;; *) seen="$seen $id" kept=$((kept + 1)) ;; esac # one image can have two names
     case "$tag" in "$TARGET" | "$PREVIOUS") continue ;; esac
-    kept=$((kept + 1))
-    [ "$kept" -le "$KEEP_VERSIONS" ] || docker image rm "$IMAGE:$tag" >/dev/null 2>&1 || true
-  done
+    [ "$kept" -le "$KEEP_VERSIONS" ] || docker image rm "$IMAGE:$tag" >/dev/null 2>&1 </dev/null || true
+  done < <(
+    # these two first, so they are always among the ones that are counted
+    docker image ls "$IMAGE" --format '{{.Tag}} {{.ID}}' | grep -E "^($TARGET|$PREVIOUS) "
+    docker image ls "$IMAGE" --format '{{.Tag}} {{.ID}}'
+  )
 }
 
 # ---- which version runs, and which one is wanted
 find_current() {
-  local image rev
+  local image
   [ -f "$ENV_FILE" ] || refuse "$ENV_FILE is missing. Install OxBlood first with scripts/install.sh."
   IMAGE="$(env_value OXBLOOD_API_IMAGE)"
   case "$IMAGE" in
@@ -188,27 +204,24 @@ find_current() {
   image="$(running_image)"
   [ "${image%:*}" = "$IMAGE" ] || refuse "The app is not running from $IMAGE. Start it first with scripts/install.sh."
   CURRENT="${image##*:}"
-  if [[ ! "$CURRENT" =~ ^sha-[0-9a-f]{7,40}$ ]]; then # "latest" or a release: give it its fixed name
-    rev="$(docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$(docker inspect -f '{{.Image}}' "$API")" 2>/dev/null)"
-    [[ "$rev" =~ ^[0-9a-f]{40}$ ]] || refuse "The running image does not say which version it is."
-    CURRENT="sha-${rev:0:7}"
+  if [[ ! "$CURRENT" =~ ^$VERSION$ ]]; then # "latest": give it its fixed name
+    CURRENT="$(version_of "$(docker inspect -f '{{.Image}}' "$API")")" || refuse "The running image does not say which version it is."
     docker tag "$(docker inspect -f '{{.Image}}' "$API")" "$IMAGE:$CURRENT" || refuse "The running image could not be named."
     # Pin it, or the next restart would pick up whatever "latest" has become.
     set_env OXBLOOD_API_TAG "$CURRENT" || refuse "deploy/.env is not writable; run this as root."
   fi
+  # A version installed by its commit can have a release name too; that is the one to show.
+  HERE="$(version_of "$IMAGE:$CURRENT")" || HERE="$CURRENT"
   PREVIOUS="$(head -c 60 "$STATE/status/previous" 2>/dev/null | tr -d '\n')"
-  [[ "$PREVIOUS" =~ ^sha-[0-9a-f]{7,40}$ ]] || PREVIOUS=""
+  [[ "$PREVIOUS" =~ ^$VERSION$ ]] || PREVIOUS=""
 }
 find_latest() {
-  local rev
   docker pull -q "$IMAGE:latest" >/dev/null || return 1
-  rev="$(label "$IMAGE:latest" revision)"
-  [[ "$rev" =~ ^[0-9a-f]{40}$ ]] || return 1
-  TARGET="sha-${rev:0:7}"
+  TARGET="$(version_of "$IMAGE:latest")" || return 1
   docker tag "$IMAGE:latest" "$IMAGE:$TARGET"
 }
 latest_is_newer() {
-  [ "$TARGET" != "$CURRENT" ] && [[ "$(label "$IMAGE:$TARGET" created)" > "$(label "$IMAGE:$CURRENT" created)" ]]
+  [ "$(label "$IMAGE:$TARGET" revision)" != "$(label "$IMAGE:$CURRENT" revision)" ] && [[ "$(label "$IMAGE:$TARGET" created)" > "$(label "$IMAGE:$CURRENT" created)" ]]
 }
 
 begin() {
@@ -226,7 +239,7 @@ switch_version() {
   [[ "$DB_BEFORE" =~ ^[A-Za-z0-9_]+$ ]] || refuse "The database did not answer. Nothing was changed."
   db_known="$(docker run --rm --network none --entrypoint sh "$IMAGE:$TARGET" -c "grep -lE \"^revision.*['\\\"]${DB_BEFORE}['\\\"]\" /app/alembic/versions/*.py | wc -l" 2>/dev/null)"
   [ "${db_known:-0}" -ge 1 ] 2>/dev/null ||
-    refuse "$TARGET is older than the current database structure and cannot read it, so OxBlood stays on $CURRENT."
+    refuse "$TARGET is older than the current database structure and cannot read it, so OxBlood stays on $HERE."
 
   step backup "Backing up the database"
   log="$("$REPO/scripts/backup_db.sh" 2>&1)"
@@ -242,8 +255,9 @@ switch_version() {
   step verify "Checking that $TARGET works"
   wait_ready "$TARGET" || roll_back "$TARGET did not start properly."
 
-  printf '%s\n' "$CURRENT" >"$STATE/status/previous.new" && mv "$STATE/status/previous.new" "$STATE/status/previous"
-  PREVIOUS="$CURRENT" CURRENT="$TARGET"
+  [ "$HERE" = "$CURRENT" ] || docker tag "$IMAGE:$CURRENT" "$IMAGE:$HERE" || HERE="$CURRENT"
+  printf '%s\n' "$HERE" >"$STATE/status/previous.new" && mv "$STATE/status/previous.new" "$STATE/status/previous"
+  PREVIOUS="$HERE" CURRENT="$TARGET"
   prune_versions
   STEP="done"
   finish 'done' 0 "OxBlood now runs $TARGET."
@@ -253,14 +267,14 @@ update_to_latest() { # update_to_latest [EXPECTED]
   require_idle "Nothing was changed."
   step download "Downloading the newest version"
   find_latest || finish failed 1 "The newest version could not be downloaded, so nothing was changed. Check this server's internet connection."
-  latest_is_newer || finish 'done' 0 "OxBlood is already up to date ($CURRENT)."
+  latest_is_newer || finish 'done' 0 "OxBlood is already up to date ($HERE)."
   [ -z "${1:-}" ] || [ "$1" = "$TARGET" ] || refuse "A newer version, $TARGET, came out in the meantime. Look at it and start the update again."
   switch_version
 }
 update_to() {
   require_idle "Nothing was changed."
   TARGET="$1"
-  [ "$TARGET" != "$CURRENT" ] || finish 'done' 0 "OxBlood already runs $CURRENT."
+  if [ "$TARGET" = "$CURRENT" ] || [ "$TARGET" = "$HERE" ]; then finish 'done' 0 "OxBlood already runs $HERE."; fi
   step download "Getting $TARGET"
   docker image inspect "$IMAGE:$TARGET" >/dev/null 2>&1 || docker pull -q "$IMAGE:$TARGET" >/dev/null ||
     finish failed 1 "$TARGET could not be downloaded, so nothing was changed."
@@ -283,7 +297,7 @@ take_request() {
 run_request() {
   if [ "$REQUEST" = back ]; then
     go_back
-  elif [[ "$REQUEST" =~ ^update\ (sha-[0-9a-f]{7})$ ]]; then
+  elif [[ "$REQUEST" =~ ^update\ $VERSION$ ]]; then
     update_to_latest "${BASH_REMATCH[1]}"
   fi
   refuse "The request could not be read."
@@ -361,7 +375,7 @@ main() {
   local mode="${1:-}"
   case "$mode" in
     "" | --check | --back | --requested | --setup) [ $# -le 1 ] || mode=bad ;;
-    --to) [ $# = 2 ] && [[ "$2" =~ ^sha-[0-9a-f]{7,40}$ ]] || mode=bad ;;
+    --to) [ $# = 2 ] && [[ "$2" =~ ^$VERSION$ ]] || mode=bad ;;
     *) mode=bad ;;
   esac
   if [ "$mode" = bad ]; then
@@ -378,7 +392,7 @@ main() {
     refuse() { say "$1"; exit 3; }
     find_current
     find_latest || { say "The newest version could not be looked up."; exit 1; }
-    if latest_is_newer; then say "$TARGET is available (this server runs $CURRENT). Update with scripts/update.sh"; else say "OxBlood is up to date ($CURRENT)."; fi
+    if latest_is_newer; then say "$TARGET is available (this server runs $HERE). Update with scripts/update.sh"; else say "OxBlood is up to date ($HERE)."; fi
     exit 0
   fi
   [ "$mode" != --requested ] || take_request

@@ -18,6 +18,7 @@ import pytest
 REPO = Path(__file__).resolve().parent.parent
 IMAGE = "ghcr.io/x/oxblood"
 A, B = "sha-aaaaaaa", "sha-bbbbbbb"
+V1, V2 = "v1.0.0", "v1.1.0"
 
 DOCKER = r"""
 import json, os, re, shutil, sys
@@ -58,6 +59,11 @@ if a[0] == "pull":
         s["tags"]["latest"] = s["published"]
     done(code=int(s["offline"] or version(a[-1]) is None))
 if a[0] == "tag":
+    old, new = (x.rsplit(":", 1)[1] for x in a[1:])
+    if new not in s["versions"]:
+        s["tags"][new] = s["tags"].get(old, old)
+    if new not in s["local"]:
+        s["local"].insert(0, new)
     done()
 if a[0] == "inspect":
     if "Health" in line:
@@ -65,9 +71,11 @@ if a[0] == "inspect":
     done(f"{s['image']}:{s['running']}")
 if a[:2] == ["image", "inspect"]:
     v = version(a[-1]) or done(code=1)
-    done(v["rev"] if "revision" in line else v["created"] if "created" in line else "")
+    key = {"image.revision": "rev", "image.created": "created", "image.version": "name"}
+    done(next((v[k] for text, k in key.items() if text in line), ""))
 if a[:2] == ["image", "ls"]:
-    done("\n".join(s["local"]))
+    ids = {t: s["versions"].get(s["tags"].get(t, t), {}).get("rev", t) for t in s["local"]}
+    done("\n".join(f"{t} {ids[t]}" for t in s["local"]))
 if a[:2] == ["image", "rm"]:
     s["local"].remove(a[-1].rsplit(":", 1)[1])
     done()
@@ -134,6 +142,7 @@ class Server:
                     "versions": {
                         t: {
                             "rev": t[4] * 40,
+                            "name": "main",
                             "created": f"2026-12-0{n}",
                             "works": True,
                             "db": "0044",
@@ -231,6 +240,45 @@ def test_keeps_three_versions(server):
     assert server.now()["local"] == [B, "sha-1111111", A, "latest"]
 
 
+def release(server, tag: str, name: str) -> None:
+    """The next version has a release name; it is known by that name as well."""
+    server.version(tag, name=name)
+    now = server.now()
+    server.set(versions={**now["versions"], name: now["versions"][tag]})
+    files = server.files / name / "deploy"
+    files.mkdir(parents=True)
+    (files / "docker-compose.yml").write_text(
+        (server.files / tag / "deploy" / "docker-compose.yml").read_text()
+    )
+
+
+def test_a_release_goes_by_its_name(server):
+    release(server, B, V2)
+    result = server.ask(f"update {V2}\n")
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert server.now()["running"] == V2 and f"OXBLOOD_API_TAG={V2}\n" in server.env.read_text()
+    assert server.status()["message"] == f"OxBlood now runs {V2}."
+    assert server.run("--back").returncode == 0 and server.now()["running"] == A
+
+
+def test_a_release_installed_by_its_commit_is_still_shown_by_name(server):
+    """The updater from before releases had names installs them by commit."""
+    release(server, A, V1)
+    release(server, B, V2)
+    assert f"{V2} is available (this server runs {V1})" in server.run("--check").stdout
+    assert f"already runs {V1}" in server.run("--to", V1).stdout and server.untouched()
+    assert server.run().returncode == 0
+    assert (server.state / "status" / "previous").read_text() == f"{V1}\n"
+    assert server.run("--back").returncode == 0 and server.now()["running"] == V1
+
+
+def test_the_same_commit_is_not_an_update(server):
+    release(server, A, V1)
+    server.set(published=V1)
+    result = server.run()
+    assert result.returncode == 0 and "already up to date" in result.stdout and server.untouched()
+
+
 def test_check_only_looks(server):
     result = server.run("--check")
     assert result.returncode == 0 and f"{B} is available" in result.stdout
@@ -324,6 +372,8 @@ def test_the_web_request(server):
     [
         "",
         "update sha-ccccccc",
+        "update v1.1.0",
+        "update v1.1",
         "update latest",
         f"update {B}; touch pwned",
         "$(touch pwned)",
@@ -354,7 +404,16 @@ def test_a_copy_built_from_source_is_refused(server):
 
 
 @pytest.mark.parametrize(
-    "args", [["--to"], ["--to", "latest"], ["--to", "sha-aaaaaaa;id"], ["--x"], ["--back", "y"]]
+    "args",
+    [
+        ["--to"],
+        ["--to", "latest"],
+        ["--to", "v1"],
+        ["--to", "v1.0.0-rc1"],
+        ["--to", "sha-aaaaaaa;id"],
+        ["--x"],
+        ["--back", "y"],
+    ],
 )
 def test_bad_arguments(server, args):
     assert server.run(*args).returncode == 2
@@ -368,7 +427,11 @@ def test_the_image_carries_every_file_the_script_updates():
     assert files and all(f in dockerfile and (REPO / f).is_file() for f in files)
 
 
-def test_only_the_promote_workflow_moves_latest():
-    release = (REPO / ".github/workflows/release.yml").read_text()
-    assert "value=latest" not in release and "latest=false" in release
-    assert "workflows: [CI, Publish image]" in (REPO / ".github/workflows/promote.yml").read_text()
+def test_only_a_release_moves_latest_and_only_after_ci():
+    workflows = {p.name: p.read_text() for p in (REPO / ".github/workflows").glob("*.yml")}
+    movers = {n for n, text in workflows.items() if '$IMAGE:latest" -' in text}
+    assert movers == {"version.yml"}
+    assert "latest=false" in workflows["release.yml"] and "tags: [" not in workflows["release.yml"]
+    release = workflows["version.yml"]
+    assert 'for name in "CI" "Publish image"' in release and "is-ancestor" in release
+    assert release.index("Wait for CI") < release.index("buildx build")

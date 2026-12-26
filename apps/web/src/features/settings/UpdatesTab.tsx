@@ -11,11 +11,14 @@ import { cn, formatWhen } from '@/lib/utils';
 
 export interface UpdateInfo {
   current: string;
+  current_build?: string;
   built_at: string;
   latest: string;
+  latest_build?: string;
   latest_built_at: string;
   available: boolean;
-  changes: string[];
+  // Optional all the way: right after an update or going back, this page still talks to the other version.
+  changes?: { features?: string[]; fixes?: string[]; other?: number };
   lookup_error: string | null;
   previous: string;
   ready: boolean;
@@ -92,20 +95,16 @@ export function UpdatesTab({ reload = () => window.location.reload() }: { reload
         <CardContent className="space-y-4">
           <p>
             This server runs <strong>{info.current || 'a local build'}</strong>
-            {info.built_at && <span className="text-muted-foreground"> from {formatWhen(info.built_at)}</span>}.
+            <Built name={info.current} build={info.current_build} at={info.built_at} />.
           </p>
           {info.lookup_error ? (
             <p className="text-muted-foreground">{info.lookup_error}</p>
           ) : info.available ? (
             <div className="space-y-2">
               <p>
-                <strong>{info.latest}</strong> is available<span className="text-muted-foreground"> from {formatWhen(info.latest_built_at)}</span>. It passed all automatic tests.
+                <strong>{info.latest}</strong> is available<Built name={info.latest} build={info.latest_build} at={info.latest_built_at} />. It passed all automatic tests.
               </p>
-              {info.changes.length > 0 && (
-                <ul aria-label="What changed" className="max-h-60 list-disc space-y-1 overflow-auto pl-5 text-sm text-muted-foreground">
-                  {info.changes.map((title, i) => <li key={i}>{title}</li>)}
-                </ul>
-              )}
+              <Changes changes={info.changes} />
             </div>
           ) : (
             <p className="text-success">You have the newest version.</p>
@@ -134,6 +133,31 @@ export function UpdatesTab({ reload = () => window.location.reload() }: { reload
         onCancel={() => setConfirm(null)}
         onConfirm={() => confirm && start(confirm)}
       />
+    </div>
+  );
+}
+
+/** When a version was built and from which commit, in grey. */
+function Built({ name, build, at }: { name: string; build?: string; at: string }) {
+  const code = build && !name.includes(build) ? ` (${build})` : '';
+  return <span className="text-muted-foreground">{code}{at && ` from ${formatWhen(at)}`}</span>;
+}
+
+function Changes({ changes }: { changes: UpdateInfo['changes'] }) {
+  const groups = [['New', changes?.features ?? []], ['Fixed', changes?.fixes ?? []]] as const;
+  const other = changes?.other ?? 0;
+  const listed = groups.some(([, titles]) => titles.length > 0);
+  return (
+    <div className="max-h-72 space-y-3 overflow-auto text-sm">
+      {groups.map(([heading, titles]) => titles.length > 0 && (
+        <section key={heading} aria-label={heading}>
+          <h3 className="font-semibold">{heading}</h3>
+          <ul className="list-disc space-y-1 pl-5 text-muted-foreground">
+            {titles.map((title, i) => <li key={i}>{title}</li>)}
+          </ul>
+        </section>
+      ))}
+      {other > 0 && <p className="text-muted-foreground">{listed ? 'Plus ' : ''}{other} internal {other === 1 ? 'change' : 'changes'}, such as docs and tests.</p>}
     </div>
   );
 }

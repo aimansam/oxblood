@@ -32,6 +32,7 @@ def server(tmp_path, monkeypatch):
     (tmp_path / "status" / "service").write_text("1\n")
     monkeypatch.setattr(settings, "update_dir", str(tmp_path))
     monkeypatch.setattr(settings, "update_image", "ghcr.io/someone/oxblood")
+    monkeypatch.setattr(settings, "version", "v1.0.0")
     monkeypatch.setattr(settings, "build_sha", OLD)
     monkeypatch.setattr(settings, "build_date", "2026-12-01T00:00:00Z")
     published(monkeypatch)
@@ -40,10 +41,13 @@ def server(tmp_path, monkeypatch):
     svc.clear_cache()
 
 
-def published(monkeypatch, *, sha=NEW, created="2026-12-02T00:00:00Z", compare=200, fail=False):
+def published(
+    monkeypatch, *, sha=NEW, name="v1.1.0", created="2026-12-02T00:00:00Z", compare=200, fail=False
+):
     seen: list[httpx.Request] = []
     labels = {
         "org.opencontainers.image.revision": sha,
+        "org.opencontainers.image.version": name,
         "org.opencontainers.image.created": created,
         "org.opencontainers.image.source": "https://github.com/someone/oxblood",
     }
@@ -54,8 +58,11 @@ def published(monkeypatch, *, sha=NEW, created="2026-12-02T00:00:00Z", compare=2
             raise httpx.ConnectError("offline")
         path = request.url.path
         if request.url.host == "api.github.com":
-            commits = [{"commit": {"message": m}} for m in ("first\n\nbody", "second")]
-            return httpx.Response(compare, json={"status": "ahead", "commits": commits})
+            titles = ("fix(web)!: first\n\nbody", "docs: x", "feat: second", "fix: third", "Bump y")
+            commits = [{"commit": {"message": m}} for m in titles]
+            return httpx.Response(
+                compare, json={"status": "ahead", "commits": commits, "total_commits": 9}
+            )
         if path == "/token":
             return httpx.Response(200, json={"token": "t"})
         if path.endswith("/manifests/latest"):
@@ -95,9 +102,10 @@ def test_only_admins_may_look_or_update(client, server):
 
 def test_shows_the_new_version_and_what_changed(client, server, admin):
     body = client.get(URL, headers=admin).json()
-    assert (body["current"], body["latest"]) == ("sha-aaaaaaa", "sha-bbbbbbb")
+    assert (body["current"], body["current_build"]) == ("v1.0.0", "aaaaaaa")
+    assert (body["latest"], body["latest_build"]) == ("v1.1.0", "bbbbbbb")
     assert body["available"] and body["ready"] and body["blocked"] is None
-    assert body["changes"] == ["second", "first"]
+    assert body["changes"] == {"features": ["Second"], "fixes": ["Third", "First"], "other": 6}
     assert body["progress"] is None and body["previous"] == ""
 
 
@@ -118,7 +126,10 @@ def test_without_github_the_build_dates_decide(client, server, admin, monkeypatc
     published(monkeypatch, created=created, compare=403)
     body = client.get(URL, headers=admin).json()
     assert body["available"] is newer
-    assert body["changes"] == [] and body["lookup_error"] is None
+    assert (
+        body["changes"] == {"features": [], "fixes": [], "other": 0}
+        and body["lookup_error"] is None
+    )
 
 
 def test_offline_or_built_from_source_is_explained(client, server, admin, monkeypatch):
@@ -131,10 +142,10 @@ def test_offline_or_built_from_source_is_explained(client, server, admin, monkey
 
 
 def test_asking_leaves_one_request_and_a_second_one_is_refused(client, server, admin):
-    ask = {"action": "update", "version": "sha-bbbbbbb"}
+    ask = {"action": "update", "version": "v1.1.0"}
     assert client.post(URL, headers=admin, json=ask).status_code == 202
     request = server / "requests" / "request"
-    assert request.read_text() == "update sha-bbbbbbb\n"
+    assert request.read_text() == "update v1.1.0\n"
     assert client.get(URL, headers=admin).json()["progress"]["state"] == "requested"
     assert client.post(URL, headers=admin, json=ask).status_code == 409
 
@@ -149,9 +160,12 @@ def test_asking_leaves_one_request_and_a_second_one_is_refused(client, server, a
     ("ask", "code"),
     [
         ({"action": "update", "version": "sha-ccccccc"}, 409),  # not the newest
+        ({"action": "update", "version": "sha-bbbbbbb"}, 409),  # it has a name
+        ({"action": "update", "version": "v1.1.0-rc1"}, 422),
+        ({"action": "update", "version": "v1.1.0\n"}, 422),
         ({"action": "update"}, 409),
         ({"action": "back"}, 409),  # nothing to go back to
-        ({"action": "update", "version": "sha-bbbbbbb\nback"}, 422),
+        ({"action": "update", "version": "v1.1.0\nback"}, 422),
         ({"action": "update", "version": "latest; reboot"}, 422),
         ({"action": "remove"}, 422),
     ],
@@ -165,8 +179,9 @@ def test_going_back_needs_a_version_the_server_recorded(client, server, admin):
     previous = server / "status" / "previous"
     previous.write_text("../../etc\n")
     assert client.get(URL, headers=admin).json()["previous"] == ""
-    previous.write_text("sha-1234567\n")
-    assert client.get(URL, headers=admin).json()["previous"] == "sha-1234567"
+    for name in ("sha-1234567", "v0.9.0"):
+        previous.write_text(f"{name}\n")
+        assert client.get(URL, headers=admin).json()["previous"] == name
     assert client.post(URL, headers=admin, json={"action": "back"}).status_code == 202
     assert (server / "requests" / "request").read_text() == "back\n"
 
@@ -214,7 +229,7 @@ async def test_a_live_exercise_blocks_an_update(server, status, blocked):
         if blocked:
             assert "Friday" in reason
             with pytest.raises(svc.UpdateError, match="Friday"):
-                await svc.request("update", "sha-bbbbbbb", "boss", session)
+                await svc.request("update", "v1.1.0", "boss", session)
     assert not (server / "requests" / "request").exists()
 
 
@@ -230,4 +245,13 @@ async def test_running_setup_work_blocks_an_update_and_finished_work_does_not(se
 
 
 def test_healthz_says_which_version_runs(client, server):
+    assert client.get("/healthz").json()["version"] == "v1.0.0"
+
+
+@pytest.mark.parametrize("name", ["main", "", "1.1.0", "v1.1.0; x"])
+def test_versions_between_releases_go_by_their_commit(client, server, admin, monkeypatch, name):
+    monkeypatch.setattr(settings, "version", "")
+    published(monkeypatch, name=name)
+    body = client.get(URL, headers=admin).json()
+    assert (body["current"], body["latest"]) == ("sha-aaaaaaa", "sha-bbbbbbb")
     assert client.get("/healthz").json()["version"] == "aaaaaaa"

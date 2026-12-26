@@ -186,13 +186,14 @@ IP addresses or credentials in this repo.
 - App is served on port `5000` (`/app/`); API health is `/healthz`
 
 The API image is built and published to GHCR by `.github/workflows/release.yml` on `main`
-(`sha-<short>`, `main`) and `v*` tags (`vX.Y.Z`, `X.Y`). It builds the React UI in a first stage, so pulling the
-image ships both backend and web changes. `.github/workflows/promote.yml` moves `latest` to a commit once both CI
-and its image succeeded, so `latest` always means "safe to install".
+(`sha-<short>`, `main`). It builds the React UI in a first stage, so pulling the image ships both backend and web
+changes. Servers are only offered released versions: pushing a tag `vX.Y.Z` makes `.github/workflows/version.yml`
+wait for CI, name that commit's image and move `latest`. Release only when the user asks for it.
 
 Deploy (see `docs/operations.md`, "Updating"):
 
-1. Wait for `CI`, `Publish image` and `Promote image` to succeed for the target commit.
+1. Release it (`docs/operations.md`, "Releasing a version") and wait for `Release version` to succeed. Do not
+   publish a GitHub Release for it: that starts `deploy.yml`, the separate HTTPS production deploy.
 2. Use Settings > Updates in the web UI, or run on the control VM (through the PVE host's QGA interface or the
    operator SSH path):
 

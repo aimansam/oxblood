@@ -192,7 +192,7 @@ Chosen defaults:
   visibility to public so the host can pull without storing a registry token
   (or run `docker login ghcr.io` on the host for a private package).
 - **Triggers:** `release.yml` publishes on pushes to `main` (`sha-<short>`,
-  `main`) and `v*` tags (`vX.Y.Z`, `X.Y`, `latest`). `deploy.yml` deploys on a
+  `main`); `version.yml` names that image on `vX.Y.Z` tags (`vX.Y.Z`, `latest`). `deploy.yml` deploys on a
   published GitHub Release or manual `workflow_dispatch` with a `vX.Y.Z` tag.
 - **Approval:** `deploy.yml` uses the `production` GitHub Environment; add
   required reviewers there. Deploy also needs the secrets `DEPLOY_HOST`,
