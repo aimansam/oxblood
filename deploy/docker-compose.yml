@@ -20,9 +20,9 @@ services:
       OXBLOOD_RANGE_HOST_RESERVE_MB: ${OXBLOOD_RANGE_HOST_RESERVE_MB:-2048}
       OXBLOOD_RANGE_SKIP_MEMORY_CHECK: ${OXBLOOD_RANGE_SKIP_MEMORY_CHECK:-false}
       OXBLOOD_DB_URL: postgresql+asyncpg://oxblood:${POSTGRES_PASSWORD:-oxblood}@postgres:5432/oxblood
-      # Scenario catalog. The repo's scenarios/ is mounted read-only so the
-      # API can sync them into the DB on startup.
-      OXBLOOD_SCENARIOS_DIR: ${OXBLOOD_SCENARIOS_DIR:-/workdir/scenarios}
+      # Scenario catalog, synced into the DB on startup. The default is the copy in the
+      # image; /workdir/scenarios uses the checkout mounted below instead.
+      OXBLOOD_SCENARIOS_DIR: ${OXBLOOD_SCENARIOS_DIR:-/app/scenarios}
       OXBLOOD_SYNC_ON_STARTUP: ${OXBLOOD_SYNC_ON_STARTUP:-true}
       OXBLOOD_DEV_SCENARIOS: ${OXBLOOD_DEV_SCENARIOS:-false}
       # F3-prep credential login. See README.md §8 for the operator
@@ -58,8 +58,8 @@ services:
         condition: service_healthy
     networks: [oxblood-net]
     volumes:
-      # Repo root mounted read-only so the api container can read scenario
-      # YAMLs from /workdir/scenarios at startup.
+      # Repo root, read-only. Only the scripts in scripts/ and tools/ need it; the app itself
+      # runs from the image.
       - ${OXBLOOD_REPO_ROOT:-..}:/workdir:ro
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://localhost:8000/healthz"]

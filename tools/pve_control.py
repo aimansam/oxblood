@@ -51,7 +51,7 @@ DEFAULT_IMAGE_TAG = os.environ.get("OXBLOOD_CONTROL_IMAGE_TAG", "latest")
 DEFAULT_ENV_FILE = Path(os.environ.get("OXBLOOD_CONTROL_ENV_FILE", "/workdir/deploy/.env"))
 REQUIRED_ENV = ("POSTGRES_PASSWORD", "OXBLOOD_TOKEN_SECRET")
 CONTROL_ENV_OVERRIDES = {
-    "OXBLOOD_SCENARIOS_DIR": "/workdir/scenarios",
+    "OXBLOOD_SCENARIOS_DIR": "/app/scenarios",  # the ones in the image
     "OXBLOOD_SYNC_ON_STARTUP": "true",
     "OXBLOOD_REPO_ROOT": "..",
     # The control VM runs real exercises, whatever the developer's own .env says.

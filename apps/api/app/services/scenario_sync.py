@@ -217,12 +217,15 @@ async def sync_files(
     If ``archive_missing`` is True, every ``scenarios`` row whose
     ``source_path`` is NOT present in any of the provided ``paths``
     gets ``archived_at`` set to the current time. We archive rather
-    than delete so historical Runs keep their FK.
+    than delete so historical Runs keep their FK. Nothing is archived
+    when a path does not exist: that is a wrong setting or a missing
+    mount, not a decision to remove every scenario.
 
     Returns a ``SyncReport`` describing what happened.
     """
     validator = _load_validator()
-    files = collect_yaml_files(list(paths))
+    paths = list(paths)
+    files = collect_yaml_files(paths)
     report = SyncReport()
 
     seen_source_paths: set[str] = set()
@@ -275,7 +278,10 @@ async def sync_files(
         else:
             report.unchanged.append(upsert)
 
-    if archive_missing:
+    missing_paths = [str(p) for p in paths if not p.exists()]
+    if missing_paths:
+        log.error("scenario_sync.path_missing paths=%s; nothing archived", missing_paths)
+    elif archive_missing:
         await _archive_missing(
             session,
             seen_source_paths=seen_source_paths,

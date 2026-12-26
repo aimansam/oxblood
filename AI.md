@@ -13,7 +13,7 @@ Short, repeatable workflow for making changes in this repo with minimal rework. 
   `src/features/threat-map/map/` (pure layout in `model.ts` with tests).
 - `apps/api` also serves the React build at `/app/` (`app/routers/web.py`, registered last). There is
   no separate portal, Flask app or proxy. The web build is baked into the API image.
-- `scenarios/` — shipped scenario YAML (schema `schemas/scenario.schema.json`); `scenarios/dev/` is a
+- `scenarios/` — shipped scenario YAML, built into the API image with `templates/manifest.yaml` (schema `schemas/scenario.schema.json`); `scenarios/dev/` is a
   two-VM test range, loaded only with `OXBLOOD_DEV_SCENARIOS=true` (see `scenarios/README.md`); frozen retired test
   scenarios live in `apps/api/tests/fixtures/scenarios/`.
 - `deploy/` — Compose stacks: everyday `docker-compose.yml` (api + postgres, port 5000), demo

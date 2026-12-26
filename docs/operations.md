@@ -22,19 +22,26 @@ or `OXBLOOD_INSTALL_SOURCE=build` / a local `OXBLOOD_API_IMAGE=oxblood/api` to b
     docker compose -f deploy/docker-compose.yml pull api
     docker compose -f deploy/docker-compose.yml up -d --no-build --remove-orphans
 
-The API image includes the web UI build; pulling a newer tag ships both API and UI changes. To build from the local
+The API image includes the web UI build, the scenarios and the VM template list; pulling a newer tag ships them all.
+A server therefore needs only `deploy/docker-compose.yml` and `deploy/.env`, without a checkout; clone the repo for the
+scripts in `scripts/`. To build from the local
 checkout instead, set `OXBLOOD_API_IMAGE=oxblood/api` and `OXBLOOD_API_TAG=dev` and use `up -d --build`. On start the API
-applies any pending database migrations, then syncs the scenario catalog from `scenarios`. Check it:
+applies any pending database migrations, then syncs the scenario catalog. Check it:
 
     curl -s localhost:5000/readyz          # {"status":"ok","checks":{"postgres":"ok"}}
     docker logs oxblood-api | tail
 
 Admins can also install (or uninstall) a scenario from **Organizations → Install
-scenario** in the web UI: install syncs the YAML from `scenarios/`, bakes missing
+scenario** in the web UI: install syncs the scenario's YAML, bakes missing
 Linux templates and builds snapshot baselines when capacity allows; uninstall
 archives the scenario, removes its snapshot baselines and can optionally remove
 auto-bake templates used only by it. For the full PVE prep flow and CLI scripts
 (`scripts/pve_setup.sh`, `scripts/pve_cleanup.sh`) see `docs/pve-setup-plan.md`.
+
+**Editing scenarios.** To use the checkout's `scenarios/` instead of the image's, set
+`OXBLOOD_SCENARIOS_DIR=/workdir/scenarios` in `deploy/.env` and recreate the API. An `.env` from before the image
+included scenarios has this line already; remove it to use the image's. Images older than that have no scenarios, so
+keep the line when going back to one.
 
 **Upgrading.** Back up first (`scripts/backup_db.sh`, see `deploy/backup/README.md`), pull the new image tag and
 recreate the API (`docker compose -f deploy/docker-compose.yml pull api && docker compose -f deploy/docker-compose.yml up -d --no-build api`).

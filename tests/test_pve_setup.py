@@ -55,6 +55,19 @@ def test_scenario_requirements_use_debian_base_and_win11_enterprise() -> None:
         assert obsolete not in requirements
 
 
+def test_template_list_comes_from_beside_the_scenarios_in_use(tmp_path, monkeypatch) -> None:
+    """An image and an older mounted checkout must not mix scenarios and template lists."""
+    monkeypatch.delenv("OXBLOOD_SETUP_MANIFEST", raising=False)
+    (tmp_path / "scenarios").mkdir()
+    (tmp_path / "templates").mkdir()
+    listed = tmp_path / "templates" / "manifest.yaml"
+    listed.write_text("templates: []\n")
+    monkeypatch.setenv("OXBLOOD_SCENARIOS_DIR", str(tmp_path / "scenarios"))
+    assert pve_setup.manifest_path() == listed
+    listed.unlink()
+    assert pve_setup.manifest_path() == ROOT / "templates" / "manifest.yaml"
+
+
 def test_bake_plan_skips_present_and_only_auto_bakes_debian() -> None:
     index = pve_setup.manifest_index(pve_setup.load_manifest())
     required = [

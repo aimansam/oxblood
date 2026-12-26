@@ -166,6 +166,8 @@ def manifest_path(path: str | Path | None = None) -> Path:
     if env:
         return Path(env)
     candidates = [
+        # The list that ships with the scenarios in use, so the two cannot come from different versions.
+        default_scenarios_dir().parent / "templates" / "manifest.yaml",
         repo_root() / "templates" / "manifest.yaml",
         Path("/workdir/templates/manifest.yaml"),
         Path("/app/templates/manifest.yaml"),
@@ -190,7 +192,7 @@ def default_scenarios_dir() -> Path:
     candidate = repo_root() / "scenarios"
     if candidate.is_dir():
         return candidate
-    return Path(configured or "/workdir/scenarios")
+    return Path(configured or "/app/scenarios")
 
 
 def load_manifest(path: str | Path | None = None) -> dict[str, Any]:

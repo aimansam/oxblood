@@ -1,5 +1,8 @@
 # Organization and exercise briefing
 
+These files are built into the API image. A change here reaches a server with the next image, unless
+its `deploy/.env` sets `OXBLOOD_SCENARIOS_DIR=/workdir/scenarios` to read them from the checkout.
+
 Each scenario file describes one exercise in a fictional organization. Keep
 `metadata.name` as the stable technical slug; changing it creates a new catalog
 record. The participant-facing identity lives in these fields:

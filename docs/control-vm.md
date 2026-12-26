@@ -27,7 +27,7 @@ Run from the repo host with the API container available:
 3. Over QEMU guest agent: installs Docker Engine + Compose v2 from Docker's
    Debian repository, clones the repository into `/opt/oxblood`, writes
    `/opt/oxblood/deploy/.env` (`0600`) from `deploy/.env` with control-VM
-   overrides (`OXBLOOD_SCENARIOS_DIR=/workdir/scenarios` (the path inside the API container),
+   overrides (`OXBLOOD_SCENARIOS_DIR=/app/scenarios` (the catalog in the image), `OXBLOOD_DEV_SCENARIOS=false`,
    `OXBLOOD_SYNC_ON_STARTUP=true`, `OXBLOOD_REPO_ROOT=..`), writes the published image settings
    (`OXBLOOD_API_IMAGE`, `OXBLOOD_API_TAG`), then runs `docker compose -f deploy/docker-compose.yml pull api`
    followed by `up -d --no-build`. If the pull fails it falls back to a local `up -d --build`.

@@ -19,10 +19,10 @@ tests/       Cross-application and repository smoke tests
 assets/      Diagrams and the screenshots shown in the README
 ```
 
-The API image is built from the repository root so it can bundle `schemas/`
-and the web UI: a first build stage compiles `apps/web` and the result is baked in. The everyday
-Compose file mounts the repository root read-only at `/workdir` for the scenario
-catalog, template manifest, and setup/cleanup tooling.
+The API image is built from the repository root so it can bundle `schemas/`, `scenarios/`,
+`templates/manifest.yaml` and the web UI: a first build stage compiles `apps/web` and the result is
+baked in. The everyday Compose file mounts the repository root read-only at `/workdir` only for the
+setup/cleanup tooling.
 
 Future infrastructure services can move under an `infrastructure/` directory
 as a separate change. This phase intentionally leaves runtime behavior,

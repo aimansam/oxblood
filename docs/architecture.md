@@ -13,7 +13,7 @@ path.
 | --- | --- |
 | `oxblood-api` container | Serves the React UI at `/app/`, REST API under `/api/`, authentication/scoring/competition logic, the exercise runner, and downloadable VPN profiles. Single worker: rate limits and job progress are in memory. |
 | PostgreSQL | Exercises, players, teams, score ledger, baselines, scenario catalog and audit log. |
-| Scenario catalog (`scenarios/*.yaml`) | Read-only YAML definitions synced into the DB on API startup; shared topology plus per-scenario seed block (credentials, files, flags, network services). |
+| Scenario catalog (`scenarios/*.yaml`) | Read-only YAML definitions, included in the API image and synced into the DB on API startup; shared topology plus per-scenario seed block (credentials, files, flags, network services). |
 | Proxmox VE | Hosts templates (`tpl-debian-base`, Windows, OPNsense), persistent linked/full snapshot baselines and live drill VMs. The runner talks to it through the Proxmox API token. |
 | VPN01 (`vpn_gateway`) | Bring-your-own-machine entry VM inside the range: OpenVPN server, certificate assignment, overlay routing and per-side FORWARD/NAT isolation. |
 | PVE host AP tooling | Optional host-level `hostapd` + `dnsmasq` + veth/VLAN/iptables setup that gives participants local Wi-Fi access to the portal and OpenVPN UDP `1194`. |

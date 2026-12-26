@@ -55,6 +55,9 @@ COPY apps/api/alembic.ini ./alembic.ini
 # JSON Schema is shared with the host. We bundle a copy at /app/schemas so
 # the schema-sync service works inside the container without a host mount.
 COPY schemas ./schemas
+# The scenario catalog and the VM template list it needs, so a server runs without a checkout.
+COPY scenarios ./scenarios
+COPY templates/manifest.yaml ./templates/manifest.yaml
 # The web UI, served by the API at /app/ (baked in, never bind-mounted).
 COPY --from=web /web/dist ./web
 USER oxblood

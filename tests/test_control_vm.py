@@ -26,7 +26,7 @@ def test_render_control_env_overrides_paths_and_validates_required_keys() -> Non
     rendered = pve_control.render_control_env(source)
     assert "POSTGRES_PASSWORD=secret" in rendered
     assert "OXBLOOD_TOKEN_SECRET=tok" in rendered
-    assert "OXBLOOD_SCENARIOS_DIR=/workdir/scenarios" in rendered
+    assert "OXBLOOD_SCENARIOS_DIR=/app/scenarios" in rendered
     assert "OXBLOOD_SYNC_ON_STARTUP=true" in rendered
     # A developer's switch must not travel to the machine that runs real exercises.
     assert "OXBLOOD_DEV_SCENARIOS=false" in rendered

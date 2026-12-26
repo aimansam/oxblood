@@ -68,6 +68,16 @@ Prefer to do it by hand? `cp deploy/.env.example deploy/.env`, set `POSTGRES_PAS
 `ghcr.io/aimansam/oxblood:latest`; set `OXBLOOD_API_IMAGE=oxblood/api` and `OXBLOOD_API_TAG=dev` to build locally
 instead. The bootstrap only creates an admin that does not exist yet; it never changes an existing password.
 
+The image includes the scenarios, so a server can also run without a clone. Fetch the two files, fill in the same
+values, then run the same two `docker compose` commands:
+
+```bash
+mkdir -p oxblood/deploy && cd oxblood
+base=https://raw.githubusercontent.com/aimansam/oxblood/main/deploy
+curl -fsSL "$base/docker-compose.yml" -o deploy/docker-compose.yml
+curl -fsSL "$base/.env.example" -o deploy/.env && chmod 600 deploy/.env
+```
+
 Three compose files, all under `deploy/`:
 
 | File | Runs | Use |

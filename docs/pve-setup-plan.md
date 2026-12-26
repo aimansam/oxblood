@@ -186,7 +186,7 @@ UI files: `apps/web/src/features/scenarios/OrganizationsPage.tsx`,
 - `apps/api/Dockerfile` — installs `genisoimage` for NoCloud seed ISOs.
 - `apps/api/pyproject.toml` — declares `cryptography` (OpenVPN).
 - `deploy/docker-compose.yml` + `.env.example` — pass `OXBLOOD_OPENVPN_ENDPOINT`;
-  scenarios dir points at `/workdir/scenarios`.
+  scenarios dir points at the copy in the image, `/app/scenarios`.
 - `scenarios/bank-harimau.scenario.yaml` — done: four role templates replaced
   with `tpl-debian-base`; `tpl-win11` → `tpl-win11-enterprise`; version bumped
   to 11. Old role templates were removed from PVE on 2026-12-16.

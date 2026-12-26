@@ -121,8 +121,8 @@ Deploy steps (idempotent, host-side script or inline SSH):
 1. **Preflight**: verify disk space, load `.env.production`, verify Compose file.
 2. **Backup DB**: run `scripts/backup_db.sh` and verify the dump is non-empty
    (same guard as `scripts/cleanup.sh`).
-3. **Update code/scenarios**: `git fetch --tags && git checkout <tag/sha>` (or
-   rsync `scenarios/` and compose file) so `scenarios/` matches the image.
+3. **Update the Compose file and scripts**: `git fetch --tags && git checkout <tag/sha>`. The
+   scenarios are in the image, so they always match it.
 4. **Pull pinned image**: set `OXBLOOD_API_TAG=vX.Y.Z` (or digest) in the host
    env / compose invocation and `docker compose -f deploy/docker-compose.production.yaml
    --env-file deploy/.env.production pull api`.

@@ -84,7 +84,8 @@ class Settings(BaseSettings):
     proxmox: ProxmoxSettings = Field(default_factory=ProxmoxSettings)
 
     # Scenario catalog
-    scenarios_dir: str = "/workdir/scenarios"
+    # Baked into the image. Point it at a mounted folder to use other files.
+    scenarios_dir: str = "/app/scenarios"
     sync_on_startup: bool = True
     extra_scenarios_dirs: list[str] = Field(default_factory=list)
     # Allow scenarios marked ``dev_only``. Needs env=dev as well; keep it off on a live install.

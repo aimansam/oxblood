@@ -226,6 +226,20 @@ async def test_sync_archives_missing_yaml(tmp_path: Path, session: AsyncSession)
 
 
 @pytest.mark.asyncio
+async def test_missing_folder_archives_nothing(
+    tmp_path: Path, session: AsyncSession, caplog
+) -> None:
+    """A wrong setting or a missing mount must not empty the catalog."""
+    _write(tmp_path, "demo.scenario.yaml", _valid_scenario())
+    await sync_files(session, [tmp_path])
+    report = await sync_files(session, [tmp_path / "not-there"])
+    assert report.archived == []
+    assert "not-there" in caplog.text
+    row = (await session.execute(select(models.Scenario))).scalar_one()
+    assert row.archived_at is None
+
+
+@pytest.mark.asyncio
 async def test_sync_archive_missing_disabled(tmp_path: Path, session: AsyncSession) -> None:
     """With archive_missing=False, the row stays even when YAML is gone."""
     _write(tmp_path, "demo.scenario.yaml", _valid_scenario("demo"))

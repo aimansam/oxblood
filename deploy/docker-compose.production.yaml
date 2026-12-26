@@ -15,7 +15,7 @@ name: oxblood-cyber-drill-prod
 #       OXBLOOD_API_IMAGE=ghcr.io/<owner>/oxblood OXBLOOD_API_TAG=vX.Y.Z
 #       docker compose ... pull api
 #     (or use scripts/deploy_production.sh on the host).
-#     The only bind mount is the scenario catalog, read-only.
+#     It includes the scenario catalog, so the api service has no bind mounts.
 #   * The image's own start command runs the database migrations, then uvicorn.
 #   * Healthchecks tightened to 10s intervals + 5s timeouts.
 #
@@ -49,8 +49,8 @@ services:
       OXBLOOD_ENV: production
       OXBLOOD_LOG_LEVEL: ${OXBLOOD_LOG_LEVEL:-INFO}
       OXBLOOD_DB_URL: postgresql+asyncpg://oxblood:${POSTGRES_PASSWORD}@postgres:5432/oxblood
-      # The scenario catalog is mounted read-only below and synced into the DB on startup.
-      OXBLOOD_SCENARIOS_DIR: /scenarios
+      # The scenario catalog in the image, synced into the DB on startup.
+      OXBLOOD_SCENARIOS_DIR: /app/scenarios
       OXBLOOD_SYNC_ON_STARTUP: "true"
       # First admin from the env (idempotent).
       OXBLOOD_BOOTSTRAP_ADMIN_SUB: ${OXBLOOD_BOOTSTRAP_ADMIN_SUB}
@@ -67,8 +67,6 @@ services:
       PROXMOX_VERIFY_SSL: ${PROXMOX_VERIFY_SSL:-true}
       # Traefik forwards the public scheme and client address; trust it on the Docker networks.
       FORWARDED_ALLOW_IPS: "10.0.0.0/8,172.16.0.0/12,192.168.0.0/16"
-    volumes:
-      - ../scenarios:/scenarios:ro
     depends_on:
       postgres:
         condition: service_healthy
