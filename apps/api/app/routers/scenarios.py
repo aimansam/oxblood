@@ -28,6 +28,7 @@ from app.core.auth import Role, TokenData, require_role
 from app.core.config import settings
 from app.db import models as db_models
 from app.db.session import get_session
+from app.services.dev_scenarios import is_blocked
 from app.services.scenario_sync import (
     _find_schema as _find_scenario_schema,
 )
@@ -191,6 +192,14 @@ async def get_scenario(
     return _row_for(row, token)
 
 
+def _refuse_blocked(document: Any) -> None:
+    if is_blocked(document):
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN,
+            "this scenario is for development only; it needs OXBLOOD_DEV_SCENARIOS=true",
+        )
+
+
 # --- POST / ----------------------------------------------------------------
 
 
@@ -253,6 +262,7 @@ async def import_scenario(
     if errors:
         msg = "; ".join(_format_validation_error(e) for e in errors)
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, msg)
+    _refuse_blocked(data)
 
     metadata = data.get("metadata") or {}
     name = metadata.get("name")
@@ -318,6 +328,7 @@ async def restore_scenario(
     ).scalar_one_or_none()
     if row is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, f"scenario {name!r} not found")
+    _refuse_blocked(row.spec)
     row.archived_at = None
     await session.commit()
     await session.refresh(row)

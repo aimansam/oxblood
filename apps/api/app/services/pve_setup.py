@@ -37,6 +37,7 @@ from app.core.config import settings
 from app.db import models
 from app.services import admin as admin_svc
 from app.services import proxmox as proxmox_svc
+from app.services.dev_scenarios import is_blocked
 from app.services.scenario_sync import sync_files
 
 DEFAULT_TEMPLATE_RAM_MB = 2048
@@ -236,6 +237,8 @@ def load_scenarios(directory: str | Path | None = None) -> tuple[list[ScenarioIn
             continue
         if not isinstance(data, dict):
             errors.append(f"{path}: expected a YAML mapping")
+            continue
+        if is_blocked(data):
             continue
         metadata = data.get("metadata") or {}
         name = metadata.get("name")

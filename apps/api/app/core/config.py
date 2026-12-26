@@ -87,6 +87,8 @@ class Settings(BaseSettings):
     scenarios_dir: str = "/workdir/scenarios"
     sync_on_startup: bool = True
     extra_scenarios_dirs: list[str] = Field(default_factory=list)
+    # Allow scenarios marked ``dev_only``. Needs env=dev as well; keep it off on a live install.
+    dev_scenarios: bool = False
 
     # HMAC secret for the X-Oxblood-Token auth. If unset, dev falls
     # back to a derivation of PROXMOX_TOKEN_SECRET (with a warning);

@@ -18,6 +18,7 @@ def test_render_control_env_overrides_paths_and_validates_required_keys() -> Non
         "POSTGRES_PASSWORD=secret\n"
         "OXBLOOD_TOKEN_SECRET=tok\n"
         "OXBLOOD_ENV=dev\n"
+        "OXBLOOD_DEV_SCENARIOS=true\n"
         "OXBLOOD_SCENARIOS_DIR=/workdir/scenarios\n"
         "OXBLOOD_REPO_ROOT=..\n"
         "OXBLOOD_OPENVPN_ENDPOINT=192.168.50.1:1194\n"
@@ -27,6 +28,9 @@ def test_render_control_env_overrides_paths_and_validates_required_keys() -> Non
     assert "OXBLOOD_TOKEN_SECRET=tok" in rendered
     assert "OXBLOOD_SCENARIOS_DIR=/workdir/scenarios" in rendered
     assert "OXBLOOD_SYNC_ON_STARTUP=true" in rendered
+    # A developer's switch must not travel to the machine that runs real exercises.
+    assert "OXBLOOD_DEV_SCENARIOS=false" in rendered
+    assert "OXBLOOD_DEV_SCENARIOS=true" not in rendered
     assert "OXBLOOD_OPENVPN_ENDPOINT=192.168.50.1:1194" in rendered
 
 

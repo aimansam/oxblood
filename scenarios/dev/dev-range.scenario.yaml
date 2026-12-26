@@ -1,0 +1,96 @@
+# Smallest range that still uses the VPN, saved machines, reset, flags and scoring.
+# Loaded only where OXBLOOD_DEV_SCENARIOS=true; see ../README.md.
+apiVersion: oxblood/v1
+kind: Scenario
+metadata:
+  name: dev-range
+  title: Development test range
+  organization: OxBlood Development
+  summary: Two small Linux machines for testing the platform on a real cluster. Each team connects
+    over the VPN and reads its flag from an open file share. Not for players.
+  version: 1
+  dev_only: true
+  difficulty: novice
+  duration_min: 30
+  tags: [development]
+  authors:
+  - handle: oxblood-team
+    name: OxBlood core
+spec:
+  provisioning:
+    mode: linked_clone
+    auto_baseline: true
+  entry:
+    mode: vpn
+    red: {vlan: front_vlan, routes: [front_vlan]}
+    blue: {vlan: back_vlan, routes: [back_vlan]}
+  # Address ranges and VLANs differ from the shipped scenarios, so both can exist on one cluster.
+  networks:
+  - {name: front_vlan, cidr: 10.31.10.0/24, vlan_id: 3901, isolation: tight, egress: blocked}
+  - {name: back_vlan, cidr: 10.31.40.0/24, vlan_id: 3902, isolation: tight, egress: blocked}
+  assets:
+  - role: vpn_gateway
+    kind: vm
+    template: tpl-debian-base
+    networks: [front_vlan, back_vlan]
+    vm_name: DEVVPN
+    resources: {ram_mb: 1024}
+  - role: file_server  # .20 in each network
+    kind: vm
+    template: tpl-debian-base
+    networks: [front_vlan, back_vlan]
+    vm_name: DEVFS
+    resources: {ram_mb: 1024}
+  seed:
+    file_server:
+      workgroup: DEVRANGE
+      share_name: DevFiles
+      share_comment: Development test share
+  attack_path:
+  - asset: file_server
+    goal: Read the red flag from the open file share
+  play_guide:
+    red:
+    - Connect with your VPN profile.
+    - Open the DevFiles share on 10.31.10.20 without a password and read red-share.txt.
+    blue:
+    - Connect with your VPN profile.
+    - Open the DevFiles share on 10.31.40.20 without a password and read blue-share.txt.
+  vulnerabilities:
+  - asset: file_server
+    issue: Anonymous SMB share
+    detail: DevFiles is readable without credentials and serves the flags directory.
+  objectives:
+    red: [Read the red flag from the file share.]
+    blue: [Read the blue flag from the file share.]
+  flags:
+  - id: red-share
+    side: red
+    value: FLAG{dev_red_share}
+    planted_on_role: file_server
+    objective: Read the red flag from the file share.
+    base_points: 100
+    decay_window_seconds: 3600
+  - id: blue-share
+    side: blue
+    value: FLAG{dev_blue_share}
+    planted_on_role: file_server
+    objective: Read the blue flag from the file share.
+    base_points: 100
+    decay_window_seconds: 3600
+  telemetry:
+    sinks:
+    - {type: stdout, channels: [system]}
+  scoring:
+    red: {rules: [{id: share_read, weight: 100}], pass_threshold: 60}
+    blue: {rules: [{id: share_read, weight: 100}], pass_threshold: 60}
+  win_conditions:
+    red: [Red submits the flag from the file share.]
+    blue: [Blue submits the flag from the file share.]
+  artifacts: {sink_to: local, retention_days: 7, required_pcaps: [front_vlan]}
+  validation:
+    probes:
+    - {id: vpn-online, label: OpenVPN gateway is running, type: role_running, role: vpn_gateway}
+    - {id: share-address, label: File server has an address, type: role_address, role: file_server}
+    - {id: flags-seeded, label: Flags are seeded, type: flag_seeded}
+    - {id: objectives-seeded, label: Objectives are seeded, type: objectives_seeded}

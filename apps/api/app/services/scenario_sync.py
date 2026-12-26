@@ -44,6 +44,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db import models
+from app.services.dev_scenarios import is_blocked
 
 log = logging.getLogger(__name__)
 
@@ -256,6 +257,11 @@ async def sync_files(
                     error="; ".join(_format_validation_error(e) for e in errors),
                 )
             )
+            continue
+
+        # Not an error, so not reported as skipped. An already installed one is archived below.
+        if is_blocked(data):
+            log.info("scenario_sync.dev_only_ignored", extra={"file_path": str(path)})
             continue
 
         upsert = await _upsert_one(session, path, data)

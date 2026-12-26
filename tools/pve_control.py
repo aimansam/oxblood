@@ -54,6 +54,8 @@ CONTROL_ENV_OVERRIDES = {
     "OXBLOOD_SCENARIOS_DIR": "/workdir/scenarios",
     "OXBLOOD_SYNC_ON_STARTUP": "true",
     "OXBLOOD_REPO_ROOT": "..",
+    # The control VM runs real exercises, whatever the developer's own .env says.
+    "OXBLOOD_DEV_SCENARIOS": "false",
 }
 
 

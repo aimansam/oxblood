@@ -83,3 +83,32 @@ shows both guides; My Mission shows only the participant's team guide.
 Only attach a CVE after confirming the vulnerable
 software and version in the deployed range image; a simulated weakness or
 misconfiguration may have no CVE.
+
+## Development test range
+
+`dev/dev-range.scenario.yaml` is two 1 GB Linux machines (a VPN gateway and a file server) for
+checking a platform change on a real cluster without running a full exercise. It covers building and
+restoring saved machines, VPN access for both teams, range reset, one flag per team and scoring. It
+has no Windows machine and no web challenges, so changes to those still need a shipped scenario.
+Installing it takes about a minute. After a start or reset, give the machines about 20 seconds to boot
+before opening the file share.
+
+It is available only on an install with both of these in `deploy/.env`, after recreating the API
+container (`docker compose -f deploy/docker-compose.yml up -d api`):
+
+```bash
+OXBLOOD_ENV=dev
+OXBLOOD_DEV_SCENARIOS=true
+```
+
+It then appears under **Organizations → Install scenario**. Everywhere else it is not listed, and
+importing, restoring or installing it is refused. `OXBLOOD_ENV` alone is not enough because `dev` is
+its default, also on live installs. The production Compose file does not pass the switch on, and the
+control VM setup always turns it off.
+
+Uninstall the scenario before turning the switch off, otherwise its two machines stay in Proxmox.
+
+**If the development install shares a Proxmox host with a live one, do not use "Remove unused VMs"
+on either.** Each install knows only its own saved machines, so it can list and delete the other's.
+
+Any scenario with `metadata.dev_only: true` follows the same rule. Keep them in `dev/`.

@@ -79,6 +79,11 @@
           "minimum": 5,
           "maximum": 1440
         },
+        "dev_only": {
+          "description": "Marks a scenario for testing the platform. Usable only where OXBLOOD_DEV_SCENARIOS=true.",
+          "type": "boolean",
+          "default": false
+        },
         "tags": {
           "description": "Free-form labels for filtering and search.",
           "type": "array",
