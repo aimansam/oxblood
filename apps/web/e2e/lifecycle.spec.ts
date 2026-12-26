@@ -41,17 +41,28 @@ test('play a whole exercise: prepare, start, a player scores from the map, pause
     watch('player', player);
     await signIn(player, red);
     await expect(player).toHaveURL(/\/app\/mission$/);
+    // Hold the map back until the flag is typed: the text must survive the map finishing its load.
+    let showMap = () => {};
+    const mapHeld = new Promise<void>((resolve) => (showMap = resolve));
+    await player.route('**/threat-map*', async (route) => {
+      await mapHeld;
+      await route.continue();
+    });
     await player.getByRole('link', { name: 'Enter the map' }).click();
     await expect(player).toHaveURL(new RegExp(`/app/live/${id}`));
-    // Shared range machines are visible to players, so the map is rendered instead of the empty state.
-    await expect(player.getByText('No machines are assigned to your team')).toHaveCount(0);
     const mission = player.getByRole('region', { name: 'Mission' });
     await expect(mission).toBeVisible();
     await expect(mission.getByText('Objectives')).toBeVisible();
     await expect(mission.getByText(/blue console/i)).toHaveCount(0); // a red player sees only red objectives
     const flagBox = player.getByLabel('Flag', { exact: true });
     await expect(flagBox).toBeVisible();
+    await expect(player.getByText('Loading range graph')).toBeVisible();
     await flagBox.fill('FLAG{bank_web_user}');
+    showMap();
+    await expect(player.getByText('Loading range graph')).toHaveCount(0);
+    // Shared range machines are visible to players, so the map is rendered instead of the empty state.
+    await expect(player.getByText('No machines are assigned to your team')).toHaveCount(0);
+    await expect(flagBox).toHaveValue('FLAG{bank_web_user}');
     await player.getByRole('button', { name: 'Submit', exact: true }).click();
     await expect(player.getByText(/First blood! \+\d+ pts/)).toBeVisible({ timeout: 8_000 });
     await playerCtx.close();

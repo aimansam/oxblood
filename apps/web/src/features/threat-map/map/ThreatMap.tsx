@@ -83,7 +83,7 @@ export function ThreatMap({
     return (
       <div className="flex h-full min-h-0 flex-col md:flex-row">
         <div className="grid min-h-0 flex-1 place-items-center p-6 text-center">{message}</div>
-        {dock && <Dock>{dock}</Dock>}
+        {dock && <Dock context={dock} />}
       </div>
     );
   }
@@ -143,8 +143,7 @@ export function ThreatMap({
           />
         )}
       </div>
-      <Dock>
-        {dock}
+      <Dock context={dock}>
         <Inspector selection={selected} layout={layout} networks={spec.networks} live={live} drillId={drillId} onSelectNode={selectNode} onClose={clear} />
         {!selected && operator && <p className="px-1 text-xs text-muted-foreground">Select a machine or a link to inspect it.</p>}
       </Dock>
@@ -152,10 +151,14 @@ export function ThreatMap({
   );
 }
 
-/** Side panel on wide screens, a panel under the map on narrow ones. The map shrinks to make room. */
-function Dock({ children }: { children: React.ReactNode }) {
+/**
+ * Side panel on wide screens, a panel under the map on narrow ones. The map shrinks to make room.
+ * `context` keeps its own slot next to `children`, so React keeps the panels (and a half-typed flag) when the map loads.
+ */
+function Dock({ context, children }: { context: React.ReactNode; children?: React.ReactNode }) {
   return (
     <aside aria-label="Side panel" className="flex max-h-[42vh] w-full shrink-0 flex-col gap-3 overflow-auto border-t border-border bg-card/40 p-3 md:max-h-none md:w-80 md:border-l md:border-t-0">
+      {context}
       {children}
     </aside>
   );
