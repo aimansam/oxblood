@@ -235,7 +235,9 @@ def _list_pve_oxblood_vms() -> list[dict]:
     out: list[dict] = []
     for vm in raw:
         name = str(vm.get("name") or "")
-        if not name.startswith("oxblood-"):
+        # Range machines are always "oxblood-<run>-<role>". Anything else, above all the
+        # "oxblood-control" VM this app runs on, is not ours to remove.
+        if _parse_oxblood_vm_name(name)[0] is None:
             continue
         if vm.get("template"):
             continue

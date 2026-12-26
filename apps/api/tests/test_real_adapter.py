@@ -1067,6 +1067,29 @@ def test_destroy_vm_propagates_other_errors():
         asyncio.run(a.destroy_vm(9100, "pve"))
 
 
+@pytest.mark.parametrize(
+    "config",
+    [
+        {"name": "oxblood-control"},
+        {"name": "renamed", "tags": "oxblood-control"},
+        {"name": "renamed", "tags": "debian;oxblood-control"},
+    ],
+)
+@pytest.mark.parametrize("action", ["stop_vm", "destroy_vm"])
+def test_the_control_vm_is_never_stopped_or_deleted(action, config):
+    a = RealProxmoxAdapter(host="pve", port=8006, user="u", token_id="u!t", token_secret="x")
+    client = _build_mock_client()
+    vm = client.nodes("pve").qemu(130)
+    vm.config.get.return_value = config
+    _install_client(a, client)
+
+    with pytest.raises(ProxmoxAPIError, match="control VM"):
+        asyncio.run(getattr(a, action)(130, "pve"))
+
+    vm.status.stop.post.assert_not_called()
+    vm.delete.assert_not_called()
+
+
 # --- snapshot primitives --------------------------------------------------
 
 

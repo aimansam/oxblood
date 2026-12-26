@@ -163,6 +163,32 @@ async def test_pve_unused_scan_skips_snapshot_baselines(session, monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_unused_vms_never_include_the_control_vm(session, monkeypatch):
+    client = MagicMock()
+    client.cluster.resources.get.return_value = [
+        {"vmid": vmid, "node": "pve", "name": name, "status": "running"}
+        for vmid, name in (
+            (130, "oxblood-control"),
+            (131, "oxblood-control-new"),
+            (140, "oxblood-backup"),
+            (150, "oxblood-7-DC01"),
+        )
+    ]
+    monkeypatch.setattr(svc, "get_proxmox_client", lambda: client)
+
+    assert [c.vmid for c in await svc.list_pve_unused_vms(session)] == [150]
+
+    # A request that names the control VM directly is refused as well.
+    adapter = _fake_adapter()
+    result = await svc.cleanup_pve_unused_vms(
+        session, adapter, "admin", targets=[{"vmid": 130, "node": "pve"}]
+    )
+    assert result.destroyed == 0 and len(result.failed) == 1
+    adapter.stop_vm.assert_not_called()
+    adapter.destroy_vm.assert_not_called()
+
+
+@pytest.mark.asyncio
 async def test_list_orphans_skips_missing_vmid(session):
     """An orphan without a pve_vmid can't be cleaned on PVE.
 
