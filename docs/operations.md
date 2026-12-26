@@ -59,6 +59,31 @@ defines. It never removes volumes; old ones such as `oxblood-cyber-drill_redis-d
 **Demo.** `deploy/docker-compose.demo.yml` runs the whole app against an in-memory Proxmox, seeded with a live
 team competition, on port 5050 (see the README). It needs no `.env` and keeps nothing between runs.
 
+### Updating
+
+Once per server, as root (new control VMs made by `pve_setup.sh control setup` have it already):
+
+    scripts/update.sh --setup
+
+After that, use **Settings > Updates** in the web UI, or on the server:
+
+    scripts/update.sh            # to the newest version that passed CI
+    scripts/update.sh --check    # only look
+    scripts/update.sh --back     # to the version used before the last update
+
+An update is refused while an exercise is active or paused or its range is up. Otherwise it downloads the new
+version, backs up the database, restarts only the app (about a minute) and checks it. If the new version does not come
+up, the old one returns by itself. The backup is loaded only if the failed version had already changed the database
+structure; the replaced database is kept as `oxblood_failed_<date>`. Going back is refused when the older version
+cannot read the current database. `deploy/.env` keeps its values: only `OXBLOOD_API_TAG` changes. The Compose file and
+the scripts are updated along, except files you changed yourself, which are left alone and named in the result.
+
+How it works: the app has no access to Docker. It writes one line to `/var/lib/oxblood-update/requests`, and the
+systemd unit `oxblood-update` runs the script, which accepts only "back" or the newest version by name. Its log is
+`journalctl -u oxblood-update`. `latest` on GHCR is moved by `.github/workflows/promote.yml` only after both CI and
+the image build of a commit on `main` succeed. A copy built from source is updated with
+`git pull && docker compose -f deploy/docker-compose.yml up -d --build api`.
+
 ### Removing OxBlood
 
     scripts/cleanup.sh
@@ -78,7 +103,7 @@ publish the API port. It runs the published GHCR image and reads its settings fr
     cp deploy/.env.example deploy/.env.production      # edit: secrets and the public hostname
 
 Images are published by `.github/workflows/release.yml` on `main` (`sha-<short>`, `main`) and
-`v*` tags (`vX.Y.Z`, `X.Y`, `latest`). Production deploys use the version tag:
+`v*` tags (`vX.Y.Z`, `X.Y`). Production deploys use the version tag:
 
     # on the production host, after the GitHub `production` environment is approved
     RELEASE_TAG=vX.Y.Z OXBLOOD_API_IMAGE=ghcr.io/aimansam/oxblood ./scripts/deploy_production.sh
@@ -124,4 +149,5 @@ reverse proxy that already uses them; in that case run the everyday stack behind
 - **Metrics:** the API exposes Prometheus-format counters at `/metrics` for any scraper you choose to run. It is open
   on the internal network; if the API port is reachable from outside, set `OXBLOOD_METRICS_TOKEN` and send it as a
   bearer token.
-- **Backups:** `scripts/backup_db.sh` (see `deploy/backup/README.md`). Test a restore occasionally.
+- **Backups:** nightly after `scripts/update.sh --setup`, or `scripts/backup_db.sh` by hand (see
+  `deploy/backup/README.md`). Test a restore occasionally.

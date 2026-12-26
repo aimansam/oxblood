@@ -186,53 +186,29 @@ IP addresses or credentials in this repo.
 - App is served on port `5000` (`/app/`); API health is `/healthz`
 
 The API image is built and published to GHCR by `.github/workflows/release.yml` on `main`
-(`sha-<short>`, `main`, `latest`) and `v*` tags (`vX.Y.Z`, `X.Y`, `latest`). It builds the React UI in
-a first stage, so pulling the image ships both backend and web changes. `scripts/install.sh`,
-`tools/pve_control.py`, and the control VM pull from GHCR by default; they fall back to a local build
-if the pull fails. Never deploy with `git reset --hard` on the control VM because `/opt/oxblood` has
-deployment-local modifications and an existing `deploy/.env`.
+(`sha-<short>`, `main`) and `v*` tags (`vX.Y.Z`, `X.Y`). It builds the React UI in a first stage, so pulling the
+image ships both backend and web changes. `.github/workflows/promote.yml` moves `latest` to a commit once both CI
+and its image succeeded, so `latest` always means "safe to install".
 
-Typical control VM deploy flow:
+Deploy (see `docs/operations.md`, "Updating"):
 
-1. Add a temporary SSH public key to the control VM through the PVE host's QGA interface, or use the
-   existing operator SSH path.
-2. Wait for `Publish image` to finish for the target commit, then fetch and apply only the
-   config/compose/scenario files changed by the commit (do not reset unrelated local changes):
+1. Wait for `CI`, `Publish image` and `Promote image` to succeed for the target commit.
+2. Use Settings > Updates in the web UI, or run on the control VM (through the PVE host's QGA interface or the
+   operator SSH path):
 
    ```bash
-   ssh root@<control-vm> '
-     cd /opt/oxblood &&
-     git fetch origin main &&
-     git checkout origin/main -- <changed non-image paths...>
-   '
+   /opt/oxblood/scripts/update.sh          # refuses during an exercise, backs up, verifies, rolls back by itself
+   /opt/oxblood/scripts/update.sh --check
    ```
 
-3. Pin the immutable image tag in `/opt/oxblood/deploy/.env` (preserve all secrets and other values):
+3. Read the last line it prints (also shown in the UI). If it says a file "was changed on this server", compare
+   that file with the repo and sync it by hand; the script never overwrites local changes.
 
-   ```bash
-   OXBLOOD_API_IMAGE=ghcr.io/aimansam/oxblood
-   OXBLOOD_API_TAG=sha-<short-commit>
-   ```
-
-4. Pull and restart the API from GHCR, then verify health, UI, and favicon:
-
-   ```bash
-   ssh root@<control-vm> '
-     cd /opt/oxblood &&
-     docker compose -f deploy/docker-compose.yml pull api &&
-     docker compose -f deploy/docker-compose.yml up -d --no-build api &&
-     docker ps --format "{{.Names}} {{.Status}}" | grep oxblood &&
-     curl -fsS http://localhost:5000/healthz &&
-     curl -fsS -o /dev/null -w "%{http_code}\n" http://localhost:5000/app/ &&
-     curl -fsS -o /dev/null -w "%{http_code}\n" http://localhost:5000/app/favicon.svg
-   '
-   ```
-
-   If GHCR is unreachable, fall back explicitly with
-   `docker compose -f deploy/docker-compose.yml up -d --build api`.
-
-5. Remove the temporary SSH key from `/root/.ssh/authorized_keys` when done (the VM normally has an
-   empty `authorized_keys`; add a key through the PVE host QGA only for the deploy, then remove it).
+`scripts/update.sh`, `scripts/backup_db.sh` and `deploy/docker-compose.yml` travel inside the image (`/app/host`).
+A new file that servers need goes in `FILES` in `update.sh` and in `apps/api/Dockerfile`. The app must never get the
+Docker socket: it can only leave a request that the `oxblood-update` systemd unit validates. Never deploy with
+`git reset --hard` on the control VM because `/opt/oxblood` has deployment-local modifications and an existing
+`deploy/.env`. If you add a temporary SSH key to the VM, remove it afterwards.
 
 Fresh setup scripts:
 - `scripts/install.sh`: pulls the published image by default (`OXBLOOD_API_IMAGE` /
@@ -246,9 +222,7 @@ Safety rules:
 - Do not disrupt live drill VMs or the running baseline; only restart the API container for a normal
   code deploy.
 - Preserve `/opt/oxblood/deploy/.env` and local deployment changes.
-- If backend or web code changed, wait for the new GHCR image and pull that immutable tag on the
-  control VM; syncing source files alone does not change the running container. Compose/config changes
-  still need their changed paths synced.
+- Syncing source files alone does not change the running container; only an update to a new image does.
 - Do not commit credentials or secrets.
 
 ## Definition of done

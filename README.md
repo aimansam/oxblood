@@ -58,6 +58,10 @@ password, token secret and first admin, pulls the published GHCR API image (fall
 password once. It never overwrites an existing `deploy/.env`, so running it again is safe. Then open
 <http://localhost:5000/app/>, sign in, and add your Proxmox host and API token under Settings.
 
+To update it: run `sudo scripts/update.sh --setup` once, then use **Settings > Updates** in the web UI, or run
+`scripts/update.sh`. It backs up the database first and returns to the old version if the new one does not start; the
+same setup turns on nightly backups. See [Updating](docs/operations.md#updating).
+
 To remove it: `scripts/cleanup.sh`. It takes no arguments and asks nothing. It removes the stack, the demo, the
 image, the data and `deploy/.env`, after first writing a backup of the database to `~/oxblood-backups`; if that
 backup cannot be made, it deletes nothing.
@@ -68,7 +72,7 @@ Prefer to do it by hand? `cp deploy/.env.example deploy/.env`, set `POSTGRES_PAS
 `ghcr.io/aimansam/oxblood:latest`; set `OXBLOOD_API_IMAGE=oxblood/api` and `OXBLOOD_API_TAG=dev` to build locally
 instead. The bootstrap only creates an admin that does not exist yet; it never changes an existing password.
 
-The image includes the scenarios, so a server can also run without a clone. Fetch the two files, fill in the same
+The image includes the scenarios, so a server can also run without a clone. Fetch these files, fill in the same
 values, then run the same two `docker compose` commands:
 
 ```bash
@@ -76,6 +80,9 @@ mkdir -p oxblood/deploy && cd oxblood
 base=https://raw.githubusercontent.com/aimansam/oxblood/main/deploy
 curl -fsSL "$base/docker-compose.yml" -o deploy/docker-compose.yml
 curl -fsSL "$base/.env.example" -o deploy/.env && chmod 600 deploy/.env
+# for updates and nightly backups (scripts/update.sh --setup)
+mkdir -p scripts && for f in update.sh backup_db.sh; do curl -fsSL "$base/../scripts/$f" -o "scripts/$f"; done
+chmod 755 scripts/*.sh
 ```
 
 Three compose files, all under `deploy/`:
