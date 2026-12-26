@@ -35,10 +35,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.db import models
+from app.runners.real_adapter_core import _is_missing_vm_error
 from app.services import admin as admin_svc
 from app.services import proxmox as proxmox_svc
 from app.services.dev_scenarios import is_blocked
 from app.services.scenario_sync import sync_files
+from app.services.vm_owner import load_mark, refuse_protected_vm
 
 DEFAULT_TEMPLATE_RAM_MB = 2048
 DEFAULT_TEMPLATE_DISK_GB = 20
@@ -1885,6 +1887,17 @@ async def retire_baselines(
         )
 
     client = proxmox_svc.get_proxmox_client()
+    # Check all of them first, so a refusal leaves the scenario whole.
+    await load_mark(session)
+    for baseline, _scenario in targets:
+        vm = client.nodes(str(baseline.pve_node)).qemu(int(baseline.pve_vmid))
+        try:
+            config = vm.config.get()
+        except Exception as exc:  # noqa: BLE001
+            if not _is_missing_vm_error(exc):
+                raise
+            continue
+        refuse_protected_vm(int(baseline.pve_vmid), config)
     retired: list[dict[str, Any]] = []
     for baseline, scenario in targets:
         vmid = int(baseline.pve_vmid)

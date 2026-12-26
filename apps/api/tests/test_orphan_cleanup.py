@@ -15,10 +15,34 @@ import pytest
 from app.db import models
 from app.db.base import Base
 from app.services import orphan_cleanup as svc
+from app.services import vm_owner
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .pgutil import isolated_engine
+
+MARK = "oxblood-install-test00000000"
+
+
+@pytest.fixture(autouse=True)
+def everything_is_ours(monkeypatch):
+    """Every VM these tests use exists and was created by this install; see test_vm_owner.py."""
+    monkeypatch.setattr(vm_owner, "_loaded_mark", MARK)
+    monkeypatch.setattr(
+        svc,
+        "_list_pve_vms",
+        lambda: [
+            {
+                "vmid": vmid,
+                "node": "pve",
+                "name": f"oxblood-1-vm{vmid}",
+                "status": "stopped",
+                "template": False,
+                "tags": {MARK},
+            }
+            for vmid in range(9000, 9100)
+        ],
+    )
 
 
 @pytest.fixture
@@ -132,7 +156,7 @@ async def test_snapshot_baseline_is_never_an_orphan_cleanup_candidate(session):
 
 
 @pytest.mark.asyncio
-async def test_pve_unused_scan_skips_snapshot_baselines(session, monkeypatch):
+async def test_pve_unused_scan_skips_snapshot_baselines(session):
     asset = await _mk_orphan(
         session,
         9005,
@@ -153,25 +177,21 @@ async def test_pve_unused_scan_skips_snapshot_baselines(session, monkeypatch):
         )
     )
     await session.commit()
-    monkeypatch.setattr(
-        svc,
-        "_list_pve_oxblood_vms",
-        lambda: [{"vmid": 9005, "node": "pve", "name": "oxblood-1-drill_vm", "status": "stopped"}],
-    )
-
-    assert await svc.list_pve_unused_vms(session, grace_minutes=0) == []
+    assert 9005 not in {c.vmid for c in await svc.list_pve_unused_vms(session, grace_minutes=0)}
 
 
 @pytest.mark.asyncio
 async def test_unused_vms_never_include_the_control_vm(session, monkeypatch):
+    monkeypatch.undo()  # use the real inventory reader
+    monkeypatch.setattr(vm_owner, "_loaded_mark", MARK)
     client = MagicMock()
     client.cluster.resources.get.return_value = [
-        {"vmid": vmid, "node": "pve", "name": name, "status": "running"}
-        for vmid, name in (
-            (130, "oxblood-control"),
-            (131, "oxblood-control-new"),
-            (140, "oxblood-backup"),
-            (150, "oxblood-7-DC01"),
+        {"vmid": vmid, "node": "pve", "name": name, "status": "running", "tags": tags}
+        for vmid, name, tags in (
+            (130, "oxblood-control", "oxblood-control"),
+            (131, "oxblood-control-new", ""),
+            (140, "oxblood-backup", None),
+            (150, "oxblood-7-DC01", MARK),
         )
     ]
     monkeypatch.setattr(svc, "get_proxmox_client", lambda: client)

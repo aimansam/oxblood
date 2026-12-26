@@ -33,6 +33,7 @@ from app.runners.runner_base import (
     _static_ip_configs,
     _vm_name,
 )
+from app.services.vm_owner import load_mark
 
 log = logging.getLogger("app.runners.runner")
 
@@ -275,6 +276,7 @@ class AssetSeedingMixin(RunnerBase):
                     asset_spec, getattr(asset, "_oxblood_scenario_spec", {}) or {}
                 ),
                 full_clone=not linked_clone,
+                tags=(await load_mark(session),),
             )
             asset.status = AssetStatus.CLONING
             await session.flush()

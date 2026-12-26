@@ -55,11 +55,9 @@ from app.runners.real_adapter_guest import GuestSeedMixin
 from app.runners.real_adapter_network import NetworkMixin
 from app.runners.real_adapter_preflight import PreflightMixin
 from app.services.proxmox import ProxmoxAPIError, ProxmoxNotConfiguredError
+from app.services.vm_owner import MARK_PREFIX, refuse_protected_vm, split_tags
 
 log = logging.getLogger(__name__)
-
-# Name and tag that tools/pve_control.py gives the VM OxBlood itself runs on.
-CONTROL_VM = "oxblood-control"
 
 
 class RealProxmoxAdapter(GuestSeedMixin, NetworkMixin, PreflightMixin):
@@ -317,6 +315,13 @@ class RealProxmoxAdapter(GuestSeedMixin, NetworkMixin, PreflightMixin):
             config_overrides["sockets"] = spec.sockets
         if spec.ram_mb is not None:
             config_overrides["memory"] = spec.ram_mb
+        if spec.tags:
+            kept = {
+                tag
+                for tag in split_tags(config_after_clone.get("tags"))
+                if not tag.startswith(MARK_PREFIX)
+            }
+            config_overrides["tags"] = ";".join(sorted(kept | set(spec.tags)))
         for nic_index, ip_config in (spec.ip_configs or {}).items():
             if ip_config:
                 config_overrides[f"ipconfig{int(nic_index)}"] = ip_config
@@ -602,16 +607,9 @@ class RealProxmoxAdapter(GuestSeedMixin, NetworkMixin, PreflightMixin):
             f"within {int(timeout_s)}s (status={last_state.status})"
         )
 
-    def _refuse_control_vm(self, vmid: int, node: str) -> None:
-        """Raise when this VM is the one OxBlood itself runs on.
-
-        Callers pass VM numbers kept in the database, and PVE reuses numbers, so the VM is
-        checked right before it is stopped or deleted.
-        """
-        config = self._get_client().nodes(node).qemu(vmid).config.get() or {}
-        tags = re.split(r"[;, ]+", str(config.get("tags") or ""))
-        if CONTROL_VM in tags or config.get("name") == CONTROL_VM:
-            raise ProxmoxAPIError(f"VM {vmid} is the OxBlood control VM; refusing to touch it")
+    def _refuse_protected_vm(self, vmid: int, node: str) -> None:
+        """Raise when this VM is the control VM or belongs to another install."""
+        refuse_protected_vm(vmid, self._get_client().nodes(node).qemu(vmid).config.get())
 
     async def stop_vm(self, vmid: int, node: str, force: bool = False) -> None:
         """Stop a VM.
@@ -630,7 +628,7 @@ class RealProxmoxAdapter(GuestSeedMixin, NetworkMixin, PreflightMixin):
         timeout = 0 if force else 60
 
         def _do() -> None:
-            self._refuse_control_vm(vmid, node)
+            self._refuse_protected_vm(vmid, node)
             self._get_client().nodes(node).qemu(vmid).status.stop.post(timeout=timeout)
 
         try:
@@ -676,7 +674,7 @@ class RealProxmoxAdapter(GuestSeedMixin, NetworkMixin, PreflightMixin):
 
         def _do() -> None:
             try:
-                self._refuse_control_vm(vmid, node)
+                self._refuse_protected_vm(vmid, node)
                 # Q17: drop ``skiplock=1`` -- PVE 9 reserves it for
                 # ``root@pam`` and rejects non-superuser tokens with
                 # "Only root may use this option". ``purge=1`` alone
@@ -753,6 +751,7 @@ class RealProxmoxAdapter(GuestSeedMixin, NetworkMixin, PreflightMixin):
             )
 
         def _do() -> Any:
+            self._refuse_protected_vm(vmid, node)
             return self._get_client().nodes(node).qemu(vmid).snapshot(name).rollback.post(start=0)
 
         upid = await self._call(_do)

@@ -43,6 +43,13 @@ auto-bake templates used only by it. For the full PVE prep flow and CLI scripts
 included scenarios has this line already; remove it to use the image's. Images older than that have no scenarios, so
 keep the line when going back to one.
 
+**Sharing a Proxmox host.** Each install tags the machines it creates with `oxblood-install-<id>`. **Settings →
+Remove unused VMs** lists only machines with the install's own tag, and stop, reset, delete and uninstall refuse a
+machine tagged by another install. Machines from before this have no tag: the button never lists them (remove them in
+Proxmox), but the other actions still accept them. So do not point a copy of a live database at the same Proxmox while
+live still uses untagged machines. The id belongs to the database server, not the data: after restoring a backup on a
+new server, set `OXBLOOD_INSTALL_ID` to the old id, which the refusal message shows, to take over its machines.
+
 **Upgrading.** Back up first (`scripts/backup_db.sh`, see `deploy/backup/README.md`), pull the new image tag and
 recreate the API (`docker compose -f deploy/docker-compose.yml pull api && docker compose -f deploy/docker-compose.yml up -d --no-build api`).
 `--remove-orphans` removes containers that earlier versions started and the current compose file no longer

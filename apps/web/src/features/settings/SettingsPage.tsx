@@ -390,6 +390,7 @@ function MaintenanceTab() {
       <Card>
         <CardHeader><CardTitle>Unused VMs</CardTitle></CardHeader>
         <CardContent className="space-y-3">
+          <p className="text-sm text-muted-foreground">Only machines this install created and marked in Proxmox are listed. Remove older, unmarked machines in Proxmox.</p>
           {orphans.isError ? <p className="text-danger">{errText(orphans.error)}</p> : items.length === 0 ? <p className="text-muted-foreground">No eligible unused VMs.</p> : (
             <ul className="divide-y divide-border">
               {items.map((o, i) => (
@@ -403,7 +404,7 @@ function MaintenanceTab() {
           <Button variant="outline" className="text-danger" disabled={busy || items.length === 0} onClick={() => setConfirm(true)}>Remove unused VMs</Button>
         </CardContent>
       </Card>
-      <ConfirmDialog open={confirm} title="Remove unused VMs?" description={`This stops and destroys platform-owned orphan VMs only. VMIDs: ${items.map((i) => i.pve_vmid).filter(Boolean).join(', ') || 'none'}`} confirmLabel="Remove VMs" destructive busy={busy} onCancel={() => setConfirm(false)} onConfirm={cleanup} />
+      <ConfirmDialog open={confirm} title="Remove unused VMs?" description={`This stops and deletes these machines, which this install created and no longer uses. VMIDs: ${items.map((i) => i.pve_vmid).filter(Boolean).join(', ') || 'none'}`} confirmLabel="Remove VMs" destructive busy={busy} onCancel={() => setConfirm(false)} onConfirm={cleanup} />
     </div>
   );
 }

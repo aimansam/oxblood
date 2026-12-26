@@ -72,6 +72,8 @@ Short, repeatable workflow for making changes in this repo with minimal rework. 
   workers or reintroduce Redis/monitoring stacks that were removed on purpose.
 - **Do not reintroduce removed pieces** (MinIO, WireGuard/VPN, Authentik, Flask portal) without a real
   feature need.
+- **VM ownership.** VMs carry an `oxblood-install-<id>` Proxmox tag (`services/vm_owner.py`). Any new code that
+  stops, resets or deletes a VM must go through the adapter or call `refuse_protected_vm` first.
 - **VM seeding** uses the QEMU guest agent, not cloud-init snippets (PVE 9 rejects snippet uploads).
 - **Tests patch names** through the submodule that uses them; an imported-inside-function name must be
   patched at its source module, otherwise tests silently call the real service.

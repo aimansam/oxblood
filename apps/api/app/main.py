@@ -41,6 +41,7 @@ from app.runners.runner import build_runner
 # Learn product — Drill no longer mounts them.
 from app.services import orphan_cleanup as orphan_svc
 from app.services.scenario_sync import sync_files
+from app.services.vm_owner import load_mark
 
 log = structlog.get_logger()
 
@@ -49,6 +50,15 @@ log = structlog.get_logger()
 async def lifespan(app: FastAPI):
     configure_logging(settings.log_level)
     log.info("oxblood_api.start", version=__version__, env=settings.env)
+
+    # Needed before any VM is stopped or deleted; until it is known, marked VMs are left alone.
+    try:
+        from app.db.session import get_sessionmaker
+
+        async with get_sessionmaker()() as mark_session:
+            log.info("oxblood_api.install_mark", mark=await load_mark(mark_session))
+    except Exception as exc:  # pragma: no cover - best-effort
+        log.error("oxblood_api.install_mark.failed", error=str(exc))
 
     if settings.sync_on_startup:
         # F3-prep: bootstrap admin from env vars. Idempotent — only

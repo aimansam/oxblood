@@ -90,6 +90,9 @@ class Settings(BaseSettings):
     extra_scenarios_dirs: list[str] = Field(default_factory=list)
     # Allow scenarios marked ``dev_only``. Needs env=dev as well; keep it off on a live install.
     dev_scenarios: bool = False
+    # Marks the VMs this install creates (see services/vm_owner.py). Empty: taken from the database
+    # server. Set it to the old value when this install replaces another one.
+    install_id: str = Field(default="", pattern=r"^([a-z0-9]{6,32})?$")
 
     # HMAC secret for the X-Oxblood-Token auth. If unset, dev falls
     # back to a derivation of PROXMOX_TOKEN_SECRET (with a warning);

@@ -26,6 +26,9 @@ Policy:
   * The owning run must be in a terminal status -- if a drill is
     still RUNNING/PENDING, the operator meant something else, so
     409 + skip.
+  * The VM must carry this install's mark (``vm_owner``). Another
+    install on the same Proxmox, or a VM from before marking, is
+    never listed, so never removed from here.
   * ``grace_minutes`` (default 5) -- refuse to clean orphans
     younger than that. Avoids racing with in-progress teardown.
   * Idempotent -- destroy_vm on a missing VM is a no-op per
@@ -59,6 +62,7 @@ from app.db.models import (
 )
 from app.runners.adapter import ProxmoxAdapter
 from app.services.proxmox import ProxmoxAPIError, get_proxmox_client
+from app.services.vm_owner import load_mark, split_tags
 
 log = structlog.get_logger(__name__)
 
@@ -204,6 +208,11 @@ async def list_orphans(
                 age_seconds=age,
             )
         )
+    if out:
+        # A VM that is gone stays listed: cleaning it up only closes the record.
+        mark = await load_mark(session)
+        tags_by_vmid = {vm["vmid"]: vm["tags"] for vm in _list_pve_vms()}
+        out = [c for c in out if mark in tags_by_vmid.get(int(c.pve_vmid or 0), {mark})]
     out.sort(key=lambda c: c.orphaned_at or now, reverse=False)
     return out
 
@@ -227,33 +236,24 @@ def _parse_oxblood_vm_name(name: str) -> tuple[int | None, str | None]:
         return None, parts[2]
 
 
-def _list_pve_oxblood_vms() -> list[dict]:
+def _list_pve_vms() -> list[dict]:
+    """Every VM and template on the cluster, with its tags."""
     try:
         raw = get_proxmox_client().cluster.resources.get(type="vm")
     except Exception as exc:  # noqa: BLE001
         raise ProxmoxAPIError(f"{type(exc).__name__}: {exc}") from exc
-    out: list[dict] = []
-    for vm in raw:
-        name = str(vm.get("name") or "")
-        # Range machines are always "oxblood-<run>-<role>". Anything else, above all the
-        # "oxblood-control" VM this app runs on, is not ours to remove.
-        if _parse_oxblood_vm_name(name)[0] is None:
-            continue
-        if vm.get("template"):
-            continue
-        vmid = vm.get("vmid")
-        node = vm.get("node")
-        if vmid is None or not node:
-            continue
-        out.append(
-            {
-                "vmid": int(vmid),
-                "node": str(node),
-                "name": name,
-                "status": vm.get("status"),
-            }
-        )
-    return out
+    return [
+        {
+            "vmid": int(vm["vmid"]),
+            "node": str(vm["node"]),
+            "name": str(vm.get("name") or ""),
+            "status": vm.get("status"),
+            "template": bool(vm.get("template")),
+            "tags": split_tags(vm.get("tags")),
+        }
+        for vm in raw
+        if vm.get("vmid") is not None and vm.get("node")
+    ]
 
 
 async def list_pve_unused_vms(
@@ -261,14 +261,20 @@ async def list_pve_unused_vms(
     *,
     grace_minutes: int = DEFAULT_GRACE_MINUTES,
 ) -> list[PveVmCandidate]:
-    """Discover platform-owned VMs still present in PVE.
+    """Discover VMs this install created that are still present in PVE.
 
     This catches leaks that DB-orphan cleanup misses: assets marked failed or
     stopped without ``cleaned_at``, and VMs whose DB rows are missing.
     """
     now = datetime.now(UTC)
     grace_cutoff = now.timestamp() - grace_minutes * 60
-    vms = _list_pve_oxblood_vms()
+    mark = await load_mark(session)
+    vms = [
+        vm
+        for vm in _list_pve_vms()
+        # Marked machines get their short name (DC01) once saved, so the name is no guide here.
+        if mark in vm["tags"] and not vm["template"]
+    ]
     if not vms:
         return []
 
@@ -297,6 +303,11 @@ async def list_pve_unused_vms(
             # A registered baseline is intentionally stopped between drills.
             # Do not expose it in cleanup, and therefore never permit it in
             # cleanup_pve_unused_vms()'s server-side allow-list.
+            continue
+        if any(
+            run is not None and run.status in (RunStatus.RUNNING, RunStatus.PENDING)
+            for _asset, run in by_vmid.get(vmid, [])
+        ):
             continue
         name = vm["name"]
         parsed_run_id, parsed_role = _parse_oxblood_vm_name(name)
@@ -533,11 +544,13 @@ async def cleanup_pve_unused_vms(
                 )
             )
         else:
+            # The run number comes from the VM name; its record may be gone.
+            known_run = await session.get(Run, cand.run_id) if cand.run_id else None
             session.add(
                 AuditLog(
                     action=AuditAction.ASSET_CLEANED,
                     actor=actor,
-                    run_id=cand.run_id,
+                    run_id=cand.run_id if known_run else None,
                     details={
                         "vmid": vmid,
                         "node": node,

@@ -25,6 +25,7 @@ services:
       OXBLOOD_SCENARIOS_DIR: ${OXBLOOD_SCENARIOS_DIR:-/app/scenarios}
       OXBLOOD_SYNC_ON_STARTUP: ${OXBLOOD_SYNC_ON_STARTUP:-true}
       OXBLOOD_DEV_SCENARIOS: ${OXBLOOD_DEV_SCENARIOS:-false}
+      OXBLOOD_INSTALL_ID: ${OXBLOOD_INSTALL_ID:-}
       # F3-prep credential login. See README.md §8 for the operator
       # guide. Set BOTH to bootstrap the first admin user on API
       # startup; empty defaults mean no auto-admin. Remove both vars

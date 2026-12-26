@@ -111,7 +111,7 @@ control VM setup always turns it off.
 
 Uninstall the scenario before turning the switch off, otherwise its two machines stay in Proxmox.
 
-**If the development install shares a Proxmox host with a live one, do not use "Remove unused VMs"
-on either.** Each install knows only its own saved machines, so it can list and delete the other's.
+A development install can share a Proxmox host with a live one: each marks the machines it creates
+and refuses to remove the other's (see "Sharing a Proxmox host" in `docs/operations.md`).
 
 Any scenario with `metadata.dev_only: true` follows the same rule. Keep them in `dev/`.

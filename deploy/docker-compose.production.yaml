@@ -51,6 +51,7 @@ services:
       OXBLOOD_DB_URL: postgresql+asyncpg://oxblood:${POSTGRES_PASSWORD}@postgres:5432/oxblood
       # The scenario catalog in the image, synced into the DB on startup.
       OXBLOOD_SCENARIOS_DIR: /app/scenarios
+      OXBLOOD_INSTALL_ID: ${OXBLOOD_INSTALL_ID:-}
       OXBLOOD_SYNC_ON_STARTUP: "true"
       # First admin from the env (idempotent).
       OXBLOOD_BOOTSTRAP_ADMIN_SUB: ${OXBLOOD_BOOTSTRAP_ADMIN_SUB}

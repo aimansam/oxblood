@@ -70,6 +70,8 @@ class CloneSpec:
     # scenarios that need fully independent disks.
     full_clone: bool = True
     storage: str | None = None
+    # Proxmox tags added to the ones the template already has.
+    tags: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
