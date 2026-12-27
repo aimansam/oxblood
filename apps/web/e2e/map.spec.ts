@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { createDrill, firstScenarioId, signInAsAdmin, uniqueName } from './support';
+import { createDrill, createPlayer, enroll, firstScenarioId, playerToken, signInAsAdmin, uniqueName } from './support';
 
 test('the live range map: inspect, layers, zoom, pan, fit, story feed, keyboard', async ({ page, request }) => {
   const id = await createDrill(request, uniqueName('E2E map'), await firstScenarioId(request));
@@ -72,4 +72,30 @@ test('the live range map: inspect, layers, zoom, pan, fit, story feed, keyboard'
   await expect(details.getByRole('heading', { name: 'normal workstation' })).toBeVisible();
 
   expect(problems).toEqual([]);
+});
+
+test('operators see who is in the exercise next to the live map', async ({ page, request }) => {
+  const id = await createDrill(request, uniqueName('E2E map players'), await firstScenarioId(request));
+  const red = await createPlayer(request, 'red');
+  const blue = await createPlayer(request, 'blue');
+  await enroll(request, id, red.id, 'red');
+  await enroll(request, id, blue.id, 'blue');
+  await playerToken(request, red); // red has signed in, blue has not
+  await signInAsAdmin(page);
+  await page.goto(`/app/live/${id}`);
+
+  const panel = page.getByRole('region', { name: 'Players' });
+  await expect(panel.getByText('1 of 2 signed in')).toBeVisible();
+  await expect(panel.getByRole('list', { name: 'Red players' }).getByText(red.sub)).toBeVisible();
+  await expect(panel.getByRole('list', { name: 'Blue players' }).getByText(blue.sub)).toBeVisible();
+  await expect(panel.getByRole('list', { name: 'Blue players' }).getByText('not signed in')).toBeVisible();
+
+  // Selecting a machine still shows its details below the list.
+  await page.getByRole('button', { name: 'Inspect dmz gateway' }).click();
+  await expect(page.getByRole('region', { name: 'Details' }).getByRole('heading', { name: 'dmz gateway' })).toBeInViewport();
+  if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
+
+  await panel.getByRole('link', { name: 'Manage players' }).click();
+  await expect(page.getByRole('heading', { name: 'Players', exact: true })).toBeVisible();
+  await expect(page).toHaveURL(new RegExp(`/players\\?drill=${id}$`));
 });

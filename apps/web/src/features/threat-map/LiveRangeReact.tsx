@@ -12,6 +12,7 @@ import { CompetitionBadge } from '../competition/CompetitionBadge';
 import { availableActions } from '../exercises/actions';
 import { FlagPanel } from './FlagPanel';
 import { MissionPanel } from './MissionPanel';
+import { PlayersPanel } from './PlayersPanel';
 import { ReadinessDialog } from './ReadinessDialog';
 import { RefereeStrip } from './RefereeStrip';
 import { ThreatMap } from './map/ThreatMap';
@@ -128,7 +129,10 @@ export function LiveRangeReact({ drill, user }: { drill: Drill; user: { sub: str
           onRetry={() => void map.refetch()}
           dock={
             operator ? (
-              <RefereeStrip drillId={drill.id} match={match} onMatch={setMatch} onReadiness={() => setReadiness(true)} />
+              <>
+                <RefereeStrip drillId={drill.id} match={match} onMatch={setMatch} onReadiness={() => setReadiness(true)} />
+                <PlayersPanel drillId={drill.id} />
+              </>
             ) : (
               <>
                 {status === 'active' && <FlagPanel drillId={drill.id} />}

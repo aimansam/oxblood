@@ -34,6 +34,19 @@ export const teamsApi = {
   remove: (drillId: number, userId: number) => http.delete<unknown>(`/api/v2/drills/${drillId}/participants/${userId}`),
 };
 
+/** Removed and departed players stay in the table but are not in the exercise any more. */
+const isEnrolled = (p: Participant) => !['removed', 'left'].includes(String(p.status ?? '').toLowerCase());
+
+/** Only the enrolled players, kept fresh for the live map. Refreshed with the roster (same key prefix). */
+export function usePlayers(drillId: number) {
+  return useQuery({
+    queryKey: ['roster', drillId, 'players'],
+    refetchInterval: 10_000,
+    queryFn: async () => api.GET('/api/v2/drills/{drill_id}/participants', { params: { path: { drill_id: drillId } } }).then(unwrap),
+    select: (data) => data.participants.filter(isEnrolled),
+  });
+}
+
 export function useRoster(drillId: number | null) {
   return useQuery({
     queryKey: ['roster', drillId],
@@ -45,8 +58,7 @@ export function useRoster(drillId: number | null) {
         api.GET('/api/v2/drills/{drill_id}/roster-candidates', path).then(unwrap).catch(() => ({ candidates: [] as Candidate[] })),
       ]);
       return {
-        // Removed and departed players stay in the table but are not on the team any more.
-        participants: people.participants.filter((p) => !['removed', 'left'].includes(String(p.status ?? '').toLowerCase())),
+        participants: people.participants.filter(isEnrolled),
         candidates: candidates.candidates,
       };
     },
