@@ -530,7 +530,8 @@ def test_baseline_capacity_check_gates_on_memory_and_storage(monkeypatch) -> Non
     )
     blocked = pve_setup.baseline_capacity_check(scenario, index)
     assert blocked["ok"] is False
-    assert "needs" in blocked["detail"]
+    assert blocked["memory_ok"] is False
+    assert "GiB of memory" in blocked["detail"]
 
 
 def test_parse_scenario_selection_accepts_numbers_names_and_all() -> None:
@@ -648,6 +649,7 @@ def test_build_scenario_install_states_maps_statuses() -> None:
 
 def test_admin_scenario_install_routes(monkeypatch) -> None:
     from app.core.auth import Role, sign_token
+    from app.db.session import get_session
     from app.main import app
     from app.routers.admin import wizard
     from fastapi.testclient import TestClient
@@ -671,12 +673,22 @@ def test_admin_scenario_install_routes(monkeypatch) -> None:
             [],
         ),
     )
-    calls: list[tuple[str, str, str]] = []
 
-    async def _fake_bg(name: str, actor: str, job_id: str) -> None:
-        calls.append((name, actor, job_id))
+    class _FakeSession:  # nothing is installed yet
+        async def execute(self, *_args, **_kwargs):
+            return SimpleNamespace(scalar_one_or_none=lambda: None)
 
-    monkeypatch.setattr(wizard, "_install_scenario_bg", _fake_bg)
+    async def _override():
+        yield _FakeSession()
+
+    monkeypatch.setitem(app.dependency_overrides, get_session, _override)
+    calls: list[tuple] = []
+
+    async def _fake_bg(job_id, name, title, action, actor, instance=None) -> None:
+        calls.append((name, action, actor))
+        await wizard._write_scenario_job(job_id, name, title, action, "done", "Done.", "done")
+
+    monkeypatch.setattr(wizard, "_scenario_job_bg", _fake_bg)
 
     with TestClient(app) as client:
         listed = client.get("/api/v1/admin/scenarios/installable", headers=headers)
@@ -689,16 +701,7 @@ def test_admin_scenario_install_routes(monkeypatch) -> None:
         body = installed.json()
         assert body["scenario"] == "bank-harimau"
         assert body["job_id"]
-        assert calls and calls[0][0] == "bank-harimau"
-        assert calls[0][1] == "admin-test"
-
-
-def test_templates_from_spec_reads_assets() -> None:
-    assert pve_setup.templates_from_spec(
-        {"spec": {"assets": [{"template": "tpl-debian-base"}, {"template": "tpl-opnsense"}]}}
-    ) == {"tpl-debian-base", "tpl-opnsense"}
-    assert pve_setup.templates_from_spec({"assets": [{"template": "tpl-x"}]}) == {"tpl-x"}
-    assert pve_setup.templates_from_spec(None) == set()
+        assert calls == [("bank-harimau", "install", "admin-test")]
 
 
 def test_admin_scenario_uninstall_route(monkeypatch) -> None:
@@ -715,7 +718,7 @@ def test_admin_scenario_uninstall_route(monkeypatch) -> None:
     class _Result:
         def scalar_one_or_none(self):
             if exists["value"]:
-                return SimpleNamespace(name="bank-harimau", archived_at=None)
+                return SimpleNamespace(name="bank-harimau", title="Bank Harimau", archived_at=None)
             return None
 
     class _FakeSession:
@@ -727,10 +730,15 @@ def test_admin_scenario_uninstall_route(monkeypatch) -> None:
 
     calls: list[tuple] = []
 
-    async def _fake_bg(name, actor, job_id, remove_templates, instance) -> None:
-        calls.append((name, actor, job_id, remove_templates, instance))
+    async def _fake_bg(job_id, name, title, action, actor, instance=None) -> None:
+        calls.append((name, action, actor, instance))
+        await wizard._write_scenario_job(job_id, name, title, action, "done", "Done.", "done")
 
-    monkeypatch.setattr(wizard, "_uninstall_scenario_bg", _fake_bg)
+    async def _unused(_db, _row) -> None:
+        return None
+
+    monkeypatch.setattr(wizard, "_scenario_job_bg", _fake_bg)
+    monkeypatch.setattr(wizard, "require_unused", _unused)
     app.dependency_overrides[get_session] = _override
     try:
         with TestClient(app) as client:
@@ -746,14 +754,12 @@ def test_admin_scenario_uninstall_route(monkeypatch) -> None:
             response = client.post(
                 "/api/v1/admin/scenarios/bank-harimau/uninstall",
                 headers=headers,
-                json={"remove_templates": True},
+                json={"instance": 2},
             )
             assert response.status_code == 200
             body = response.json()
             assert body["scenario"] == "bank-harimau"
             assert body["job_id"]
-            assert calls and calls[0][0] == "bank-harimau"
-            assert calls[0][1] == "admin-test"
-            assert calls[0][3] is True
+            assert calls == [("bank-harimau", "uninstall", "admin-test", 2)]
     finally:
         app.dependency_overrides.pop(get_session, None)

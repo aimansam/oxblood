@@ -148,21 +148,23 @@ Clicking **Install** starts a background job:
 Each installed scenario also has **Uninstall** (with inline confirmation):
 
 - Archives the scenario in the DB (removes it from active catalog/Organizations).
-- Stops/deletes its persistent snapshot baselines (refuses if an active run or
-  active exercise uses it).
-- Optional checkbox: also remove auto-bake templates used only by that scenario
-  (shared templates are kept).
+  It stays uninstalled after a restart or an update, until it is installed again.
+- Stops/deletes its persistent snapshot baselines (refuses while a run or a
+  live or scheduled exercise uses it).
+- Keeps templates: they are shared between installs on one Proxmox host.
+
+One install or uninstall runs at a time; a second one gets a 409.
 
 Backend endpoints (admin only):
 
 - `GET  /api/v1/admin/scenarios/installable` — disk scenarios + install state
 - `POST /api/v1/admin/scenarios/{name}/install` — queue install job
 - `POST /api/v1/admin/scenarios/{name}/uninstall` — queue uninstall job
-  (`{"remove_templates": bool, "instance": int|null}`)
+  (`{"instance": int|null}`)
 - `GET  /api/v1/admin/progress/scenario/{job_id}` — poll job progress/result
 
 UI files: `apps/web/src/features/scenarios/OrganizationsPage.tsx`,
-`InstallScenarioDialog.tsx`, `install.ts` and `install.test.ts`; backend logic:
+`ScenariosDialog.tsx`, `install.ts` and `install.test.ts`; backend logic:
 `pve_setup.list_installable_scenarios()`, `pve_setup.install_scenario()` and
 `pve_setup.uninstall_scenario()`.
 
@@ -181,7 +183,7 @@ UI files: `apps/web/src/features/scenarios/OrganizationsPage.tsx`,
   `scenarios/installable`, `scenarios/{name}/install`,
   `scenarios/{name}/uninstall`, `progress/scenario/{job_id}`.
 - `apps/web/src/features/scenarios/OrganizationsPage.tsx` +
-  `InstallScenarioDialog.tsx` + `install.ts` — **Install scenario** dialog with
+  `ScenariosDialog.tsx` + `install.ts` — **Install scenario** dialog with
   status, progress, install/update/reinstall and uninstall confirmation.
 - `apps/api/Dockerfile` — installs `genisoimage` for NoCloud seed ISOs.
 - `apps/api/pyproject.toml` — declares `cryptography` (OpenVPN).
