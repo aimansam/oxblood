@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { adminToken, createPlayer, enroll, signIn, signInAsAdmin, uniqueName } from './support';
+import { adminToken, createDrill, createPlayer, enroll, playerToken, signIn, signInAsAdmin, uniqueName } from './support';
 
 test('play a whole exercise: prepare, start, a player scores from the map, pause, resume, stop', async ({ browser, request }) => {
   test.setTimeout(120_000);
@@ -202,4 +202,31 @@ test('a team competition is set up in the wizard, players join while the range b
   expect(usersAfter).not.toContain(`yan.${stamp}`);
   const after = await (await request.get(`/api/v2/drills/${drill.id}`, { headers })).json();
   expect(after.environment_config.final_roster.map((r: { username: string }) => r.username).sort()).toEqual([`yan.${stamp}`, `zed.${stamp}`]);
+});
+
+test('a player keeps their result after their account is destroyed', async ({ page, request }) => {
+  test.setTimeout(90_000);
+  const headers = { 'X-Oxblood-Token': await adminToken(request) };
+  const scenarios = (await (await request.get('/api/v1/scenarios', { headers })).json()).items as { id: number; name: string }[];
+  const id = await createDrill(request, uniqueName('Kept results'), scenarios.find((s) => s.name === 'bank-harimau')!.id);
+  const made = (await (await request.post(`/api/v2/drills/${id}/participants/test`, { headers })).json()).players as { username: string; password: string; role: string }[];
+  const red = made.find((p) => p.role === 'red')!;
+  try {
+    await request.post(`/api/v2/drills/${id}/prepare`, { headers });
+    await expect.poll(async () => (await (await request.get(`/api/v2/drills/${id}`, { headers })).json()).environment_config?.provision_status, { timeout: 45_000 }).toBe('started');
+    expect((await request.post(`/api/v2/drills/${id}/start`, { headers })).ok()).toBeTruthy();
+    const token = await playerToken(request, { sub: red.username, password: red.password });
+    const flag = await request.post('/api/v2/submissions?user_id=0', { headers: { 'X-Oxblood-Token': token }, data: { drill_id: id, lab_flag_id: 0, flag_value: 'FLAG{bank_web_user}', hints_used: 0 } });
+    expect((await flag.json()).is_correct).toBe(true);
+  } finally {
+    await request.post(`/api/v2/drills/${id}/stop`, { headers });
+  }
+  expect(JSON.stringify(await (await request.get('/api/v1/auth/users', { headers })).json())).not.toContain(red.username);
+
+  await signInAsAdmin(page);
+  await page.goto(`/app/reports/${id}`);
+  await expect(page.getByRole('listitem').filter({ hasText: red.username })).toContainText(/\d+ pts · 1 flag/);
+  await expect(page.getByText('1 enrolled player never submitted anything')).toBeVisible();
+  await page.goto(`/app/scoreboard?drill=${id}`);
+  await expect(page.getByRole('row').filter({ hasText: red.username })).toBeVisible();
 });

@@ -10,14 +10,22 @@ from app.db.models import User
 from app.db.models_drill import (
     Drill,
     DrillEvent,
+    DrillFlag,
+    DrillFlagSubmission,
     DrillParticipant,
     DrillScoreEvent,
     DrillStatus,
     DrillTeam,
+    FirstBlood,
+    Score,
+    Submission,
 )
 from app.db.session import get_session
 from app.routers.drills_v2.participants import router
-from app.services.account_cleanup import purge_exercise_accounts
+from app.services.account_cleanup import final_roster, purge_exercise_accounts
+from app.services.drill_quality import build_quality_report
+from app.services.submission_service import get_leaderboard
+from app.services.teams import scoreboard
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy import select
@@ -124,7 +132,18 @@ def test_finished_exercise_destroys_only_its_own_accounts_and_keeps_a_final_rost
     assert event_user is None and event_points == 120  # the team's points survive the account
     assert captain is None
     assert env["final_roster"] == [
-        {"username": "temp.red", "side": "red", "team": "Alpha", "points": 120}
+        {
+            "user_id": 1,
+            "username": "temp.red",
+            "side": "red",
+            "team": "Alpha",
+            "points": 120,
+            "score": 0,
+            "flags": 1,
+            "first_bloods": 0,
+            "correct": 0,
+            "wrong": 0,
+        }
     ]
     assert "Temporary accounts destroyed" in titles
 
@@ -190,3 +209,129 @@ def test_test_players_are_two_marked_accounts_that_the_cleanup_removes(world):
 
     assert run(finish_and_purge()) == 2
     assert run(marked()) == []
+
+
+async def _results(db, drill):
+    """What the report, the scoreboard and the leaderboard show, with accounts named by username."""
+    subs = {u.id: u.sub for u in (await db.execute(select(User))).scalars()}
+    quality = await build_quality_report(db, drill)
+    board = await scoreboard(db, drill.id, privileged=False)
+    return {
+        "leaderboard": [
+            (
+                e["rank"],
+                e.get("username") or subs[e["user_id"]],
+                e["total_points"],
+                e["flags_captured"],
+            )
+            for e in await get_leaderboard(db, drill.id)
+        ],
+        "players": quality["players"],
+        "teams": quality["team_scorecards"],
+        "notes": sorted(quality["observations"]),
+        "board_teams": [(t["name"], t["total"], t["members"]) for t in board["teams"]],
+        "board_players": [
+            (p["user_id"], p["name"], p["team_id"], p["total"]) for p in board["players"]
+        ],
+    }
+
+
+async def _attempt(db, user, flag, correct, team=None):
+    sub = Submission(
+        user_id=user.id,
+        drill_id=1,
+        team_id=team,
+        submission_type="flag",
+        status="correct" if correct else "incorrect",
+    )
+    db.add(sub)
+    await db.flush()
+    db.add(
+        DrillFlagSubmission(
+            submission_id=sub.id, lab_flag_id=flag.id, flag_value="x", is_correct=correct
+        )
+    )
+
+
+@pytest.mark.parametrize("competition", [False, True])
+def test_results_are_the_same_after_the_accounts_are_destroyed(world, competition):
+    _, maker = world
+
+    async def go():
+        async with maker() as db:
+            team = 1 if competition else None
+            flag = DrillFlag(drill_id=1, name="web", value="a")
+            db.add(flag)
+            omar = await _add_user(db, "omar", drill=1, enrolled_in=[1], team=team)
+            await _add_user(db, "quiet", role="blue", drill=1, enrolled_in=[1], team=team)
+            real = await _add_user(db, "real", enrolled_in=[1], team=team)
+            await _attempt(db, omar, flag, False, team)
+            await _attempt(db, omar, flag, True, team)
+            await _attempt(db, real, flag, True, team)
+            db.add(FirstBlood(drill_id=1, lab_flag_id=flag.id, user_id=omar.id))
+            db.add(Score(user_id=omar.id, drill_id=1, total_points=100, flags_captured=1))
+            db.add(Score(user_id=real.id, drill_id=1, total_points=60, flags_captured=1))
+            if competition:
+                for user, kind, points in [
+                    (omar, "flag", 100),
+                    (omar, "first_blood", 10),
+                    (real, "flag", 60),
+                ]:
+                    db.add(
+                        DrillScoreEvent(
+                            drill_id=1, team_id=1, user_id=user.id, kind=kind, points=points
+                        )
+                    )
+            drill = await db.get(Drill, 1)
+            drill.status = DrillStatus.COMPLETED
+            await db.commit()
+            before = await _results(db, drill)
+            assert await purge_exercise_accounts(db, drill) == 2
+            db.expire_all()
+            return before, await _results(db, await db.get(Drill, 1))
+
+    before, after = run(go())
+    assert before["leaderboard"] == [(1, "omar", 100, 1), (2, "real", 60, 1)]
+    assert before["players"][0] == {
+        "user": "omar",
+        "team": "Alpha" if competition else None,
+        "points": 110 if competition else 100,
+        "flags": 1,
+        "first_bloods": 1,
+        "wrong_attempts": 1,
+        "accuracy": 0.5,
+        "submitted_anything": True,
+    }
+    assert "1 enrolled player never submitted anything: quiet." in before["notes"]
+    assert after == before
+
+
+def test_a_later_pass_adds_to_the_final_roster(world):
+    _, maker = world
+
+    async def go():
+        async with maker() as db:
+            await _add_user(db, "first", drill=1, enrolled_in=[1])
+            await _add_user(db, "busy", drill=1, enrolled_in=[1, 2])
+            drill = await db.get(Drill, 1)
+            drill.status = DrillStatus.COMPLETED
+            await db.commit()
+            assert await purge_exercise_accounts(db, drill) == 1
+            (await db.get(Drill, 2)).status = DrillStatus.COMPLETED
+            await db.commit()
+            assert await purge_exercise_accounts(db, drill) == 1
+            return [r["username"] for r in final_roster(drill)]
+
+    assert run(go()) == ["first", "busy"]
+
+
+def test_a_roster_saved_before_attempts_were_recorded_still_reads():
+    old = Drill(
+        title="Old",
+        environment_config={
+            "final_roster": [{"username": "a", "side": "red", "team": None, "points": 5}]
+        },
+    )
+    row = final_roster(old)[0]
+    assert (row["user_id"], row["points"], row["flags"], row["attempts_known"]) == (-1, 5, 0, False)
+    assert final_roster(None) == []

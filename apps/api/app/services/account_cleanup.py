@@ -6,13 +6,14 @@ those accounts have no further use, so they are deleted. Accounts that existed b
 list) are never touched, and neither is any account enrolled in another live exercise.
 
 Deleting a user cascades to their submissions and per-player scores. The team ledger survives (its
-player link is set to null), and a small final roster (who, side, team, points) is saved on the
-exercise first so the result is not lost with the logins.
+player link is set to null), and a final roster (who, side, team, points, flags, attempts) is saved on
+the exercise first. The leaderboard, the scoreboard and the report read it, so results outlive the logins.
 """
 
 from __future__ import annotations
 
 import logging
+from typing import Any
 
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -21,21 +22,105 @@ from app.db.models import User
 from app.db.models_drill import (
     Drill,
     DrillEvent,
+    DrillFlagSubmission,
     DrillParticipant,
     DrillScoreEvent,
     DrillStatus,
     DrillTeam,
+    FirstBlood,
+    Score,
+    Submission,
 )
 
 log = logging.getLogger("app.services.account_cleanup")
 
 # Set on the exercise (environment_config) to keep its accounts after cleanup.
 KEEP_KEY = "keep_accounts"
+NO_RESULT = {"points": 0, "score": 0, "flags": 0, "first_bloods": 0, "correct": 0, "wrong": 0}
 _LIVE = {DrillStatus.SCHEDULED, DrillStatus.ACTIVE, DrillStatus.PAUSED}
 
 
 def exercise_accounts_are_kept(drill: Drill) -> bool:
     return bool((drill.environment_config or {}).get(KEEP_KEY))
+
+
+def final_roster(drill: Drill | None) -> list[dict[str, Any]]:
+    """The results of players whose accounts are gone, with every field filled in.
+
+    ``user_id`` is the id the account had; rosters saved before it was recorded get a negative one.
+    """
+    saved = ((drill.environment_config if drill else None) or {}).get("final_roster") or []
+    return [
+        {
+            "user_id": row.get("user_id", -number),
+            "username": row["username"],
+            "side": row.get("side"),
+            "team": row.get("team"),
+            "points": int(row.get("points") or 0),
+            "score": int(row.get("score", row.get("points")) or 0),
+            "flags": int(row.get("flags") or 0),
+            "first_bloods": int(row.get("first_bloods") or 0),
+            "correct": int(row.get("correct") or 0),
+            "wrong": int(row.get("wrong") or 0),
+            # Older rosters did not record attempts, so silence cannot be told from them.
+            "attempts_known": "correct" in row,
+        }
+        for number, row in enumerate(saved, start=1)
+    ]
+
+
+async def player_results(db: AsyncSession, drill_id: int) -> dict[int, dict[str, int]]:
+    """Points, flags, first bloods and attempts per player.
+
+    A team competition keeps points in the score ledger; everyone else's are on their own score.
+    ``score`` is always the player's own score, which the leaderboard ranks by.
+    """
+    results: dict[int, dict[str, int]] = {}
+
+    def of(user_id: int) -> dict[str, int]:
+        return results.setdefault(user_id, dict(NO_RESULT))
+
+    for user_id, points, flags in await db.execute(
+        select(Score.user_id, Score.total_points, Score.flags_captured).where(
+            Score.drill_id == drill_id
+        )
+    ):
+        of(user_id).update(points=int(points or 0), score=int(points or 0), flags=int(flags or 0))
+    for user_id, count in await db.execute(
+        select(FirstBlood.user_id, func.count())
+        .where(FirstBlood.drill_id == drill_id)
+        .group_by(FirstBlood.user_id)
+    ):
+        of(user_id)["first_bloods"] = int(count)
+
+    ledger: dict[int, dict[str, int]] = {}
+    for scorer, kind, points, count in await db.execute(
+        select(
+            DrillScoreEvent.user_id,
+            DrillScoreEvent.kind,
+            func.sum(DrillScoreEvent.points),
+            func.count(),
+        )
+        .where(DrillScoreEvent.drill_id == drill_id)
+        .group_by(DrillScoreEvent.user_id, DrillScoreEvent.kind)
+    ):
+        if scorer is None:
+            continue
+        row = ledger.setdefault(scorer, {"points": 0, "flags": 0, "first_bloods": 0})
+        row["points"] += int(points or 0)
+        row["flags"] += int(count) if kind == "flag" else 0
+        row["first_bloods"] += int(count) if kind == "first_blood" else 0
+    for user_id, row in ledger.items():
+        of(user_id).update(row)
+
+    for user_id, is_correct, count in await db.execute(
+        select(Submission.user_id, DrillFlagSubmission.is_correct, func.count())
+        .join(Submission, Submission.id == DrillFlagSubmission.submission_id)
+        .where(Submission.drill_id == drill_id)
+        .group_by(Submission.user_id, DrillFlagSubmission.is_correct)
+    ):
+        of(user_id)["correct" if is_correct else "wrong"] = int(count)
+    return results
 
 
 async def exercise_accounts(db: AsyncSession, drill_id: int) -> list[User]:
@@ -87,27 +172,21 @@ async def purge_exercise_accounts(db: AsyncSession, drill: Drill) -> int:
             )
         ).all()
     }
-    points = {
-        user_id: int(total or 0)
-        for user_id, total in (
-            await db.execute(
-                select(DrillScoreEvent.user_id, func.sum(DrillScoreEvent.points))
-                .where(
-                    DrillScoreEvent.drill_id == drill.id, DrillScoreEvent.user_id.in_(doomed_ids)
-                )
-                .group_by(DrillScoreEvent.user_id)
-            )
-        ).all()
-    }
+    results = await player_results(db, drill.id)
     env = dict(drill.environment_config or {})
+    # Added to what is there: an account that was busy elsewhere is destroyed in a later pass.
     env["final_roster"] = [
-        {
-            "username": u.sub,
-            "side": u.role,
-            "team": team_of.get(u.id),
-            "points": points.get(u.id, 0),
-        }
-        for u in doomed
+        *(env.get("final_roster") or []),
+        *(
+            {
+                "user_id": u.id,
+                "username": u.sub,
+                "side": u.role,
+                "team": team_of.get(u.id),
+                **results.get(u.id, NO_RESULT),
+            }
+            for u in doomed
+        ),
     ]
     drill.environment_config = env
 

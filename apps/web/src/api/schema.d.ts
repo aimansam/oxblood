@@ -3589,6 +3589,8 @@ export interface components {
             total_points: number;
             /** User Id */
             user_id: number;
+            /** Username */
+            username?: string | null;
         } & {
             [key: string]: unknown;
         };

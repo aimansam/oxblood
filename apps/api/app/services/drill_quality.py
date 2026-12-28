@@ -28,6 +28,7 @@ from app.db.models_drill import (
     DrillTeam,
     Submission,
 )
+from app.services.account_cleanup import NO_RESULT, final_roster, player_results
 
 # An observation is raised when a round crosses one of these.
 QUIET_SPELL_S = 15 * 60  # nothing captured for this long
@@ -262,23 +263,28 @@ async def _scorecards(
     attempts = (
         await db.execute(
             select(
-                Submission.user_id,
                 Submission.team_id,
                 DrillFlagSubmission.is_correct,
                 func.count(DrillFlagSubmission.id),
             )
             .join(Submission, Submission.id == DrillFlagSubmission.submission_id)
             .where(Submission.drill_id == drill.id)
-            .group_by(Submission.user_id, Submission.team_id, DrillFlagSubmission.is_correct)
+            .group_by(Submission.team_id, DrillFlagSubmission.is_correct)
         )
     ).all()
-    by_user: dict[int, dict[str, int]] = {}
     by_team: dict[int, dict[str, int]] = {}
-    for user_id, team_id, is_correct, count in attempts:
+    for team_id, is_correct, count in attempts:
+        if team_id is None:
+            continue
         key = "correct" if is_correct else "wrong"
-        by_user.setdefault(user_id, {"correct": 0, "wrong": 0})[key] += int(count)
-        if team_id is not None:
-            by_team.setdefault(team_id, {"correct": 0, "wrong": 0})[key] += int(count)
+        by_team.setdefault(team_id, {"correct": 0, "wrong": 0})[key] += int(count)
+    gone = final_roster(drill)  # accounts destroyed after the exercise, with their attempts
+    team_ids = {team.name: tid for tid, team in teams.items()}
+    for row in gone:
+        if row["team"] in team_ids:
+            tally = by_team.setdefault(team_ids[row["team"]], {"correct": 0, "wrong": 0})
+            tally["correct"] += row["correct"]
+            tally["wrong"] += row["wrong"]
 
     round_by_id = {r.id: r for r in rounds}
     starts = {r.id: _utc(r.started_at) or _utc(drill.actual_start_at) for r in rounds}
@@ -296,7 +302,6 @@ async def _scorecards(
         }
         for tid, team in teams.items()
     }
-    player_stats: dict[int, dict[str, Any]] = {}
     for event in ledger:
         round_ = round_by_id.get(event.round_id) if event.round_id is not None else None
         if event.team_id in team_rows:
@@ -318,13 +323,6 @@ async def _scorecards(
                 row["detections"] += 1
             elif event.kind == "penalty":
                 row["penalties"] += 1
-        if event.user_id is not None:
-            stats = player_stats.setdefault(
-                event.user_id, {"points": 0, "flags": 0, "first_bloods": 0}
-            )
-            stats["points"] += int(event.points)
-            stats["flags"] += 1 if event.kind == "flag" else 0
-            stats["first_bloods"] += 1 if event.kind == "first_blood" else 0
 
     scorecards = []
     for tid, row in team_rows.items():
@@ -347,26 +345,37 @@ async def _scorecards(
             .where(DrillParticipant.drill_id == drill.id)
         )
     ).all()
-    players = []
-    for user_id, team_id, name in people:
-        stats = player_stats.get(user_id, {"points": 0, "flags": 0, "first_bloods": 0})
-        counts = by_user.get(user_id, {"correct": 0, "wrong": 0})
-        players.append(
-            {
-                "user": name,
-                "team": teams[team_id].name if team_id in teams else None,
-                **stats,
-                "wrong_attempts": counts["wrong"],
-                "accuracy": _rate(counts["correct"], counts["wrong"]),
-                "submitted_anything": counts["correct"] + counts["wrong"] > 0,
-            }
-        )
+    results = await player_results(db, drill.id)
+    entries = [
+        (name, teams[team_id].name if team_id in teams else None, results.get(user_id, NO_RESULT))
+        for user_id, team_id, name in people
+    ]
+    entries += [(row["username"], row["team"], row) for row in gone]
+    players: list[dict[str, Any]] = [
+        {
+            "user": name,
+            "team": team,
+            "points": r["points"],
+            "flags": r["flags"],
+            "first_bloods": r["first_bloods"],
+            "wrong_attempts": r["wrong"],
+            "accuracy": _rate(r["correct"], r["wrong"]),
+            "submitted_anything": r["correct"] + r["wrong"] > 0,
+        }
+        for name, team, r in entries
+    ]
     players.sort(key=lambda r: (-r["points"], r["user"]))
 
-    silent = [p["user"] for p in players if not p["submitted_anything"] and not p["points"]]
+    unknown = {row["username"] for row in gone if not row["attempts_known"]}
+    silent = [
+        p["user"]
+        for p in players
+        if not p["submitted_anything"] and not p["points"] and p["user"] not in unknown
+    ]
     if silent:
         notes.append(
-            f"{len(silent)} enrolled player(s) never submitted anything: {', '.join(silent)}."
+            f"{len(silent)} enrolled player{'' if len(silent) == 1 else 's'} never submitted anything: "
+            f"{', '.join(silent)}."
         )
     for team_name in {p["team"] for p in players if p["team"]}:
         members = [p for p in players if p["team"] == team_name]

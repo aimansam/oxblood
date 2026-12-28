@@ -20,7 +20,7 @@ export const useLeaderboard = (drillId: number | null) =>
     },
   });
 
-/** Entries in rank order with a display name; ties share the order the API returned. */
+/** Entries in rank order with a display name (sent along when the account is gone); ties share the order the API returned. */
 export function rankEntries(entries: Entry[], names: Map<number, string>) {
-  return entries.map((e, i) => ({ ...e, rank: Number(e.rank || i + 1), name: names.get(Number(e.user_id)) || `User ${e.user_id}` }));
+  return entries.map((e, i) => ({ ...e, rank: Number(e.rank || i + 1), name: e.username || names.get(Number(e.user_id)) || `User ${e.user_id}` }));
 }

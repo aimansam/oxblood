@@ -15,11 +15,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import User
 from app.db.models_drill import (
+    Drill,
     DrillParticipant,
     DrillRound,
     DrillScoreEvent,
     DrillTeam,
 )
+from app.services.account_cleanup import final_roster
 
 # Default team names and colors; enough for the largest drill we expect.
 TEAM_PALETTE = [
@@ -452,6 +454,21 @@ async def scoreboard(
             p["total"] += event.points
             if event.team_id:
                 p["team_id"] = event.team_id
+
+    # Accounts destroyed after the exercise: their team keeps its size and they keep their points.
+    team_ids = {t.name: t.id for t in teams}
+    for row in final_roster(await db.get(Drill, drill_id)):
+        team_id = team_ids.get(row["team"])
+        if team_id is None:
+            continue
+        team_rows[team_id]["members"] += 1
+        if row["points"] and not frozen:
+            players[row["user_id"]] = {
+                "user_id": row["user_id"],
+                "name": row["username"],
+                "team_id": team_id,
+                "total": row["points"],
+            }
 
     # Ties go to the team that reached its score first.
     ordered = sorted(

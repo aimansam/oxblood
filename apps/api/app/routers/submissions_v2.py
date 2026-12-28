@@ -394,6 +394,8 @@ class LeaderboardEntryOut(BaseModel):
 
     rank: int | None = None
     user_id: int
+    # Only for a player whose account was destroyed after the exercise.
+    username: str | None = None
     total_points: int
     flags_captured: int
     completion_time_seconds: int | None = None

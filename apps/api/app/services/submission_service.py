@@ -23,6 +23,7 @@ from app.db.models_drill import (
     Submission,
     SubmissionStatus,
 )
+from app.services.account_cleanup import final_roster
 
 # ============================================================================
 # Flag Submission & Validation
@@ -387,20 +388,28 @@ async def get_leaderboard(
             .order_by(Score.total_points.desc())
             .limit(limit)
         )
-        scores = result.scalars().all()
-
-        leaderboard = []
-        for rank, score in enumerate(scores, 1):
-            leaderboard.append(
-                {
-                    "rank": rank,
-                    "user_id": score.user_id,
-                    "total_points": score.total_points,
-                    "flags_captured": score.flags_captured,
-                    "completion_time_seconds": score.completion_time_seconds,
-                }
-            )
-        return leaderboard
+        leaderboard: list[dict] = [
+            {
+                "user_id": score.user_id,
+                "total_points": score.total_points,
+                "flags_captured": score.flags_captured,
+                "completion_time_seconds": score.completion_time_seconds,
+            }
+            for score in result.scalars().all()
+        ]
+        # Players whose accounts were destroyed after the exercise keep their place.
+        leaderboard += [
+            {
+                "user_id": row["user_id"],
+                "username": row["username"],
+                "total_points": row["score"],
+                "flags_captured": row["flags"],
+            }
+            for row in final_roster(await db.get(Drill, drill_id))
+            if row["score"] or row["flags"]
+        ]
+        leaderboard.sort(key=lambda entry: -entry["total_points"])
+        return [{"rank": rank, **entry} for rank, entry in enumerate(leaderboard[:limit], 1)]
     else:
         # Global leaderboard - aggregate all scores
         result = await db.execute(
