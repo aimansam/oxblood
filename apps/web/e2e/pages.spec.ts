@@ -22,12 +22,12 @@ test('organizations list, search and briefing', async ({ page }) => {
   await signInAsAdmin(page);
   await page.getByRole('navigation', { name: 'Primary' }).getByRole('link', { name: 'Organizations', exact: true }).click();
   await expect(page.getByRole('listitem')).not.toHaveCount(0);
-  await page.getByLabel('Find an organization or CVE').fill('zzzz-no-match');
+  await page.getByLabel('Find an organization').fill('zzzz-no-match');
   await expect(page.getByText('No organizations match your search')).toBeVisible();
-  await page.getByLabel('Find an organization or CVE').fill('');
+  await page.getByLabel('Find an organization').fill('');
   await page.getByRole('listitem').first().getByRole('link').click();
-  await expect(page.getByText('Intended attack path')).toBeVisible();
-  await expect(page.getByText('Range design')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Attack path' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Machines' })).toBeVisible();
 });
 
 test('settings: create and disable a user (admin only tabs)', async ({ page }) => {

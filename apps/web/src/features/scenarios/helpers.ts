@@ -26,7 +26,7 @@ export function scenarioBrief(scenario: Scenario | undefined | null): string | n
 }
 
 export function summary(scenario: Scenario | undefined | null): string {
-  return scenarioBrief(scenario) || 'Exercise briefing has not been documented.';
+  return scenarioBrief(scenario) || 'This scenario has no description yet.';
 }
 
 export function defaultDrillTitle(scenario: Scenario | undefined | null): string {
@@ -68,7 +68,7 @@ export function summaryStats(scenario: Scenario | undefined | null) {
   const assets = (runtime.assets ?? []) as Loose[];
   const objectives = (runtime.objectives ?? {}) as Loose;
   return {
-    assets: assets.reduce((sum, a) => sum + Math.max(1, parseInt(a.count || 1, 10)), 0),
+    machines: assets.reduce((sum, a) => sum + Math.max(1, parseInt(a.count || 1, 10)), 0),
     networks: ((runtime.networks ?? []) as unknown[]).length,
     flags: ((runtime.flags ?? []) as unknown[]).length,
     objectives: ((objectives.red ?? []) as unknown[]).length + ((objectives.blue ?? []) as unknown[]).length,
@@ -104,25 +104,47 @@ export function scenarioVmLabel(scenario: Scenario | undefined | null, role: str
   return asset ? vmLabel(asset, role) : String(role || 'Machine').replace(/_/g, ' ');
 }
 
-/** Network, routing and service-check lines for one attack-path step. */
-export function pathSetup(scenario: Scenario | undefined | null, role: string) {
+const NETWORK_WORDS: Record<string, string> = { dmz: 'DMZ', vpn: 'VPN', lan: 'LAN' };
+
+/** "internal_vlan" -> "Internal network". */
+export function networkName(name: string): string {
+  const words = name.split('_').filter((w) => w && w !== 'vlan').map((w) => NETWORK_WORDS[w] ?? w);
+  const text = [...words, 'network'].join(' ');
+  return text[0].toUpperCase() + text.slice(1);
+}
+
+/** Where one attack-path machine sits, and which other network can reach it. */
+export function pathSetup(scenario: Scenario | undefined | null, role: string): { networks: string; reach: string } {
   const runtime = runtimeSpec(scenario);
   const asset = ((runtime.assets || []) as Row[]).find((row) => row.role === role);
-  if (!asset) return { network: 'Asset not declared', route: '', check: '' };
-  const networks = new Map(((runtime.networks || []) as Row[]).map((row) => [row.name, row]));
+  if (!asset) return { networks: '', reach: '' };
   const names: string[] = asset.networks || [];
-  const network =
-    names
-      .map((name) => {
-        const vlan = networks.get(name)?.vlan_id;
-        return name + (vlan == null ? '' : ` · VLAN ${vlan}`);
-      })
-      .join(', ') || 'No network declared';
   const rules = ((runtime.routing_policy?.rules || []) as Row[]).filter((row) => names.includes(row.to));
-  const route = rules.map((row) => `${row.from} → ${row.to} ${String(row.protocol || '').toUpperCase()} ${(row.ports || []).join('/')}`).join('; ');
-  const probes = ((runtime.validation?.probes || []) as Row[]).filter((row) => row.role === role && ['http_status', 'tcp_connect'].includes(row.type));
-  const check = probes.map((row) => `${row.type === 'http_status' ? 'HTTP' : 'TCP'} :${row.port}`).join(', ');
-  return { network, route, check };
+  const reach = rules.map((row) => `${networkName(row.from)} on ${String(row.protocol || '').toUpperCase()} ${(row.ports || []).join(', ')}`.trim()).join('; ');
+  return { networks: names.map(networkName).join(', '), reach };
+}
+
+/** What a machine runs, from its template name; the template itself when nothing is recognised. */
+export function machineSystem(asset: Row): string {
+  const template = String(asset.template ?? asset.image ?? '');
+  const known: [RegExp, string][] = [[/win2022|win2019|winserver/, 'Windows Server'], [/win11/, 'Windows 11'], [/win10/, 'Windows 10'], [/opnsense/, 'OPNsense firewall'], [/kali/, 'Kali Linux'], [/debian|ubuntu/, 'Linux']];
+  return known.find(([pattern]) => pattern.test(template))?.[1] ?? template;
+}
+
+export const difficultyLabel = (value: string | null | undefined): string => (value ? value[0].toUpperCase() + value.slice(1) : '');
+
+/** 120 -> "2 h", 90 -> "1 h 30 min". */
+export function durationLabel(minutes: number | null | undefined): string {
+  if (!minutes) return '';
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  return [h ? `${h} h` : '', m ? `${m} min` : ''].filter(Boolean).join(' ');
+}
+
+/** Everything a person could be searching for, and none of the field names around it. */
+export function searchText(scenario: Scenario): string {
+  const weak = vulnerabilities(scenario).flatMap((w) => [w.issue, w.detail, ...(Array.isArray(w.cve_ids) ? w.cve_ids : [])]);
+  return [organization(scenario), scenarioName(scenario), scenarioBrief(scenario), ...(scenario.tags ?? []), ...weak].filter(Boolean).join('\n').toLowerCase();
 }
 
 export function playGuide(scenario: Scenario | undefined | null): { red: string[]; blue: string[] } {
@@ -135,8 +157,9 @@ export function sideObjectives(scenario: Scenario | undefined | null, side: 'red
   return Array.isArray(rows) ? rows : [];
 }
 
-export function winCondition(scenario: Scenario | undefined | null, side: 'red' | 'blue'): string | undefined {
-  return ((runtimeSpec(scenario).win_conditions || {})[side] || [])[0];
+export function winConditions(scenario: Scenario | undefined | null, side: 'red' | 'blue'): string[] {
+  const rows = (runtimeSpec(scenario).win_conditions || {})[side];
+  return Array.isArray(rows) ? rows : [];
 }
 
 export function objectiveText(value: string | Row): string {

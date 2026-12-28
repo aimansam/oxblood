@@ -603,6 +603,14 @@ async def get_progress(job_id: str, kind: str = "upload") -> dict[str, Any] | No
     return memory_store.records.get(f"{kind}:{job_id}")
 
 
+def running_scenario_job() -> dict[str, Any] | None:
+    """The scenario install or uninstall that has not finished, if there is one."""
+    for _, record in memory_store.records.with_prefix("scenario:"):
+        if record.get("status") in {"pending", "running"}:
+            return record
+    return None
+
+
 async def list_in_progress() -> list[dict[str, Any]]:
     """All known setup jobs (uploads, templates, baselines), for the wizard's "what's running?" view."""
     out: list[dict[str, Any]] = []

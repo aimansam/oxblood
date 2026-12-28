@@ -50,7 +50,15 @@ export function useScenarioCatalog() {
   });
 }
 
-/** Recent audit events, newest first. */
+/** Which installed scenarios can be played now. Asks Proxmox, so it answers later than the catalog. */
+export function useScenarioReadiness() {
+  return useQuery({
+    queryKey: ['scenarios', 'readiness'],
+    queryFn: async () => unwrap(await api.GET('/api/v1/scenarios/readiness')).items,
+    staleTime: 30_000,
+  });
+}
+
 /** What happened lately across all exercises. */
 export function useActivity(limit: number) {
   return useQuery({

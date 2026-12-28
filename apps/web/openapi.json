@@ -3291,6 +3291,52 @@
         "title": "ScenarioPreflightOut",
         "type": "object"
       },
+      "ScenarioReadiness": {
+        "description": "Whether an exercise with this scenario can be prepared now.",
+        "properties": {
+          "detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Detail"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "status"
+        ],
+        "title": "ScenarioReadiness",
+        "type": "object"
+      },
+      "ScenarioReadinessOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ScenarioReadiness"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "ScenarioReadinessOut",
+        "type": "object"
+      },
       "ScenarioStartRequest": {
         "properties": {
           "duration_limit_minutes": {
@@ -3773,11 +3819,6 @@
               }
             ],
             "title": "Instance"
-          },
-          "remove_templates": {
-            "default": false,
-            "title": "Remove Templates",
-            "type": "boolean"
           }
         },
         "title": "UninstallScenarioRequest",
@@ -8348,6 +8389,55 @@
           }
         },
         "summary": "Import a scenario YAML",
+        "tags": [
+          "scenarios"
+        ]
+      }
+    },
+    "/api/v1/scenarios/readiness": {
+      "get": {
+        "operationId": "scenario_readiness_api_v1_scenarios_readiness_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Oxblood-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Oxblood-Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScenarioReadinessOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Which installed scenarios can be played",
         "tags": [
           "scenarios"
         ]

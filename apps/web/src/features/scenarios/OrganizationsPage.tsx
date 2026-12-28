@@ -1,67 +1,88 @@
-import { Download, Search } from 'lucide-react';
+import { Loader2, Search, Settings2 } from 'lucide-react';
 import { useState } from 'react';
-import { useMe, useScenarioCatalog } from '@/api/hooks';
-import { Button } from '@/components/ui/button';
+import { useMe, useScenarioCatalog, useScenarioReadiness } from '@/api/hooks';
 import { EmptyState } from '@/components/EmptyState';
 import { ErrorNote } from '@/components/ErrorNote';
 import { PageHeader } from '@/components/PageHeader';
+import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
-import { organization, scenarioName } from './helpers';
+import { searchText } from './helpers';
+import { readinessChip } from './install';
 import { ScenarioCard } from './ScenarioCard';
-import { InstallScenarioDialog } from './InstallScenarioDialog';
+import { ScenariosDialog } from './ScenariosDialog';
+import { useScenarioJob } from './useScenarioJob';
 
 export function OrganizationsPage() {
   const { data, isLoading, isError, error, refetch } = useScenarioCatalog();
-  const { data: me } = useMe();
-  const isAdmin = me?.role === 'admin';
-  const [installOpen, setInstallOpen] = useState(false);
+  const readiness = useScenarioReadiness();
+  const isAdmin = useMe().data?.role === 'admin';
+  const { job, running, start } = useScenarioJob(isAdmin);
+  const [manage, setManage] = useState(false);
   const [query, setQuery] = useState('');
   const q = query.trim().toLowerCase();
-  const rows = (data ?? []).filter(
-    (s) => !q || organization(s).toLowerCase().includes(q) || scenarioName(s).toLowerCase().includes(q) || JSON.stringify(s.vulnerabilities ?? []).toLowerCase().includes(q),
-  );
+  const rows = (data ?? []).filter((s) => !q || searchText(s).includes(q));
+  const stateOf = (name: string) => {
+    const found = readiness.data?.find((r) => r.name === name);
+    return found ? readinessChip(found.status) : undefined;
+  };
 
   return (
     <>
       <PageHeader
         title="Organizations"
-        description="Choose an organization to review its attack path and verified weaknesses."
+        description="The companies players attack and defend. Open one to see its machines, attack path and weaknesses."
         actions={
           isAdmin ? (
-            <Button variant="outline" onClick={() => setInstallOpen(true)}>
-              <Download className="mr-1.5 h-4 w-4" /> Install scenario
+            <Button variant="outline" onClick={() => setManage(true)}>
+              <Settings2 className="mr-1.5 h-4 w-4" aria-hidden /> Manage scenarios
             </Button>
           ) : undefined
         }
       />
-      <div className="relative mb-4 max-w-sm">
-        <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
-        <Input className="pl-9" placeholder="Find an organization or CVE" aria-label="Find an organization or CVE" value={query} onChange={(e) => setQuery(e.target.value)} />
-      </div>
-      {isError && <ErrorNote error={error} onRetry={() => refetch()} />}
+      {running && job && (
+        <div role="status" className="mb-4 flex max-w-4xl flex-wrap items-center gap-3 rounded-lg border border-border bg-card px-4 py-3">
+          <Loader2 className="h-4 w-4 shrink-0 animate-spin" aria-hidden />
+          <span className="min-w-0 flex-1">
+            <b className="font-semibold">{job.action === 'uninstall' ? 'Uninstalling' : 'Installing'} {job.title ?? job.scenario}.</b> {job.message}
+          </span>
+          <Button size="sm" variant="outline" onClick={() => setManage(true)}>Details</Button>
+        </div>
+      )}
       {isLoading ? (
         <div className="flex max-w-4xl flex-col gap-3">
           {[0, 1, 2].map((i) => (
             <Skeleton key={i} className="h-32 w-full" />
           ))}
         </div>
-      ) : rows.length === 0 ? (
+      ) : isError && !data ? (
+        <ErrorNote title="The organizations could not be loaded." error={error} onRetry={() => void refetch()} />
+      ) : !data?.length ? (
         <EmptyState
-          title={query ? 'No organizations match your search' : 'No organizations loaded'}
-          hint={query ? 'Try a different name or CVE.' : isAdmin ? 'Install a scenario from the catalog to get started.' : 'Add a scenario YAML and restart the API to load one.'}
-          action={!query && isAdmin ? <Button onClick={() => setInstallOpen(true)}>Install scenario</Button> : undefined}
+          title="No organizations yet"
+          hint={isAdmin ? 'Install a scenario to add its organization.' : 'An admin can add one by installing a scenario.'}
+          action={isAdmin ? <Button onClick={() => setManage(true)}>Manage scenarios</Button> : undefined}
         />
       ) : (
-        <ul className="flex max-w-4xl flex-col gap-3">
-          {rows.map((s) => (
-            <li key={s.id}>
-              <ScenarioCard scenario={s} href={`/organizations/${s.id}`} />
-            </li>
-          ))}
-        </ul>
+        <>
+          <div className="relative mb-4 max-w-sm">
+            <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" aria-hidden />
+            <Input className="pl-9" placeholder="Find by name, topic or weakness" aria-label="Find an organization" value={query} onChange={(e) => setQuery(e.target.value)} />
+          </div>
+          {rows.length === 0 ? (
+            <EmptyState title="No organizations match your search" hint="Try a name, a topic such as “dmz”, or a weakness." action={<Button variant="outline" onClick={() => setQuery('')}>Clear search</Button>} />
+          ) : (
+            <ul className="flex max-w-4xl flex-col gap-3">
+              {rows.map((s) => (
+                <li key={s.id}>
+                  <ScenarioCard scenario={s} href={`/organizations/${s.id}`} state={stateOf(s.name)} />
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
       )}
-      {isAdmin && <InstallScenarioDialog open={installOpen} onOpenChange={setInstallOpen} />}
+      {isAdmin && <ScenariosDialog open={manage} onOpenChange={setManage} job={job} running={running} start={start} />}
     </>
   );
 }

@@ -31,6 +31,7 @@ from app.modules.drills.lock import (
 )
 from app.runners.runner import RunnerError
 from app.runners.runner_base import instance_spec
+from app.services.admin import running_scenario_job
 from app.services.drill_service import (
     create_drill,
     get_drill,
@@ -75,6 +76,21 @@ async def prepare_drill_endpoint(
         )
         if scenario_id is None:
             raise HTTPException(status_code=409, detail="This drill has no scenario to prepare.")
+        scenario = await db.get(catalog_models.Scenario, scenario_id)
+        if scenario is None or scenario.archived_at is not None:
+            raise HTTPException(
+                status_code=409,
+                detail=(
+                    f"{scenario.title if scenario else 'Its scenario'} is not installed any more. "
+                    "An admin can install it again under Organizations."
+                ),
+            )
+        job = running_scenario_job()
+        if job is not None and job.get("scenario") == scenario.name:
+            raise HTTPException(
+                status_code=409,
+                detail=f"{scenario.title} is being installed. Prepare the range once that is done.",
+            )
         if drill.status == DrillStatus.SCHEDULED and env.get("provision_status") in {
             "starting",
             "waiting",

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Scenario } from '@/api/types';
-import { attackPath, defaultDrillTitle, initials, networkRefs, pathSetup, scenarioBrief, scenarioVmLabel, summaryStats, templateRefs, vmLabel } from './helpers';
+import { attackPath, defaultDrillTitle, difficultyLabel, durationLabel, initials, machineSystem, networkName, networkRefs, pathSetup, scenarioBrief, scenarioVmLabel, searchText, summaryStats, templateRefs, vmLabel } from './helpers';
 
 const scenario = {
   id: 1,
@@ -40,8 +40,8 @@ describe('scenario helpers', () => {
       { name: 'dmz', cidr: '', vlan_id: null },
     ]);
   });
-  it('counts assets by their count, and objectives across both sides', () => {
-    expect(summaryStats(scenario)).toEqual({ assets: 5, networks: 2, flags: 2, objectives: 3 });
+  it('counts machines by their count, and objectives across both sides', () => {
+    expect(summaryStats(scenario)).toEqual({ machines: 5, networks: 2, flags: 2, objectives: 3 });
   });
   it('labels counted VMs as a range', () => {
     expect(vmLabel({ vm_name: 'web', count: 3, role: 'web' })).toBe('web01–web03');
@@ -51,8 +51,21 @@ describe('scenario helpers', () => {
   });
   it('describes an attack-path step from the declared setup', () => {
     expect(attackPath(scenario)).toHaveLength(1);
-    expect(pathSetup(scenario, 'kali')).toEqual({ network: 'red · VLAN 230', route: 'red → red TCP 22/80', check: 'TCP :22' });
-    expect(pathSetup(scenario, 'ghost').network).toBe('Asset not declared');
+    expect(pathSetup(scenario, 'kali')).toEqual({ networks: 'Red network', reach: 'Red network on TCP 22, 80' });
+    expect(pathSetup(scenario, 'ghost')).toEqual({ networks: '', reach: '' });
+  });
+
+  it('names networks, systems, difficulty and length in plain words', () => {
+    expect(['internal_vlan', 'dmz', 'public_vlan'].map(networkName)).toEqual(['Internal network', 'DMZ network', 'Public network']);
+    expect(['tpl-win2022-ad-auto', 'tpl-opnsense', 'tpl-debian-base', 'custom'].map((template) => machineSystem({ template }))).toEqual(['Windows Server', 'OPNsense firewall', 'Linux', 'custom']);
+    expect([120, 90, 30, null].map(durationLabel)).toEqual(['2 h', '1 h 30 min', '30 min', '']);
+    expect(difficultyLabel('advanced')).toBe('Advanced');
+  });
+
+  it('searches what a person can read, not the field names', () => {
+    const text = searchText({ ...scenario, tags: ['dmz'], vulnerabilities: [{ asset: 'web', issue: 'Open share', detail: 'No password', cve_ids: ['CVE-2021-44228'] }] } as unknown as Scenario);
+    for (const found of ['bintang', 'file breach', 'dmz', 'open share', 'no password', 'cve-2021-44228']) expect(text).toContain(found);
+    for (const hidden of ['issue', 'asset', 'cve_ids']) expect(text).not.toContain(hidden);
   });
 
   it('returns a brief only when the scenario documents one', () => {

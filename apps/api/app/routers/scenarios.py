@@ -2,6 +2,7 @@
 
 - ``GET  /api/v1/scenarios``         list active scenarios
 - ``POST /api/v1/scenarios``         import a YAML (creates or updates)
+- ``GET  /api/v1/scenarios/readiness`` which installed scenarios can be played (operators)
 - ``GET  /api/v1/scenarios/{name}``  get one scenario by name
 - ``DELETE /api/v1/scenarios/{name}`` soft-delete (set archived_at)
 - ``POST /api/v1/scenarios/{name}/restore`` un-archive
@@ -27,6 +28,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.auth import Role, TokenData, require_role
 from app.core.config import settings
 from app.db import models as db_models
+from app.db.models import AuditAction
 from app.db.session import get_session
 from app.services.dev_scenarios import is_blocked
 from app.services.scenario_sync import (
@@ -35,6 +37,7 @@ from app.services.scenario_sync import (
 from app.services.scenario_sync import (
     _format_checker,  # noqa: F401  -- shared with sync service
 )
+from app.services.scenario_usage import ScenarioInUseError, record_change, require_unused
 
 router = APIRouter()
 
@@ -178,6 +181,45 @@ async def list_scenarios(
     }
 
 
+class ScenarioReadiness(BaseModel):
+    """Whether an exercise with this scenario can be prepared now."""
+
+    name: str
+    status: str
+    detail: str | None = None
+
+
+class ScenarioReadinessOut(BaseModel):
+    items: list[ScenarioReadiness]
+
+
+@router.get(
+    "/readiness",
+    summary="Which installed scenarios can be played",
+    response_model=ScenarioReadinessOut,
+)
+async def scenario_readiness(
+    session: AsyncSession = Depends(get_session),
+    _token: TokenData = Depends(require_role(Role.ADMIN, Role.LEADER)),
+) -> dict:
+    from app.services.pve_setup import list_installable_scenarios
+
+    listed = await list_installable_scenarios(session, refresh=False)
+    return {
+        "items": [
+            {
+                "name": s["name"],
+                "status": s["status"],
+                "detail": listed["templates_error"]
+                if s["status"] == "unknown"
+                else ", ".join(s["templates"]["missing"]) or None,
+            }
+            for s in listed["scenarios"]
+            if s["installed"]
+        ]
+    }
+
+
 @router.get("/{name}", summary="Get one scenario by name")
 async def get_scenario(
     name: str,
@@ -207,6 +249,7 @@ def _refuse_blocked(document: Any) -> None:
 async def import_scenario(
     body: dict,
     session: AsyncSession = Depends(get_session),
+    token: TokenData = Depends(require_role(Role.ADMIN)),
 ) -> dict:
     """Two accepted shapes:
 
@@ -287,13 +330,16 @@ async def import_scenario(
         source_path=source_path,
     )
 
+    action = AuditAction.SCENARIO_UPDATED if row else AuditAction.SCENARIO_CREATED
     if row is None:
         row = db_models.Scenario(name=name, **payload)
         session.add(row)
+        await session.flush()
     else:
         for k, v in payload.items():
             setattr(row, k, v)
         row.archived_at = None  # re-import un-archives
+    record_change(session, action, row, token.sub)
 
     await session.commit()
     await session.refresh(row)
@@ -307,13 +353,19 @@ async def import_scenario(
 async def archive_scenario(
     name: str,
     session: AsyncSession = Depends(get_session),
+    token: TokenData = Depends(require_role(Role.ADMIN)),
 ) -> dict:
     row = (
         await session.execute(select(db_models.Scenario).where(db_models.Scenario.name == name))
     ).scalar_one_or_none()
     if row is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, f"scenario {name!r} not found")
+    try:
+        await require_unused(session, row)
+    except ScenarioInUseError as exc:
+        raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
     row.archived_at = datetime.now(UTC)
+    record_change(session, AuditAction.SCENARIO_DELETED, row, token.sub)
     await session.commit()
     return {"name": row.name, "archived_at": row.archived_at.isoformat()}
 
@@ -322,6 +374,7 @@ async def archive_scenario(
 async def restore_scenario(
     name: str,
     session: AsyncSession = Depends(get_session),
+    token: TokenData = Depends(require_role(Role.ADMIN)),
 ) -> dict:
     row = (
         await session.execute(select(db_models.Scenario).where(db_models.Scenario.name == name))
@@ -330,6 +383,7 @@ async def restore_scenario(
         raise HTTPException(status.HTTP_404_NOT_FOUND, f"scenario {name!r} not found")
     _refuse_blocked(row.spec)
     row.archived_at = None
+    record_change(session, AuditAction.SCENARIO_CREATED, row, token.sub)
     await session.commit()
     await session.refresh(row)
     return _row_to_dict(row)

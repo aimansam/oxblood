@@ -1,9 +1,10 @@
-import { Check, ChevronRight, Network, Server, Target } from 'lucide-react';
+import { Check, ChevronRight, Clock, Gauge, Network, Server, Target } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import type { Scenario } from '@/api/types';
+import { Chip, type Tone } from '@/components/StatusChip';
 import { cn } from '@/lib/utils';
-import { initials, organization, scenarioBrief, scenarioName, summaryStats } from './helpers';
+import { difficultyLabel, durationLabel, initials, organization, scenarioBrief, scenarioName, summaryStats } from './helpers';
 
 /** One scenario card: identity, brief, and resource counts; selectable in the wizard or linked from Organizations. */
 export function ScenarioCard({
@@ -11,11 +12,14 @@ export function ScenarioCard({
   selected = false,
   onSelect,
   href,
+  state,
 }: {
   scenario: Scenario;
   selected?: boolean;
   onSelect?: () => void;
   href?: string;
+  /** Whether it can be played now. */
+  state?: { label: string; tone: Tone };
 }) {
   const org = organization(scenario);
   const title = scenarioName(scenario);
@@ -36,13 +40,16 @@ export function ScenarioCard({
         <span
           className={cn(
             'flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-sm font-extrabold tracking-wide ring-1 ring-inset transition-colors',
-            selected ? 'bg-primary text-primary-foreground ring-primary' : 'bg-primary/10 text-primary ring-primary/20',
+            selected ? 'bg-primary text-primary-foreground ring-primary' : 'bg-primary/10 text-foreground ring-primary/20',
           )}
         >
           {initials(scenario)}
         </span>
         <span className="min-w-0 flex-1">
-          <span className="block truncate text-sm font-semibold sm:text-base">{org}</span>
+          <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <span className="min-w-0 truncate text-sm font-semibold sm:text-base">{org}</span>
+            {state && <Chip {...state} />}
+          </span>
           {subtitle && <span className="block truncate text-xs text-muted-foreground">{subtitle}</span>}
           {brief && <span className="mt-1.5 line-clamp-2 text-xs leading-5 text-muted-foreground sm:text-sm">{brief}</span>}
         </span>
@@ -66,9 +73,11 @@ export function ScenarioCard({
         )}
       </span>
       <span className="flex flex-wrap items-center gap-2 border-t border-border/70 pt-3">
-        <ScenarioStat icon={<Server className="h-3.5 w-3.5" aria-hidden />} value={stats.assets} label="assets" />
+        <ScenarioStat icon={<Server className="h-3.5 w-3.5" aria-hidden />} value={stats.machines} label="machines" />
         <ScenarioStat icon={<Network className="h-3.5 w-3.5" aria-hidden />} value={stats.networks} label="networks" />
         <ScenarioStat icon={<Target className="h-3.5 w-3.5" aria-hidden />} value={stats.objectives} label="objectives" />
+        {scenario.difficulty && <ScenarioStat icon={<Gauge className="h-3.5 w-3.5" aria-hidden />} value={difficultyLabel(scenario.difficulty)} />}
+        {scenario.duration_min && <ScenarioStat icon={<Clock className="h-3.5 w-3.5" aria-hidden />} value={durationLabel(scenario.duration_min)} />}
       </span>
     </>
   );
@@ -87,7 +96,7 @@ export function ScenarioCard({
   );
 }
 
-function ScenarioStat({ icon, value, label }: { icon: ReactNode; value: number; label: string }) {
+function ScenarioStat({ icon, value, label }: { icon: ReactNode; value: number | string; label?: string }) {
   return (
     <span className="inline-flex items-center gap-1.5 rounded-md bg-muted/60 px-2 py-1 text-xs text-muted-foreground">
       {icon}

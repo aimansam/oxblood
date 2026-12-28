@@ -383,7 +383,7 @@ export function CreateWizard({ open, initialScenarioId, onOpenChange }: Props) {
 
 function CatalogStep({ scenarios, loading, selected, onSelect }: { scenarios: Scenario[]; loading: boolean; selected: number | null; onSelect: (id: number) => void }) {
   if (loading) return <p className="text-muted-foreground">Loading organizations…</p>;
-  if (!scenarios.length) return <p className="text-muted-foreground">No scenarios are loaded. Add a scenario YAML and restart the API.</p>;
+  if (!scenarios.length) return <p className="text-muted-foreground">No organizations are installed yet. Add one under Organizations, Manage scenarios.</p>;
   return (
     <div className="flex flex-col gap-3" role="listbox" aria-label="Organizations">
       {scenarios.map((s) => (

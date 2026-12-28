@@ -1622,6 +1622,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/scenarios/readiness": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Which installed scenarios can be played */
+        get: operations["scenario_readiness_api_v1_scenarios_readiness_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/scenarios/{name}": {
         parameters: {
             query?: never;
@@ -4284,6 +4301,23 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
+        /**
+         * ScenarioReadiness
+         * @description Whether an exercise with this scenario can be prepared now.
+         */
+        ScenarioReadiness: {
+            /** Detail */
+            detail?: string | null;
+            /** Name */
+            name: string;
+            /** Status */
+            status: string;
+        };
+        /** ScenarioReadinessOut */
+        ScenarioReadinessOut: {
+            /** Items */
+            items: components["schemas"]["ScenarioReadiness"][];
+        };
         /** ScenarioStartRequest */
         ScenarioStartRequest: {
             /** Duration Limit Minutes */
@@ -4494,11 +4528,6 @@ export interface components {
         UninstallScenarioRequest: {
             /** Instance */
             instance?: number | null;
-            /**
-             * Remove Templates
-             * @default false
-             */
-            remove_templates: boolean;
         };
         /** UpdateChanges */
         UpdateChanges: {
@@ -7123,6 +7152,37 @@ export interface operations {
                     "application/json": {
                         [key: string]: unknown;
                     };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    scenario_readiness_api_v1_scenarios_readiness_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Oxblood-Token"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScenarioReadinessOut"];
                 };
             };
             /** @description Validation Error */

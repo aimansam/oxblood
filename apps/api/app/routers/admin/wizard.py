@@ -37,6 +37,7 @@ from app.services.proxmox import (
     clear_cache as clear_proxmox_cache,
 )
 from app.services.range_machines import registered_vmids
+from app.services.scenario_usage import ScenarioInUseError, require_not_running, require_unused
 
 log = structlog.get_logger()
 
@@ -108,7 +109,6 @@ class BuildBaselinesRequest(BaseModel):
 
 
 class UninstallScenarioRequest(BaseModel):
-    remove_templates: bool = False
     instance: int | None = None
 
 
@@ -147,96 +147,82 @@ async def _build_baselines_bg(
         log.error("baseline_build_failed", scenario_id=scenario_id, exc=str(exc))
 
 
-async def _install_scenario_bg(scenario_name: str, actor: str, job_id: str) -> None:
-    """Background: sync a scenario, bake/verify templates, build baselines."""
-    from app.db.session import get_sessionmaker
-    from app.services import pve_setup
+async def _start_scenario_job(name: str, title: str, action: str) -> str:
+    """Reserve the one install/uninstall slot, or say what holds it.
 
-    async def _write(step: str, message: str, job_status: str = "running", **extra: Any) -> None:
-        await admin_svc.set_job_progress(
-            "scenario",
-            job_id,
-            {
-                "job_id": job_id,
-                "scenario": scenario_name,
-                "action": "install",
-                "step": step,
-                "message": message,
-                "status": job_status,
-                **extra,
-            },
+    Two at once would build and delete the same machines. Nothing is awaited between the check and
+    the reservation, so two requests cannot both pass.
+    """
+    running = admin_svc.running_scenario_job()
+    if running is not None:
+        doing = "uninstalled" if running.get("action") == "uninstall" else "installed"
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"{running.get('title') or running.get('scenario')} is being {doing}. "
+            "Wait until it finishes.",
         )
-
-    await _write("queued", f"Queued — installing {scenario_name}…")
-    try:
-        sm = get_sessionmaker()
-        async with sm() as session:
-            result = await pve_setup.install_scenario(
-                session,
-                scenario_name,
-                progress=_write,
-                actor=actor,
-            )
-        await _write(
-            "done",
-            f"Scenario {scenario_name} installed.",
-            "done",
-            result=result,
-            warnings=result.get("warnings") or [],
-        )
-    except Exception as exc:  # noqa: BLE001
-        await _write("error", str(exc), "error")
-        log.error("scenario_install_failed", scenario=scenario_name, exc=str(exc))
+    job_id = str(_uuid.uuid4())
+    await _write_scenario_job(job_id, name, title, action, "queued", "Starting…", "pending")
+    return job_id
 
 
-async def _uninstall_scenario_bg(
-    scenario_name: str,
-    actor: str,
+async def _write_scenario_job(
     job_id: str,
-    remove_templates: bool,
-    instance: int | None,
+    name: str,
+    title: str,
+    action: str,
+    step: str,
+    message: str,
+    job_status: str = "running",
+    **extra: Any,
 ) -> None:
-    """Background: uninstall a scenario (baselines, archive, optional templates)."""
+    await admin_svc.set_job_progress(
+        "scenario",
+        job_id,
+        {
+            "job_id": job_id,
+            "scenario": name,
+            "title": title,
+            "action": action,
+            "step": step,
+            "message": message,
+            "status": job_status,
+            **extra,
+        },
+    )
+
+
+async def _scenario_job_bg(
+    job_id: str, name: str, title: str, action: str, actor: str, instance: int | None = None
+) -> None:
+    """Background: install (templates, catalog, saved machines) or uninstall one scenario."""
     from app.db.session import get_sessionmaker
     from app.services import pve_setup
 
     async def _write(step: str, message: str, job_status: str = "running", **extra: Any) -> None:
-        await admin_svc.set_job_progress(
-            "scenario",
-            job_id,
-            {
-                "job_id": job_id,
-                "scenario": scenario_name,
-                "action": "uninstall",
-                "actor": actor,
-                "step": step,
-                "message": message,
-                "status": job_status,
-                **extra,
-            },
-        )
+        await _write_scenario_job(job_id, name, title, action, step, message, job_status, **extra)
 
-    await _write("queued", f"Queued — uninstalling {scenario_name}…")
     try:
-        sm = get_sessionmaker()
-        async with sm() as session:
-            result = await pve_setup.uninstall_scenario(
-                session,
-                scenario_name,
-                progress=_write,
-                remove_templates=remove_templates,
-                instance=instance,
-            )
-        await _write(
-            "done",
-            f"Scenario {scenario_name} uninstalled.",
-            "done",
-            result=result,
-            warnings=result.get("warnings") or [],
-        )
+        async with get_sessionmaker()() as session:
+            if action == "install":
+                result = await pve_setup.install_scenario(
+                    session, name, progress=_write, actor=actor
+                )
+            else:
+                result = await pve_setup.uninstall_scenario(
+                    session, name, progress=_write, actor=actor, instance=instance
+                )
+        warnings = result.get("warnings") or []
+        done = f"{title} is {action}ed."
+        if warnings:
+            done = f"{title} is installed, but its exercises will start slowly."
+        await _write("done", done, "done", result=result, warnings=warnings)
     except Exception as exc:  # noqa: BLE001
         await _write("error", str(exc), "error")
-        log.error("scenario_uninstall_failed", scenario=scenario_name, exc=str(exc))
+        log.error("scenario_job_failed", action=action, scenario=name, exc=str(exc))
+    except BaseException:  # the server is stopping: do not leave the slot taken
+        await _write("error", "The server was stopped before this finished.", "error")
+        raise
 
 
 @router.get(
@@ -525,6 +511,7 @@ async def list_installable_scenarios(
 async def install_scenario(
     scenario_name: str,
     background_tasks: BackgroundTasks,
+    db: AsyncSession = Depends(get_session),
     token: TokenData = Depends(current_token),
 ) -> dict[str, Any]:
     from app.services import pve_setup
@@ -535,13 +522,23 @@ async def install_scenario(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail="scenario files are invalid: " + "; ".join(errors),
         )
-    if scenario_name not in {scenario.name for scenario in catalog}:
+    info = next((scenario for scenario in catalog if scenario.name == scenario_name), None)
+    if info is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"scenario {scenario_name!r} not found under scenarios/",
         )
-    job_id = str(_uuid.uuid4())
-    background_tasks.add_task(_install_scenario_bg, scenario_name, token.sub, job_id)
+    row = (
+        await db.execute(select(db_models.Scenario).where(db_models.Scenario.name == scenario_name))
+    ).scalar_one_or_none()
+    if row is not None and row.archived_at is None:
+        try:
+            await require_not_running(db, row)
+        except ScenarioInUseError as exc:
+            raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
+    title = info.title or info.name
+    job_id = await _start_scenario_job(scenario_name, title, "install")
+    background_tasks.add_task(_scenario_job_bg, job_id, scenario_name, title, "install", token.sub)
     return {
         "job_id": job_id,
         "scenario": scenario_name,
@@ -565,20 +562,24 @@ async def uninstall_scenario(
     row = (
         await db.execute(select(db_models.Scenario).where(db_models.Scenario.name == scenario_name))
     ).scalar_one_or_none()
-    if row is None:
+    if row is None or row.archived_at is not None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"scenario {scenario_name!r} is not installed",
         )
-    request = body or UninstallScenarioRequest()
-    job_id = str(_uuid.uuid4())
+    try:
+        await require_unused(db, row)
+    except ScenarioInUseError as exc:
+        raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
+    job_id = await _start_scenario_job(scenario_name, row.title, "uninstall")
     background_tasks.add_task(
-        _uninstall_scenario_bg,
-        scenario_name,
-        token.sub,
+        _scenario_job_bg,
         job_id,
-        request.remove_templates,
-        request.instance,
+        scenario_name,
+        row.title,
+        "uninstall",
+        token.sub,
+        (body or UninstallScenarioRequest()).instance,
     )
     return {
         "job_id": job_id,

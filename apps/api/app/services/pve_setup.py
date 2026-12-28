@@ -15,6 +15,7 @@ install and are reported as manual unless the caller explicitly opts in.
 from __future__ import annotations
 
 import asyncio
+import logging
 import os
 import shlex
 import shutil
@@ -35,12 +36,21 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.db import models
+from app.db.models import AuditAction
 from app.runners.real_adapter_core import _is_missing_vm_error
 from app.services import admin as admin_svc
 from app.services import proxmox as proxmox_svc
 from app.services.dev_scenarios import is_blocked
 from app.services.scenario_sync import sync_files
+from app.services.scenario_usage import (
+    exercises_using,
+    record_change,
+    require_not_running,
+    require_unused,
+)
 from app.services.vm_owner import load_mark, refuse_protected_vm
+
+log = logging.getLogger(__name__)
 
 DEFAULT_TEMPLATE_RAM_MB = 2048
 DEFAULT_TEMPLATE_DISK_GB = 20
@@ -1108,6 +1118,7 @@ def build_scenario_install_states(
     *,
     templates_error: str | None = None,
     instance: int = 1,
+    exercises: dict[int, list[dict[str, Any]]] | None = None,
 ) -> list[dict[str, Any]]:
     """Build the per-scenario install status shown on the web install page."""
     present = set(present_templates or [])
@@ -1173,7 +1184,9 @@ def build_scenario_install_states(
             status_value = "available"
         elif update_available:
             status_value = "update_available"
-        elif templates_error is not None or not templates_ready:
+        elif templates_error is not None or present_templates is None:
+            status_value = "unknown"  # Proxmox did not answer: that is not "missing"
+        elif not templates_ready:
             status_value = "needs_templates"
         elif auto_baseline and baseline_state != "ready":
             status_value = "needs_baselines"
@@ -1203,6 +1216,7 @@ def build_scenario_install_states(
                 "baselines": {"state": baseline_state, "detail": baseline_detail},
                 "ready": ready,
                 "status": status_value,
+                "exercises": (exercises or {}).get(getattr(db_row, "id", 0), []),
                 "vm_count": capacity["vm_count"],
                 "storage_estimate_gb": round(capacity["storage_bytes"] / 1024**3, 1),
             }
@@ -1210,11 +1224,32 @@ def build_scenario_install_states(
     return states
 
 
+def proxmox_problem(exc: Exception) -> str:
+    """Why Proxmox could not be asked, in words an admin can act on."""
+    if isinstance(exc, proxmox_svc.ProxmoxNotConfiguredError):
+        return "Proxmox is not set up yet. Add it under Settings, Proxmox."
+    log.warning("proxmox.unavailable error=%s: %s", type(exc).__name__, exc)
+    return "Proxmox did not answer. Check that the host is on, then try again."
+
+
+def _present_templates(refresh: bool) -> tuple[str, set[str]]:
+    """The node and the names of its templates. Blocks; call it in a thread."""
+    client = proxmox_svc.get_proxmox_client()
+    node = _configured_or_online_node(client)
+    if not node:
+        raise RuntimeError("no online PVE node determined")
+    if refresh:
+        proxmox_svc.clear_cache()
+    records = proxmox_svc.list_templates(node)
+    return node, {str(item.get("name")) for item in records if item.get("name")}
+
+
 async def list_installable_scenarios(
     session: AsyncSession,
     *,
     manifest_file: str | Path | None = None,
     scenarios_dir: str | Path | None = None,
+    refresh: bool = True,
 ) -> dict[str, Any]:
     errors: list[str] = []
     try:
@@ -1227,19 +1262,15 @@ async def list_installable_scenarios(
     scenario_rows = (await session.execute(select(models.Scenario))).scalars().all()
     db_scenarios = {str(row.name): row for row in scenario_rows}
     baseline_rows = (await session.execute(select(models.SnapshotBaseline))).scalars().all()
+    exercises = await exercises_using(session)
 
     present: list[str] | None = None
     templates_error: str | None = None
     try:
-        client = proxmox_svc.get_proxmox_client()
-        node = _configured_or_online_node(client)
-        if not node:
-            raise RuntimeError("no online PVE node determined")
-        proxmox_svc.clear_cache()
-        records = proxmox_svc.list_templates(node)
-        present = sorted({str(item.get("name")) for item in records if item.get("name")})
+        _node, names = await asyncio.to_thread(_present_templates, refresh)
+        present = sorted(names)
     except Exception as exc:  # noqa: BLE001
-        templates_error = f"{type(exc).__name__}: {exc}"
+        templates_error = proxmox_problem(exc)
 
     states = build_scenario_install_states(
         catalog,
@@ -1248,6 +1279,7 @@ async def list_installable_scenarios(
         manifest_by_name,
         present,
         templates_error=templates_error,
+        exercises=exercises,
     )
     return {
         "scenarios": states,
@@ -1284,32 +1316,27 @@ async def install_scenario(
     if scenario is None:
         raise ValueError(f"scenario {scenario_name!r} not found under scenarios/")
 
-    await _emit("sync", f"Syncing {scenario.path.name} into the scenario catalog...")
-    sync_report = await sync_files(session, [scenario.path], archive_missing=False)
-    if sync_report.skipped:
-        reason = sync_report.skipped[0].error or "validation failed"
-        raise RuntimeError(f"scenario sync failed: {reason}")
-    row = (
+    known = (
         await session.execute(select(models.Scenario).where(models.Scenario.name == scenario.name))
     ).scalar_one_or_none()
-    if row is None or row.archived_at is not None:
-        raise RuntimeError(f"scenario {scenario.name!r} could not be activated in the DB")
+    was_installed = known is not None and known.archived_at is None
+    if known is not None and was_installed:
+        await require_not_running(session, known)
 
-    await _emit("templates", "Checking required templates...")
-    client = proxmox_svc.get_proxmox_client()
-    node = _configured_or_online_node(client)
-    if not node:
-        raise RuntimeError("no online PVE node determined")
-    proxmox_svc.clear_cache()
-    records = proxmox_svc.list_templates(node)
-    present = {str(item.get("name")) for item in records if item.get("name")}
+    # Templates come first: a scenario joins the catalog only once its machines can be made.
+    await _emit("templates", "Checking the machine templates in Proxmox…")
+    try:
+        node, present = await asyncio.to_thread(_present_templates, True)
+    except Exception as exc:  # noqa: BLE001
+        raise RuntimeError(proxmox_problem(exc)) from exc
     required = sorted(derive_template_requirements([scenario]))
     missing = [name for name in required if name not in present]
     auto_missing = [name for name in missing if manifest_by_name.get(name, {}).get("auto_bake")]
     manual_missing = [name for name in missing if name not in auto_missing]
     if manual_missing:
         raise RuntimeError(
-            "manual templates required before this scenario can run: " + ", ".join(manual_missing)
+            "These machine templates have to be made in Proxmox by hand first: "
+            + ", ".join(manual_missing)
         )
 
     baked: list[dict[str, Any]] = []
@@ -1320,7 +1347,7 @@ async def install_scenario(
 
     try:
         for name in auto_missing:
-            await _emit("bake", f"Baking missing template {name}...")
+            await _emit("bake", f"Making the machine template {name}…")
             result = await bake_template(
                 manifest_by_name[name],
                 node=node,
@@ -1342,7 +1369,7 @@ async def install_scenario(
             await asyncio.gather(*pending, return_exceptions=True)
             pending.clear()
 
-    await _emit("verify", "Verifying required templates...")
+    await _emit("verify", "Checking the machine templates…")
     verification = await verify_templates(
         manifest_file=manifest_file,
         scenarios_dir=scenarios_dir,
@@ -1351,14 +1378,32 @@ async def install_scenario(
     bad = [item for item in verification if not item.get("ok")]
     if bad:
         raise RuntimeError(
-            "template verification failed: "
+            "Some machine templates have a problem: "
             + "; ".join(f"{item.get('name')}: {item.get('detail')}" for item in bad)
         )
+
+    await _emit("sync", "Adding it to the organizations…")
+    sync_report = await sync_files(session, [scenario.path], archive_missing=False, install=True)
+    if sync_report.skipped:
+        reason = sync_report.skipped[0].error or "validation failed"
+        raise RuntimeError(f"The scenario file is not valid: {reason}")
+    row = (
+        await session.execute(select(models.Scenario).where(models.Scenario.name == scenario.name))
+    ).scalar_one_or_none()
+    if row is None or row.archived_at is not None:
+        raise RuntimeError(f"{scenario.title} could not be added.")
+    record_change(
+        session,
+        AuditAction.SCENARIO_UPDATED if was_installed else AuditAction.SCENARIO_CREATED,
+        row,
+        actor,
+    )
+    await session.commit()
 
     warnings: list[str] = []
     baseline_result: dict[str, Any] = {"state": "not_required", "built": False}
     if scenario_auto_baseline(scenario):
-        await _emit("baselines", "Checking snapshot baselines...")
+        await _emit("baselines", "Checking its saved machines…")
         existing = list(
             (
                 await session.execute(
@@ -1379,30 +1424,37 @@ async def install_scenario(
         }
         if existing and expected <= ready_roles:
             baseline_result = {"state": "ready", "built": False}
-            await _emit("baselines", "Snapshot baselines are already ready.")
-        elif existing:
-            baseline_result = {"state": "stale", "built": False}
-            message = (
-                "existing snapshot baselines are stale or incomplete; retire/rebuild "
-                "them with scripts/pve_setup.sh baselines --retire-stale"
-            )
-            warnings.append(message)
-            await _emit("baselines", message)
+            await _emit("baselines", "The saved machines are up to date.")
         else:
-            capacity = baseline_capacity_check(scenario, manifest_by_name)
+            capacity = await asyncio.to_thread(baseline_capacity_check, scenario, manifest_by_name)
+            if existing and capacity.get("memory_ok"):
+                # Saved machines of another version are never used again, and a new set can only
+                # be saved once they are gone. Their disk space counts towards the new ones.
+                await _emit("baselines", "Removing the old saved machines…")
+                try:
+                    names = {scenario.name}
+                    await retire_baselines(session, scenario_names=names, only_stale=True)
+                    await retire_baselines(session, scenario_names=names, instance=instance)
+                    capacity = await asyncio.to_thread(
+                        baseline_capacity_check, scenario, manifest_by_name
+                    )
+                except Exception as exc:  # noqa: BLE001
+                    log.error("scenario_install.retire_failed", exc_info=exc)
+                    detail = f"the old ones could not be removed ({exc})"
+                    capacity = {"ok": False, "detail": detail}
             if not capacity.get("ok"):
                 baseline_result = {
                     "state": "blocked",
                     "built": False,
                     "detail": capacity.get("detail"),
                 }
-                message = f"baseline build skipped: {capacity.get('detail')}"
+                message = f"Its machines were not saved: {capacity.get('detail')}."
                 warnings.append(message)
                 await _emit("baselines", message)
             else:
                 await _emit(
                     "baselines",
-                    f"Cloning, seeding and snapshotting {len(expected)} VM(s)...",
+                    f"Building and saving {len(expected)} machines…",
                 )
                 from app.runners.runner import build_runner
 
@@ -1422,13 +1474,14 @@ async def install_scenario(
                     if not done:
                         await _emit(
                             "baselines",
-                            "Building snapshot baselines "
-                            f"({int(time.monotonic() - started_at)}s elapsed)...",
+                            f"Building and saving {len(expected)} machines "
+                            f"({_elapsed(time.monotonic() - started_at)} so far)…",
                         )
                 try:
                     built = task.result()
                 except Exception as exc:  # noqa: BLE001
-                    message = f"baseline build failed: {type(exc).__name__}: {exc}"
+                    log.error("scenario_install.save_failed", exc_info=exc)
+                    message = f"Its machines could not be saved: {exc}"
                     warnings.append(message)
                     baseline_result = {
                         "state": "error",
@@ -1451,7 +1504,7 @@ async def install_scenario(
                     }
                     await _emit(
                         "baselines",
-                        f"Snapshot baselines built ({len(built)} VM(s)).",
+                        f"{len(built)} machines saved.",
                     )
 
     return {
@@ -1467,18 +1520,9 @@ async def install_scenario(
     }
 
 
-def templates_from_spec(spec_doc: dict[str, Any] | None) -> set[str]:
-    """Extract template names from a scenario document/spec mapping."""
-    if not isinstance(spec_doc, dict):
-        return set()
-    exercise = spec_doc.get("spec")
-    if not isinstance(exercise, dict):
-        exercise = spec_doc
-    templates: set[str] = set()
-    for asset in exercise.get("assets") or []:
-        if isinstance(asset, dict) and asset.get("template"):
-            templates.add(str(asset["template"]))
-    return templates
+def _elapsed(seconds: float) -> str:
+    minutes, rest = divmod(int(seconds), 60)
+    return f"{minutes} min {rest} s" if minutes else f"{rest} s"
 
 
 def _delete_pve_vm(client: Any, node: str, vmid: int) -> str:
@@ -1506,11 +1550,13 @@ async def uninstall_scenario(
     scenario_name: str,
     *,
     progress: Callable[[str, str], Any] | None = None,
-    remove_templates: bool = False,
+    actor: str = "admin",
     instance: int | None = None,
-    manifest_file: str | Path | None = None,
 ) -> dict[str, Any]:
-    """Uninstall a scenario: retire baselines, archive it, optionally drop templates."""
+    """Uninstall a scenario: remove its saved machines and archive it.
+
+    Machine templates stay: other installs on the same Proxmox host may use them too.
+    """
 
     async def _emit(step: str, message: str) -> None:
         if progress is not None:
@@ -1522,44 +1568,9 @@ async def uninstall_scenario(
     if row is None:
         raise ValueError(f"scenario {scenario_name!r} is not installed")
 
-    active_runs = (
-        (
-            await session.execute(
-                select(models.Run.id).where(
-                    models.Run.scenario_id == row.id,
-                    models.Run.status.in_([models.RunStatus.PENDING, models.RunStatus.RUNNING]),
-                )
-            )
-        )
-        .scalars()
-        .all()
-    )
-    if active_runs:
-        raise RuntimeError(
-            f"cannot uninstall {scenario_name!r}: {len(active_runs)} active run(s) use it"
-        )
-    from app.db.models_drill import Drill, DrillStatus
+    await require_unused(session, row)
 
-    active_drills = (
-        (
-            await session.execute(
-                select(Drill.id).where(
-                    Drill.scenario_id == row.id,
-                    Drill.status.in_([DrillStatus.ACTIVE, DrillStatus.PAUSED]),
-                    Drill.deleted_at.is_(None),
-                )
-            )
-        )
-        .scalars()
-        .all()
-    )
-    if active_drills:
-        raise RuntimeError(
-            f"cannot uninstall {scenario_name!r}: {len(active_drills)} active exercise(s) use it"
-        )
-
-    row_spec = row.spec
-    await _emit("baselines", "Stopping and removing snapshot baselines...")
+    await _emit("baselines", "Removing its saved machines from Proxmox…")
     retired = await retire_baselines(
         session,
         scenario_names={scenario_name},
@@ -1567,79 +1578,17 @@ async def uninstall_scenario(
         instance=instance,
     )
 
-    await _emit("archive", "Removing scenario from the active catalog...")
+    await _emit("archive", "Taking it off the organizations…")
     row.archived_at = datetime.now(UTC)
+    record_change(session, AuditAction.SCENARIO_DELETED, row, actor)
     await session.commit()
-
-    warnings: list[str] = []
-    removed_templates: list[dict[str, Any]] = []
-    if remove_templates:
-        await _emit("templates", "Removing templates only used by this scenario...")
-        try:
-            manifest_by_name = manifest_index(load_manifest(manifest_file))
-        except Exception as exc:  # noqa: BLE001
-            manifest_by_name = {}
-            warnings.append(f"could not load template manifest: {exc}")
-        other_rows = (
-            (
-                await session.execute(
-                    select(models.Scenario).where(
-                        models.Scenario.archived_at.is_(None),
-                        models.Scenario.id != row.id,
-                    )
-                )
-            )
-            .scalars()
-            .all()
-        )
-        other_templates: set[str] = set()
-        for other in other_rows:
-            other_templates |= templates_from_spec(other.spec)
-        own_templates = templates_from_spec(row_spec)
-        candidates = sorted(
-            name
-            for name in own_templates - other_templates
-            if manifest_by_name.get(name, {}).get("auto_bake")
-        )
-        if candidates:
-            try:
-                client = proxmox_svc.get_proxmox_client()
-                node = _configured_or_online_node(client)
-                if not node:
-                    raise RuntimeError("no online PVE node determined")
-                proxmox_svc.clear_cache()
-                records = proxmox_svc.list_templates(node)
-                by_name = {
-                    str(record.get("name")): record
-                    for record in records
-                    if record.get("template") and record.get("name")
-                }
-                for name in candidates:
-                    record = by_name.get(name)
-                    if record is None:
-                        continue
-                    vmid = int(record["vmid"])
-                    try:
-                        state = _delete_pve_vm(client, node, vmid)
-                        removed_templates.append({"name": name, "vmid": vmid, "state": state})
-                    except Exception as exc:  # noqa: BLE001
-                        warnings.append(f"could not remove template {name}: {exc}")
-            except Exception as exc:  # noqa: BLE001
-                warnings.append(f"could not remove templates: {exc}")
-        await _emit(
-            "templates",
-            f"Removed {len(removed_templates)} template(s)."
-            if removed_templates
-            else "No exclusive templates to remove.",
-        )
 
     return {
         "name": scenario_name,
         "installed": False,
         "archived": True,
         "baselines_removed": retired,
-        "templates_removed": removed_templates,
-        "warnings": warnings,
+        "warnings": [],
     }
 
 
@@ -1815,16 +1764,17 @@ def baseline_capacity_check(
     problems = []
     if not memory_ok:
         problems.append(
-            f"needs {cap['memory_bytes'] / 1024**3:.1f} GiB RAM, "
-            f"{available / 1024**3:.1f} GiB available"
+            f"they need {cap['memory_bytes'] / 1024**3:.1f} GiB of memory and "
+            f"{available / 1024**3:.1f} GiB is free"
         )
     if not storage_ok:
         problems.append(
-            f"needs {cap['storage_bytes'] / 1024**3:.1f} GiB on {clone_storage}, "
-            f"{free / 1024**3:.1f} GiB free"
+            f"they need {cap['storage_bytes'] / 1024**3:.1f} GiB on {clone_storage} and "
+            f"{free / 1024**3:.1f} GiB is free"
         )
     return {
         "ok": not problems,
+        "memory_ok": memory_ok,
         "node": node,
         "memory_needed_bytes": cap["memory_bytes"],
         "memory_available_bytes": available,
@@ -1892,7 +1842,7 @@ async def retire_baselines(
     for baseline, _scenario in targets:
         vm = client.nodes(str(baseline.pve_node)).qemu(int(baseline.pve_vmid))
         try:
-            config = vm.config.get()
+            config = await asyncio.to_thread(vm.config.get)
         except Exception as exc:  # noqa: BLE001
             if not _is_missing_vm_error(exc):
                 raise
@@ -1902,28 +1852,7 @@ async def retire_baselines(
     for baseline, scenario in targets:
         vmid = int(baseline.pve_vmid)
         node = str(baseline.pve_node)
-        vm_state = "deleted"
-        try:
-            current = client.nodes(node).qemu(vmid).status.current.get() or {}
-            if str(current.get("status") or "") == "running":
-                try:
-                    client.nodes(node).qemu(vmid).status.stop.post()
-                    deadline = time.monotonic() + 60
-                    while time.monotonic() < deadline:
-                        current = client.nodes(node).qemu(vmid).status.current.get() or {}
-                        if str(current.get("status") or "") == "stopped":
-                            break
-                        await asyncio.sleep(1)
-                except Exception as exc:  # noqa: BLE001
-                    if "does not exist" not in str(exc).lower():
-                        raise
-            _wait_task(client, node, client.nodes(node).qemu(vmid).delete())
-        except Exception as exc:  # noqa: BLE001
-            message = str(exc).lower()
-            if "does not exist" in message or "no such" in message or "not found" in message:
-                vm_state = "missing"
-            else:
-                raise
+        vm_state = await asyncio.to_thread(_delete_pve_vm, client, node, vmid)
         await session.delete(baseline)
         await session.commit()
         retired.append(
@@ -2142,6 +2071,15 @@ touch {BAKE_MARKER}
     return iso_path
 
 
+async def _pve_task(client: Any, node: str, start: Callable[[], Any]) -> None:
+    """Start a Proxmox task and wait for it in a thread, so the server keeps answering."""
+    await asyncio.to_thread(lambda: _wait_task(client, node, start()))
+
+
+def _vm_status(client: Any, node: str, vmid: int) -> str:
+    return str((client.nodes(node).qemu(vmid).status.current.get() or {}).get("status") or "")
+
+
 async def bake_template(
     entry: dict[str, Any],
     *,
@@ -2162,7 +2100,7 @@ async def bake_template(
             log(message)
 
     client = proxmox_svc.get_proxmox_client()
-    existing_vmid = _find_template(client, name)
+    existing_vmid = await asyncio.to_thread(_find_template, client, name)
     if existing_vmid is not None and not force:
         return {
             "name": name,
@@ -2190,7 +2128,7 @@ async def bake_template(
 
     if existing_vmid is not None and force:
         _log(f"deleting existing template {name} (vmid={existing_vmid})")
-        _wait_task(client, node, client.nodes(node).qemu(existing_vmid).delete())
+        await _pve_task(client, node, lambda: client.nodes(node).qemu(existing_vmid).delete())
         await asyncio.sleep(2)
 
     image_path = await ensure_cloud_image(entry)
@@ -2200,7 +2138,9 @@ async def bake_template(
         )
     _log(f"using cloud image {image_path}")
 
-    image_volid = _find_storage_volume(client, node, upload_storage, "import", image_path.name)
+    image_volid = await asyncio.to_thread(
+        _find_storage_volume, client, node, upload_storage, "import", image_path.name
+    )
     if image_volid is None:
         _log(f"uploading {image_path.name} to {upload_storage}...")
         progress = await admin_svc.upload_qcow2(
@@ -2220,7 +2160,9 @@ async def bake_template(
     vmid: int | None = None
     vm_created = False
     with tempfile.TemporaryDirectory(prefix="oxblood-bake-") as tmp:
-        iso_local = build_seed_iso(Path(tmp), template=name, packages=packages)
+        iso_local = await asyncio.to_thread(
+            build_seed_iso, Path(tmp), template=name, packages=packages
+        )
         iso_filename = f"{BAKE_VM_PREFIX}{name}-{uuid.uuid4().hex[:8]}.iso"
         _log(f"uploading cloud-init seed ISO to {upload_storage}...")
         progress = await admin_svc.upload_qcow2(
@@ -2235,13 +2177,13 @@ async def bake_template(
         seed_volid = progress.result_volid
 
     try:
-        vmid = int(client.cluster.nextid.get())
+        vmid = int(await asyncio.to_thread(client.cluster.nextid.get))
         vm_name = f"{BAKE_VM_PREFIX}{name}"
         _log(f"creating bake VM {vm_name} (vmid={vmid})")
-        _wait_task(
+        await _pve_task(
             client,
             node,
-            client.nodes(node).qemu.post(
+            lambda: client.nodes(node).qemu.post(
                 vmid=vmid,
                 name=vm_name,
                 memory=memory_mb,
@@ -2257,16 +2199,18 @@ async def bake_template(
         )
         vm_created = True
         _log("importing cloud image disk...")
-        _wait_task(
+        await _pve_task(
             client,
             node,
-            client.nodes(node)
-            .qemu(vmid)
-            .config.post(scsi0=f"{disk_storage}:0,import-from={image_volid}"),
+            lambda: (
+                client.nodes(node)
+                .qemu(vmid)
+                .config.post(scsi0=f"{disk_storage}:0,import-from={image_volid}")
+            ),
         )
-        _wait_vm_unlocked(client, node, vmid)
+        await asyncio.to_thread(_wait_vm_unlocked, client, node, vmid)
         _log("booting bake VM...")
-        _wait_task(client, node, client.nodes(node).qemu(vmid).status.start.post())
+        await _pve_task(client, node, lambda: client.nodes(node).qemu(vmid).status.start.post())
 
         deadline_s = timeout_s or float(os.environ.get("OXBLOOD_BAKE_TIMEOUT_S", "1200"))
         started_at = time.monotonic()
@@ -2276,7 +2220,8 @@ async def bake_template(
         verified = False
         while time.monotonic() < deadline:
             try:
-                ready, exitcode, stdout, stderr = _qga_try_exec(
+                ready, exitcode, stdout, stderr = await asyncio.to_thread(
+                    _qga_try_exec,
                     client,
                     node,
                     vmid,
@@ -2287,9 +2232,7 @@ async def bake_template(
                 if "guest agent is not running" in str(exc).lower():
                     ready, exitcode, stdout, stderr = False, -1, "", ""
                 else:
-                    status = (client.nodes(node).qemu(vmid).status.current.get() or {}).get(
-                        "status"
-                    )
+                    status = await asyncio.to_thread(_vm_status, client, node, vmid)
                     if str(status or "") != "running":
                         raise RuntimeError(
                             f"bake VM {vmid} stopped before package install finished "
@@ -2297,7 +2240,7 @@ async def bake_template(
                         ) from exc
                     raise
             if not ready:
-                status = (client.nodes(node).qemu(vmid).status.current.get() or {}).get("status")
+                status = await asyncio.to_thread(_vm_status, client, node, vmid)
                 if str(status or "") != "running":
                     raise RuntimeError(
                         f"bake VM {vmid} stopped before guest agent became ready (status={status})"
@@ -2328,10 +2271,10 @@ async def bake_template(
         _log(
             f"package install verified ({int(time.monotonic() - started_at)}s); growing root fs to {disk_gb} GiB"
         )
-        _wait_task(
+        await _pve_task(
             client,
             node,
-            client.nodes(node).qemu(vmid).resize.put(disk="scsi0", size=f"{disk_gb}G"),
+            lambda: client.nodes(node).qemu(vmid).resize.put(disk="scsi0", size=f"{disk_gb}G"),
         )
         await asyncio.sleep(2.0)
         min_disk_bytes = max(0, (disk_gb - 1) * 1024**3)
@@ -2352,7 +2295,8 @@ async def bake_template(
             f'[ "$total_kb" -ge {min_root_kb} ] || {{ echo "root fs too small: $total_kb KiB"; exit 7; }}\n'
             'echo "root fs ${total_kb} KiB"\n'
         )
-        grow_ready, grow_rc, grow_out, grow_err = _qga_try_exec(
+        grow_ready, grow_rc, grow_out, grow_err = await asyncio.to_thread(
+            _qga_try_exec,
             client,
             node,
             vmid,
@@ -2368,47 +2312,54 @@ async def bake_template(
         _log("shutting down bake VM")
 
         try:
-            _wait_task(client, node, client.nodes(node).qemu(vmid).status.shutdown.post())
+            await _pve_task(
+                client, node, lambda: client.nodes(node).qemu(vmid).status.shutdown.post()
+            )
         except Exception:  # noqa: BLE001
             pass
         try:
-            _wait_vm_status(client, node, vmid, "stopped", timeout_s=120.0)
+            await asyncio.to_thread(_wait_vm_status, client, node, vmid, "stopped", timeout_s=120.0)
         except TimeoutError:
             _log("graceful shutdown timed out; forcing stop")
             try:
-                _wait_task(client, node, client.nodes(node).qemu(vmid).status.stop.post())
+                await _pve_task(
+                    client, node, lambda: client.nodes(node).qemu(vmid).status.stop.post()
+                )
             except Exception:  # noqa: BLE001
                 pass
-            _wait_vm_status(client, node, vmid, "stopped", timeout_s=60.0)
+            await asyncio.to_thread(_wait_vm_status, client, node, vmid, "stopped", timeout_s=60.0)
 
         _log("finalizing template config")
-        _wait_task(client, node, client.nodes(node).qemu(vmid).config.post(delete="ide2"))
-        _wait_vm_unlocked(client, node, vmid)
-        _wait_task(
+        await _pve_task(
+            client, node, lambda: client.nodes(node).qemu(vmid).config.post(delete="ide2")
+        )
+        await asyncio.to_thread(_wait_vm_unlocked, client, node, vmid)
+        await _pve_task(
             client,
             node,
-            client.nodes(node)
-            .qemu(vmid)
-            .config.post(
-                ide2=f"{disk_storage}:cloudinit",
-                citype="nocloud",
-                ciuser="debian",
-                ipconfig0="ip=dhcp",
-                ciupgrade=0,
-                name=name,
-                tags="oxblood-template",
-                description=f"OxBlood template baked from {image_path.name}; packages: {', '.join(packages)}",
+            lambda: (
+                client.nodes(node)
+                .qemu(vmid)
+                .config.post(
+                    ide2=f"{disk_storage}:cloudinit",
+                    citype="nocloud",
+                    ciuser="debian",
+                    ipconfig0="ip=dhcp",
+                    ciupgrade=0,
+                    name=name,
+                    tags="oxblood-template",
+                    description=f"OxBlood template baked from {image_path.name}; packages: {', '.join(packages)}",
+                )
             ),
         )
-        _wait_vm_unlocked(client, node, vmid)
-        template_result = client.nodes(node).qemu(vmid).template.post()
-        _wait_task(client, node, template_result)
+        await asyncio.to_thread(_wait_vm_unlocked, client, node, vmid)
+        await _pve_task(client, node, lambda: client.nodes(node).qemu(vmid).template.post())
         # PVE's /template endpoint can return before the conversion task has
         # committed and propagated into cluster resources. Wait for both so an
         # immediate verify/readiness pass sees the new template.
         deadline = time.monotonic() + 60
         while time.monotonic() < deadline:
-            config = client.nodes(node).qemu(vmid).config.get() or {}
+            config = await asyncio.to_thread(client.nodes(node).qemu(vmid).config.get) or {}
             if str(config.get("template") or "").lower() in {"1", "true"}:
                 break
             await asyncio.sleep(1.0)
@@ -2416,7 +2367,7 @@ async def bake_template(
             raise TimeoutError(f"template conversion did not finish for VM {vmid}")
         deadline = time.monotonic() + 30
         while time.monotonic() < deadline:
-            resources = client.cluster.resources.get(type="vm") or []
+            resources = await asyncio.to_thread(client.cluster.resources.get, type="vm") or []
             if any(str(item.get("name")) == name and item.get("template") for item in resources):
                 break
             await asyncio.sleep(1.0)
@@ -2431,19 +2382,21 @@ async def bake_template(
     except Exception:
         if vmid is not None and vm_created:
             try:
-                client.nodes(node).qemu(vmid).status.stop.post()
+                await asyncio.to_thread(client.nodes(node).qemu(vmid).status.stop.post)
             except Exception:  # noqa: BLE001
                 pass
             await asyncio.sleep(2)
             try:
-                _wait_task(client, node, client.nodes(node).qemu(vmid).delete())
+                await _pve_task(client, node, lambda: client.nodes(node).qemu(vmid).delete())
             except Exception:  # noqa: BLE001
                 pass
         raise
     finally:
         if seed_volid:
             try:
-                client.nodes(node).storage(upload_storage).content(seed_volid).delete()
+                await asyncio.to_thread(
+                    client.nodes(node).storage(upload_storage).content(seed_volid).delete
+                )
             except Exception:  # noqa: BLE001
                 pass
 
@@ -2460,6 +2413,20 @@ async def verify_templates(
     scenario_names: set[str] | None = None,
 ) -> list[dict[str, Any]]:
     """Return a list of verification results for scenario-required templates."""
+    return await asyncio.to_thread(
+        _verify_templates,
+        manifest_file=manifest_file,
+        scenarios_dir=scenarios_dir,
+        scenario_names=scenario_names,
+    )
+
+
+def _verify_templates(
+    *,
+    manifest_file: str | Path | None = None,
+    scenarios_dir: str | Path | None = None,
+    scenario_names: set[str] | None = None,
+) -> list[dict[str, Any]]:
     results: list[dict[str, Any]] = []
     try:
         manifest_by_name = manifest_index(load_manifest(manifest_file))

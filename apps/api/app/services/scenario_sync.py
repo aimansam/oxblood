@@ -45,6 +45,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db import models
 from app.services.dev_scenarios import is_blocked
+from app.services.scenario_usage import was_uninstalled
 
 log = logging.getLogger(__name__)
 
@@ -211,6 +212,7 @@ async def sync_files(
     paths: Iterable[Path],
     *,
     archive_missing: bool = True,
+    install: bool = False,
 ) -> SyncReport:
     """Upsert every YAML at ``paths`` into the ``scenarios`` table.
 
@@ -220,6 +222,9 @@ async def sync_files(
     than delete so historical Runs keep their FK. Nothing is archived
     when a path does not exist: that is a wrong setting or a missing
     mount, not a decision to remove every scenario.
+
+    A scenario an admin uninstalled stays uninstalled, although its file
+    is still there, until ``install`` asks for it by name.
 
     Returns a ``SyncReport`` describing what happened.
     """
@@ -267,7 +272,7 @@ async def sync_files(
             log.info("scenario_sync.dev_only_ignored", extra={"file_path": str(path)})
             continue
 
-        upsert = await _upsert_one(session, path, data)
+        upsert = await _upsert_one(session, path, data, install=install)
         seen_source_paths.add(str(path.resolve()))
         if upsert.name:
             seen_names.add(upsert.name)
@@ -293,7 +298,9 @@ async def sync_files(
     return report
 
 
-async def _upsert_one(session: AsyncSession, path: Path, data: dict) -> ScenarioUpsert:
+async def _upsert_one(
+    session: AsyncSession, path: Path, data: dict, *, install: bool = False
+) -> ScenarioUpsert:
     metadata = data.get("metadata") or {}
     name = metadata.get("name")
     if not name:
@@ -326,6 +333,16 @@ async def _upsert_one(session: AsyncSession, path: Path, data: dict) -> Scenario
             name=name,
             action="created",
             scenario_id=row.id,
+        )
+
+    if (
+        existing.archived_at is not None
+        and not install
+        and await was_uninstalled(session, existing.id)
+    ):
+        log.info("scenario_sync.stays_uninstalled", extra={"scenario_name": name})
+        return ScenarioUpsert(
+            source_path=path, name=name, action="unchanged", scenario_id=existing.id
         )
 
     # Update in place. Bump `updated_at` only if anything actually changed.
