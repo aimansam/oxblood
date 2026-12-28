@@ -89,11 +89,12 @@ async def recent_activity(db: AsyncSession, limit: int) -> list[dict[str, Any]]:
         if len(lines) == limit:
             break
         previous, players = same, 1
-        lines.append(_line(row, "1 player added" if enrolled else _text(row), actor))
+        lines.append(_line(row, "1 player added" if enrolled else event_text(row), actor))
     return lines
 
 
-def _text(row: Any) -> str:
+def event_text(row: Any) -> str:
+    """One timeline event in words an operator uses."""
     if row.kind == "note":
         return f"Note: {row.title}"
     return TEXT.get(row.title, row.title)

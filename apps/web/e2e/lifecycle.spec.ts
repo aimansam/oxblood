@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { adminToken, createDrill, createPlayer, enroll, playerToken, signIn, signInAsAdmin, uniqueName } from './support';
+import { adminToken, createDrill, createPlayer, enroll, goLive, playerToken, signIn, signInAsAdmin, uniqueName } from './support';
 
 test('play a whole exercise: prepare, start, a player scores from the map, pause, resume, stop', async ({ browser, request }) => {
   test.setTimeout(120_000);
@@ -57,10 +57,10 @@ test('play a whole exercise: prepare, start, a player scores from the map, pause
     await expect(mission.getByText(/blue console/i)).toHaveCount(0); // a red player sees only red objectives
     const flagBox = player.getByLabel('Flag', { exact: true });
     await expect(flagBox).toBeVisible();
-    await expect(player.getByText('Loading range graph')).toBeVisible();
+    await expect(player.getByText('Loading the map')).toBeVisible();
     await flagBox.fill('FLAG{bank_web_user}');
     showMap();
-    await expect(player.getByText('Loading range graph')).toHaveCount(0);
+    await expect(player.getByText('Loading the map')).toHaveCount(0);
     // Shared range machines are visible to players, so the map is rendered instead of the empty state.
     await expect(player.getByText('No machines are assigned to your team')).toHaveCount(0);
     await expect(flagBox).toHaveValue('FLAG{bank_web_user}');
@@ -278,9 +278,7 @@ test('a player keeps their result after their account is destroyed', async ({ pa
   const made = (await (await request.post(`/api/v2/drills/${id}/participants/test`, { headers })).json()).players as { username: string; password: string; role: string }[];
   const red = made.find((p) => p.role === 'red')!;
   try {
-    await request.post(`/api/v2/drills/${id}/prepare`, { headers });
-    await expect.poll(async () => (await (await request.get(`/api/v2/drills/${id}`, { headers })).json()).environment_config?.provision_status, { timeout: 45_000 }).toBe('started');
-    expect((await request.post(`/api/v2/drills/${id}/start`, { headers })).ok()).toBeTruthy();
+    await goLive(request, id);
     const token = await playerToken(request, { sub: red.username, password: red.password });
     const flag = await request.post('/api/v2/submissions?user_id=0', { headers: { 'X-Oxblood-Token': token }, data: { drill_id: id, lab_flag_id: 0, flag_value: 'FLAG{bank_web_user}', hints_used: 0 } });
     expect((await flag.json()).is_correct).toBe(true);

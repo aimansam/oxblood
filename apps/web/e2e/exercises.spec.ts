@@ -4,7 +4,7 @@ import { ADMIN, adminToken, createDrill, createPlayer, enroll, firstScenarioId, 
 test('create an exercise from an organization through the wizard', async ({ page }) => {
   const title = uniqueName('E2E wizard');
   await signInAsAdmin(page);
-  await page.getByRole('link', { name: 'Organizations', exact: true }).click();
+  await page.getByRole('navigation', { name: 'Primary' }).getByRole('link', { name: 'Organizations', exact: true }).click();
   await page.getByRole('listitem').first().getByRole('link').click();
   await page.getByRole('button', { name: 'Create exercise' }).click();
 

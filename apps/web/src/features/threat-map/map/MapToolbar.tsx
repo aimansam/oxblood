@@ -1,13 +1,6 @@
 import { Layers, Maximize2, Pause, Play, ScrollText, Sparkles, ZoomIn, ZoomOut } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import type { Filter } from './RangeMap';
-
-const LAYERS: [Filter, string][] = [
-  ['all', 'All'],
-  ['red', 'Threat path'],
-  ['blue', 'Defense'],
-  ['shared', 'VLAN links'],
-];
+import type { Filter, Layer } from './types';
 
 const tool = 'inline-flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground aria-pressed:bg-muted aria-pressed:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
 const group = 'flex items-center gap-0.5 rounded-lg border border-border bg-card/90 p-1 shadow-sm backdrop-blur';
@@ -15,6 +8,7 @@ const group = 'flex items-center gap-0.5 rounded-lg border border-border bg-card
 /** One slim toolbar: view tools as icon buttons, layers as a segmented control. */
 export function MapToolbar({
   operator,
+  layers,
   filter,
   onFilter,
   legend,
@@ -28,6 +22,7 @@ export function MapToolbar({
   onZoom,
 }: {
   operator: boolean;
+  layers: Layer[];
   filter: Filter;
   onFilter: (f: Filter) => void;
   legend: boolean;
@@ -42,8 +37,8 @@ export function MapToolbar({
 }) {
   return (
     <div className="absolute inset-x-3 top-3 z-10 flex flex-wrap items-center justify-between gap-2">
-      <div className={group} role="group" aria-label="Map layers">
-        {LAYERS.map(([value, label]) => (
+      <div className={cn(group, layers.length === 0 && 'invisible')} role="group" aria-label="Map layers">
+        {[{ id: 'all' as Filter, label: 'All' }, ...layers].map(({ id: value, label }) => (
           <button
             key={value}
             type="button"
@@ -69,7 +64,7 @@ export function MapToolbar({
         <button type="button" className={tool} aria-label={playing ? 'Pause flow' : 'Play flow'} title={playing ? 'Pause flow' : 'Play flow'} aria-pressed={playing} onClick={onPlaying}>
           {playing ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
         </button>
-        <button type="button" className={tool} aria-label="VLANs" title="VLANs" aria-pressed={legend} onClick={onLegend}>
+        <button type="button" className={tool} aria-label="Networks" title="Networks" aria-pressed={legend} onClick={onLegend}>
           <Layers className="h-4 w-4" />
         </button>
         {operator && (

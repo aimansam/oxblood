@@ -2,17 +2,17 @@ import { cn } from '@/lib/utils';
 import { formatElapsed, useNow } from '@/lib/useNow';
 import { useFlagRotation, useMatchMode, useRangeReset, useRounds, useTeams } from '../competition/api';
 
+const RESET = { resetting: 'Resetting the range…', ready: 'Range was reset', failed: 'Range could not be reset' };
+
 /** One line for operators: round clock, range reset, flag planting and (separate matches) which range copy is shown. */
 export function RefereeStrip({
   drillId,
   match,
   onMatch,
-  onReadiness,
 }: {
   drillId: number;
   match: number;
   onMatch: (n: number) => void;
-  onReadiness: () => void;
 }) {
   const rounds = useRounds(drillId).data ?? [];
   const teams = useTeams(drillId).data ?? [];
@@ -38,13 +38,13 @@ export function RefereeStrip({
         )}
       </span>
       {reset && (
-        <span className={cn(chip, reset.status === 'failed' && 'border-danger text-danger', reset.status === 'resetting' && 'text-warning')}>
-          Range {reset.status === 'ready' ? 'reset' : reset.status}
+        <span className={cn(chip, reset.status === 'failed' && 'border-danger text-danger', reset.status === 'resetting' && 'border-warning')}>
+          {RESET[reset.status]}
         </span>
       )}
       {rotation && rotation.status !== 'skipped' && (
-        <span className={cn(chip, bad(rotation.status) && 'border-warning text-warning')} title={rotation.failed.map((f) => `${f.flag}: ${f.error}`).join('\n')}>
-          Flags R{rotation.round}: {rotation.status === 'rotated' ? `${rotation.rotated.length} planted` : rotation.status}
+        <span className={cn(chip, bad(rotation.status) && 'border-warning')} title={rotation.failed.map((f) => `${f.flag}: ${f.error}`).join('\n')}>
+          Round {rotation.round} flags: {rotation.status === 'failed' ? 'could not be planted' : `${rotation.rotated.length} planted${rotation.status === 'partial' ? `, ${rotation.failed.length} not` : ''}`}
         </span>
       )}
       {copies > 1 && (
@@ -56,9 +56,6 @@ export function RefereeStrip({
           ))}
         </span>
       )}
-      <button type="button" className={cn(chip, 'hover:bg-muted')} onClick={onReadiness}>
-        Readiness
-      </button>
     </div>
   );
 }

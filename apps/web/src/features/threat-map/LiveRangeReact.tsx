@@ -1,141 +1,151 @@
-import { useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, Check, Pause, Play, Square } from 'lucide-react';
+import { ArrowLeft, ListChecks, Pause, Play, Square } from 'lucide-react';
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { toast } from 'sonner';
+import { Link } from 'react-router-dom';
 import { drillsApi } from '@/api/drills';
 import type { Drill } from '@/api/types';
+import { Chip } from '@/components/StatusChip';
 import { Button } from '@/components/ui/button';
+import { formatSeconds, useNow } from '@/lib/useNow';
 import { cn } from '@/lib/utils';
-import { formatElapsed, useNow } from '@/lib/useNow';
 import { CompetitionBadge } from '../competition/CompetitionBadge';
-import { availableActions } from '../exercises/actions';
+import { StartBlockers } from '../exercises/StartBlockers';
+import { StopDialog } from '../exercises/StopDialog';
+import { exerciseState, hasMachines } from '../exercises/state';
+import { useLifecycle } from '../exercises/useLifecycle';
 import { FlagPanel } from './FlagPanel';
 import { MissionPanel } from './MissionPanel';
 import { PlayersPanel } from './PlayersPanel';
 import { ReadinessDialog } from './ReadinessDialog';
 import { RefereeStrip } from './RefereeStrip';
+import { readClock } from './clock';
 import { ThreatMap } from './map/ThreatMap';
 import { useThreatMap } from './useThreatMap';
 
-const icon = 'grid h-9 w-9 place-items-center rounded-full border border-border bg-card text-foreground transition-colors hover:bg-muted disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
-
-/** Live range page: header with the exercise controls, the interactive map, and the player / referee overlays. */
+/** Live range page: header with the exercise controls, the interactive map, and the player / referee panels. */
 export function LiveRangeReact({ drill, user }: { drill: Drill; user: { sub: string; role: string } }) {
-  const navigate = useNavigate();
-  const qc = useQueryClient();
   const now = useNow();
   const operator = ['admin', 'leader'].includes(String(user.role).toLowerCase());
   const [match, setMatch] = useState(1); // operators: which match's range copy to show
   const [readiness, setReadiness] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const [stopping, setStopping] = useState(false);
   const map = useThreatMap(drill.id, operator ? match : 1);
-  const actions = availableActions(drill);
-  const status = drill.status;
-  const env = (drill.environment_config ?? {}) as Record<string, unknown>;
-  const cleanupRequired = status === 'scheduled' && env.cleanup_status !== 'stopped' && Boolean(env.provision_run_id || env.provision_status);
+  const { actions, blockers, busy, run, start, stop } = useLifecycle(drill);
+  const state = exerciseState(drill);
+  const playing = drill.status === 'active' || drill.status === 'paused';
 
-  const live = map.data?.assets ?? [];
-  const failed = live.filter((a) => String(a.status ?? '').toLowerCase() === 'failed' || a.error).length;
-  const ready = live.filter((a) => String(a.status ?? '').toLowerCase() === 'running').length;
+  // Machines that were removed are still listed: count them only while the exercise has them.
+  const machines = hasMachines(drill) ? (map.data?.assets ?? []) : [];
+  const running = machines.filter((a) => String(a.status ?? '').toLowerCase() === 'running').length;
+  const failed = machines.some((a) => String(a.status ?? '').toLowerCase() === 'failed' || a.error);
   const networks = map.data?.scenario?.spec?.spec?.networks?.length ?? map.data?.networks?.length ?? 0;
-  const started = (drill as { actual_start_at?: string | null }).actual_start_at ?? null;
+  const clock = readClock(map.data?.clock, map.dataUpdatedAt, now);
+  const left = playing && clock?.left != null ? clock.left : null;
 
-  const run = async (fn: () => Promise<unknown>, ok: string) => {
-    setBusy(true);
-    try {
-      await fn();
-      toast.success(ok);
-      await qc.invalidateQueries({ queryKey: ['drills'] });
-      await qc.invalidateQueries({ queryKey: ['threat-map', drill.id] });
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : 'Request failed');
-    } finally {
-      setBusy(false);
-    }
-  };
+  const stats: { label: string; value: string | number; bad?: boolean }[] = [
+    { label: 'machines', value: machines.length ? `${running}/${machines.length}` : '--', bad: failed },
+    { label: 'networks', value: networks || '--' },
+    { label: 'played', value: clock ? formatSeconds(clock.played) : '--:--' },
+    ...(left != null ? [{ label: 'time left', value: formatSeconds(left) }] : []),
+  ];
 
   return (
-    <div className="fixed inset-0 z-[1000] flex flex-col bg-background text-foreground">
-      <header className="flex items-center gap-3 border-b border-border bg-card px-3 py-2 shadow-soft">
-        <button type="button" className={icon} aria-label="Back to exercises" title="Back to exercises" onClick={() => navigate(`/exercises?drill=${drill.id}`)}>
+    <div className="fixed inset-0 flex flex-col bg-background text-foreground">
+      <header className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-border bg-card px-3 py-2 shadow-soft">
+        <Link
+          to={operator ? `/exercises?drill=${drill.id}` : '/mission'}
+          className="grid h-9 w-9 shrink-0 place-items-center rounded-full border border-border bg-card text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          aria-label={operator ? 'Back to exercises' : 'Back to my mission'}
+          title={operator ? 'Back to exercises' : 'Back to my mission'}
+        >
           <ArrowLeft className="h-4 w-4" />
-        </button>
-        <div className="min-w-0">
-          <h1 className="truncate text-base font-extrabold tracking-tight">{drill.title || 'Live operation'}</h1>
-          <p className="truncate text-xs text-muted-foreground">{operator ? 'Operator workspace · full range visibility' : 'Participant workspace · assigned machines only'}</p>
+        </Link>
+        <div className="min-w-0 flex-1">
+          <h1 className="truncate text-base font-extrabold tracking-tight">{drill.title || 'Live exercise'}</h1>
+          <p className="truncate text-xs text-muted-foreground max-sm:hidden">{operator ? 'Operator view: every machine' : 'Player view: the machines your side may see'}</p>
+          <p className={cn('truncate text-xs tabular-nums sm:hidden', failed ? 'text-danger' : 'text-muted-foreground')}>
+            {clock ? (left != null ? `${formatSeconds(left)} left` : `${formatSeconds(clock.played)} played`) : state.range}
+            {machines.length > 0 && ` · ${running}/${machines.length} machines`}
+          </p>
         </div>
-        <dl className="ml-auto hidden items-center gap-2 text-xs sm:flex" aria-label="Range status" aria-live="polite">
-          {(
-            [
-              ['state', failed ? 'ATTENTION' : String(status).toUpperCase()],
-              ['nodes', live.length ? `${ready}/${live.length}` : '--'],
-              ['VLANs', networks || '--'],
-              ['elapsed', started ? formatElapsed(started, now) : '--:--'],
-            ] as [string, string | number][]
-          ).map(([label, value]) => (
-            <div key={label} className="min-w-[4.5rem] rounded-xl bg-muted px-3 py-1 text-right">
-              <dd className={cn('text-sm font-extrabold tabular-nums', label === 'state' && (failed ? 'text-danger' : String(status) === 'active' && 'text-success'))}>{value}</dd>
+        <span role="status" aria-label="Exercise state">
+          <Chip label={state.label} tone={state.tone} />
+        </span>
+        <dl className="hidden items-center gap-2 text-xs sm:flex" aria-label="Range status">
+          {stats.map(({ label, value, bad }) => (
+            <div key={label} className="flex min-w-[4.5rem] flex-col-reverse rounded-xl bg-muted px-3 py-1 text-right">
               <dt className="text-[10px] font-semibold uppercase text-muted-foreground">{label}</dt>
+              <dd className={cn('text-sm font-extrabold tabular-nums', bad && 'text-danger')}>{value}</dd>
             </div>
           ))}
         </dl>
-        <div className="flex items-center gap-2 max-sm:ml-auto">
-          {operator && (
-            <button type="button" className={icon} aria-label="Range readiness checks" title="Range readiness checks" onClick={() => setReadiness(true)}>
-              <Check className="h-4 w-4" />
-            </button>
-          )}
-          {operator && actions.prepare && (
-            <Button size="sm" disabled={busy} onClick={() => run(() => drillsApi.prepare(drill.id), 'Range preparation started')}>
-              {actions.prepareLabel}
+        {operator && (
+          <div className="flex flex-wrap items-center gap-2 max-sm:w-full">
+            <Button size="sm" variant="secondary" onClick={() => setReadiness(true)}>
+              <ListChecks className="h-4 w-4" /> Checks
             </Button>
-          )}
-          {operator && actions.start && (
-            <Button size="sm" disabled={busy} onClick={() => run(() => drillsApi.start(drill.id), 'Exercise started')}>
-              Start exercise
-            </Button>
-          )}
-          {operator && cleanupRequired && (
-            <Button size="sm" variant="secondary" disabled={busy} onClick={() => run(() => drillsApi.stop(drill.id), 'Range cleaned up')}>
-              Clean up range
-            </Button>
-          )}
-          {operator && actions.pause && (
-            <button type="button" className={icon} disabled={busy} aria-label="Pause drill" title="Pause drill" onClick={() => run(() => drillsApi.pause(drill.id), 'Exercise paused')}>
-              <Pause className="h-4 w-4" />
-            </button>
-          )}
-          {operator && actions.resume && (
-            <button type="button" className={icon} disabled={busy} aria-label="Resume drill" title="Resume drill" onClick={() => run(() => drillsApi.resume(drill.id), 'Exercise resumed')}>
-              <Play className="h-4 w-4" />
-            </button>
-          )}
-          {operator && (status === 'active' || status === 'paused') && (
-            <button type="button" className={icon} disabled={busy} aria-label="Stop drill" title="Stop drill" onClick={() => run(() => drillsApi.stop(drill.id), 'Exercise stopped')}>
-              <Square className="h-4 w-4" />
-            </button>
-          )}
-        </div>
+            {actions.cleanup && (
+              <Button size="sm" disabled={busy !== null} onClick={() => stop('cleanup', 'Machines removed')}>
+                {busy === 'cleanup' ? 'Cleaning up…' : 'Clean up again'}
+              </Button>
+            )}
+            {actions.prepare && (
+              <Button size="sm" disabled={busy !== null} onClick={() => run('prepare', 'Range preparation started', () => drillsApi.prepare(drill.id))}>
+                {actions.prepareLabel}
+              </Button>
+            )}
+            {actions.start && (
+              <Button size="sm" disabled={busy !== null} onClick={start}>
+                Start exercise
+              </Button>
+            )}
+            {actions.pause && (
+              <Button size="sm" variant="secondary" disabled={busy !== null} onClick={() => run('pause', 'Exercise paused', () => drillsApi.pause(drill.id))}>
+                <Pause className="h-4 w-4" /> Pause
+              </Button>
+            )}
+            {actions.resume && (
+              <Button size="sm" disabled={busy !== null} onClick={() => run('resume', 'Exercise resumed', () => drillsApi.resume(drill.id))}>
+                <Play className="h-4 w-4" /> Resume
+              </Button>
+            )}
+            {actions.stop && (
+              <Button size="sm" variant="outline" disabled={busy !== null} onClick={() => setStopping(true)}>
+                {drill.status === 'scheduled' ? (
+                  'Cancel exercise'
+                ) : (
+                  <>
+                    <Square className="h-4 w-4" /> Stop
+                  </>
+                )}
+              </Button>
+            )}
+          </div>
+        )}
       </header>
 
-      <main className="min-h-0 flex-1" aria-label="Interactive threat map">
+      <main className="min-h-0 flex-1" aria-label="Range map">
         <ThreatMap
           drillId={drill.id}
           operator={operator}
           payload={map.data}
           loading={map.isLoading}
-          error={map.error as Error | null}
+          error={map.error}
           onRetry={() => void map.refetch()}
           dock={
             operator ? (
               <>
-                <RefereeStrip drillId={drill.id} match={match} onMatch={setMatch} onReadiness={() => setReadiness(true)} />
+                {state.problem && (
+                  <p role="alert" className="break-words rounded-lg border border-danger/40 bg-danger/10 p-3 text-sm text-danger">
+                    {state.problem}
+                  </p>
+                )}
+                <StartBlockers drillId={drill.id} blockers={blockers} />
+                <RefereeStrip drillId={drill.id} match={match} onMatch={setMatch} />
                 <PlayersPanel drillId={drill.id} />
               </>
             ) : (
               <>
-                {status === 'active' && <FlagPanel drillId={drill.id} />}
+                <FlagPanel drillId={drill.id} paused={drill.status === 'paused'} />
                 <CompetitionBadge drillId={drill.id} className="w-full" />
                 <MissionPanel drillId={drill.id} me={user.sub} role={user.role} />
               </>
@@ -145,6 +155,16 @@ export function LiveRangeReact({ drill, user }: { drill: Drill; user: { sub: str
       </main>
 
       <ReadinessDialog drillId={drill.id} open={readiness} onOpenChange={setReadiness} />
+      <StopDialog
+        drill={drill}
+        open={stopping}
+        busy={busy === 'stop'}
+        onCancel={() => setStopping(false)}
+        onConfirm={async (done) => {
+          await stop('stop', done);
+          setStopping(false);
+        }}
+      />
     </div>
   );
 }

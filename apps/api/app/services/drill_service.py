@@ -6,9 +6,9 @@ Handles drill CRUD, lifecycle management, participants, teams, and announcements
 from __future__ import annotations
 
 import re
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db import models as catalog_models
@@ -24,6 +24,7 @@ from app.db.models_drill import (
     DrillStatus,
     DrillTeam,
 )
+from app.services.exercise_clock import PAUSED, RESUMED, time_is_up
 
 # ============================================================================
 # Input Sanitization Helper
@@ -316,7 +317,7 @@ async def pause_drill(db: AsyncSession, drill_id: int, actor: str | None = None)
     if drill.status != DrillStatus.ACTIVE:
         raise ValueError(f"Cannot pause drill in {drill.status} state")
     drill.status = DrillStatus.PAUSED
-    db.add(DrillEvent(drill_id=drill.id, kind="lifecycle", title="Drill paused", actor=actor))
+    db.add(DrillEvent(drill_id=drill.id, kind="lifecycle", title=PAUSED, actor=actor))
     await db.commit()
     await db.refresh(drill)
     return drill
@@ -330,7 +331,7 @@ async def resume_drill(db: AsyncSession, drill_id: int, actor: str | None = None
     if drill.status != DrillStatus.PAUSED:
         raise ValueError(f"Cannot resume drill in {drill.status} state")
     drill.status = DrillStatus.ACTIVE
-    db.add(DrillEvent(drill_id=drill.id, kind="lifecycle", title="Drill resumed", actor=actor))
+    db.add(DrillEvent(drill_id=drill.id, kind="lifecycle", title=RESUMED, actor=actor))
     await db.commit()
     await db.refresh(drill)
     return drill
@@ -351,26 +352,12 @@ async def stop_drill(db: AsyncSession, drill_id: int, actor: str | None = None) 
     return drill
 
 
-def is_drill_overdue(drill: Drill, now: datetime | None = None) -> bool:
-    """Return true when an active drill passed its duration limit."""
-    if drill.status != DrillStatus.ACTIVE:
-        return False
-    if not drill.actual_start_at or not drill.duration_limit_minutes:
-        return False
-    now = now or datetime.now(UTC)
-    started = drill.actual_start_at
-    if started.tzinfo is None:
-        started = started.replace(tzinfo=UTC)
-    deadline = started + timedelta(minutes=drill.duration_limit_minutes)
-    return now >= deadline
-
-
 async def timeout_drill(db: AsyncSession, drill_id: int) -> Drill | None:
     """Mark an overdue active drill complete because its time limit expired."""
     drill = await get_drill(db, drill_id)
     if not drill:
         return None
-    if not is_drill_overdue(drill):
+    if not await time_is_up(db, drill):
         return drill
     now = datetime.now(UTC)
     env = dict(drill.environment_config or {})
@@ -404,7 +391,7 @@ async def timeout_overdue_drills(db: AsyncSession) -> list[Drill]:
     )
     timed_out: list[Drill] = []
     for drill in result.scalars().all():
-        if not is_drill_overdue(drill):
+        if not await time_is_up(db, drill):
             continue
         env = dict(drill.environment_config or {})
         env["timeout_status"] = "reached"
@@ -846,15 +833,23 @@ async def list_drill_events(
     db: AsyncSession,
     drill_id: int,
     limit: int = 100,
+    side: str | None = None,
 ) -> list[DrillEvent]:
-    """Chronological exercise timeline for one drill."""
+    """The latest ``limit`` timeline events of one drill, oldest first.
+
+    ``side``: only what a player of that side may read, which leaves out the other side's progress.
+    """
+    query = select(DrillEvent).where(DrillEvent.drill_id == drill_id)
+    if side:
+        # Captures recorded before they carried a side name their flag, so they stay with referees.
+        shared = DrillEvent.side.is_(None) & DrillEvent.kind.notin_(("flag", "first-blood"))
+        query = query.where(or_(DrillEvent.side == side, shared))
     result = await db.execute(
-        select(DrillEvent)
-        .where(DrillEvent.drill_id == drill_id)
-        .order_by(DrillEvent.created_at.asc(), DrillEvent.id.asc())
-        .limit(max(1, min(limit, 500)))
+        query.order_by(DrillEvent.created_at.desc(), DrillEvent.id.desc()).limit(
+            max(1, min(limit, 500))
+        )
     )
-    return list(result.scalars().all())
+    return list(result.scalars().all())[::-1]
 
 
 # ============================================================================

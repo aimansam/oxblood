@@ -46,7 +46,7 @@ def auth(sub, role):
 
 @pytest.fixture
 def world(client):
-    """A live drill with ana (red) and ben (blue) enrolled; eve (red) is an outsider."""
+    """A live drill with ana, cat (red) and ben (blue) enrolled; eve (red) is an outsider."""
 
     async def setup():
         async with get_sessionmaker()() as db:
@@ -62,7 +62,13 @@ def world(client):
             )
             users = {
                 n: User(sub=n, password_hash="x", role=r)
-                for n, r in (("ana", "red"), ("ben", "blue"), ("eve", "red"), ("lead", "leader"))
+                for n, r in (
+                    ("ana", "red"),
+                    ("ben", "blue"),
+                    ("cat", "red"),
+                    ("eve", "red"),
+                    ("lead", "leader"),
+                )
             }
             drill = Drill(
                 title="Live",
@@ -82,7 +88,7 @@ def world(client):
                 created_by="x",
             )
             db.add_all([flag, objective, template])
-            for name in ("ana", "ben"):
+            for name in ("ana", "ben", "cat"):
                 db.add(
                     DrillParticipant(
                         drill_id=drill.id,
@@ -213,7 +219,7 @@ def totals(ids):
 
 def test_the_same_flag_scores_once_per_player(world):
     client, ids = world
-    ana, ben = auth("ana", "red"), auth("ben", "blue")
+    ana, cat = auth("ana", "red"), auth("cat", "red")
     submit(client, ids, ana, flag_value="FLAG{nope}")  # a wrong guess must not use up the flag
 
     first = submit(client, ids, ana).json()
@@ -225,7 +231,7 @@ def test_the_same_flag_scores_once_per_player(world):
         assert again["points_earned"] == 0 and not again["first_blood"]
     assert totals(ids) == once  # no points, no extra capture, no second timeline entry
 
-    other = submit(client, ids, ben).json()  # someone else's capture still counts
+    other = submit(client, ids, cat).json()  # someone else's capture still counts
     assert other["points_earned"] > 0 and not other["already_captured"]
 
 

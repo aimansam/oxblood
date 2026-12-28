@@ -8,29 +8,44 @@ export interface StoryEvent {
   id: number;
   kind: string;
   title: string;
+  /** The title in the words the rest of the app uses. */
+  text?: string;
   detail: string | null;
   side: string | null;
   actor: string | null;
   created_at: string | null;
 }
 
-/** The recorded events of the exercise, oldest first, with a replay that walks the map through them. */
+/** More than fit a normal exercise; the server returns the latest. */
+const SHOWN = 200;
+const KIND: Record<string, string> = { lifecycle: 'Range', roster: 'Players', 'first-blood': 'First blood' };
+
+/** The recorded events of the exercise, newest at the bottom, with a replay that walks the map through them. */
 export function StoryFeed({ drillId, roles, onFocusRole, onNoMatch }: { drillId: number; roles: string[]; onFocusRole: (role: string) => void; onNoMatch: () => void }) {
   const query = useQuery({
     queryKey: ['timeline', drillId],
     refetchInterval: 12_000,
-    queryFn: async () => (await http.get<{ events: StoryEvent[] }>(`/api/v2/drills/${drillId}/timeline?limit=50`)).events,
+    queryFn: async () => (await http.get<{ events: StoryEvent[] }>(`/api/v2/drills/${drillId}/timeline?limit=${SHOWN}`)).events,
   });
   const events = [...(query.data ?? [])].sort((a, b) => new Date(a.created_at ?? 0).getTime() - new Date(b.created_at ?? 0).getTime());
+  // By id: new events push the oldest out of the list, so places in it shift.
   const [active, setActive] = useState<number | null>(null);
   const [speed, setSpeed] = useState(1);
   const [playing, setPlaying] = useState(false);
-  const [position, setPosition] = useState(0); // index of the next event the replay will show
+  const [replay, setReplay] = useState(false); // stopped half way, so it can go on from there
+
+  // Keep the newest event in view, unless someone scrolled up to read.
+  const log = useRef<HTMLDivElement>(null);
+  const atEnd = useRef(true);
+  const newest = events[events.length - 1]?.id;
+  useEffect(() => {
+    if (log.current && atEnd.current) log.current.scrollTop = log.current.scrollHeight;
+  }, [newest]);
 
   const select = (index: number) => {
     const event = events[index];
     if (!event) return;
-    setActive(index);
+    setActive(event.id);
     const text = [event.title, event.detail, event.actor].filter(Boolean).join(' ').toLowerCase();
     const role = roles.find((r) => text.includes(r.toLowerCase()) || text.includes(r.toLowerCase().replace(/_/g, ' ')));
     if (role) onFocusRole(role);
@@ -44,13 +59,14 @@ export function StoryFeed({ drillId, roles, onFocusRole, onNoMatch }: { drillId:
 
   useEffect(() => {
     if (!playing) return;
-    let i = position >= events.length ? 0 : position;
+    let i = replay ? events.findIndex((e) => e.id === active) + 1 : 0;
     const step = () => {
-      if (i >= events.length) return setPlaying(false);
       selectRef.current(i);
+      log.current?.children[i]?.scrollIntoView?.({ block: 'nearest' });
       i += 1;
-      setPosition(i);
-      if (i >= events.length) setPlaying(false);
+      const more = i < events.length;
+      setReplay(more);
+      if (!more) setPlaying(false);
     };
     step();
     const timer = setInterval(step, 2400 / speed);
@@ -59,11 +75,11 @@ export function StoryFeed({ drillId, roles, onFocusRole, onNoMatch }: { drillId:
   }, [playing, speed]);
 
   return (
-    <section aria-label="Mission record" className="max-h-[36vh] shrink-0 overflow-hidden border-t border-border bg-card">
+    <section aria-label="Story feed" className="max-h-[36vh] shrink-0 overflow-hidden border-t border-border bg-card">
       <header className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-3 py-2">
         <div>
-          <span className="block text-xs uppercase tracking-widest text-muted-foreground">Mission record</span>
           <strong>Story feed</strong>
+          {events.length >= SHOWN && <span className="ml-2 text-xs text-muted-foreground">the latest {SHOWN} events</span>}
         </div>
         <div className="flex items-center gap-2">
           <div role="group" aria-label="Replay speed" className="flex overflow-hidden rounded border border-border">
@@ -83,15 +99,24 @@ export function StoryFeed({ drillId, roles, onFocusRole, onNoMatch }: { drillId:
               setPlaying((p) => !p);
             }}
           >
-            {playing ? 'Pause story' : position > 0 && position < events.length ? 'Continue story' : 'Replay story'}
+            {playing ? 'Pause story' : replay ? 'Continue story' : 'Replay story'}
           </Button>
         </div>
       </header>
-      <div role="log" aria-live="polite" className="max-h-[26vh] overflow-auto">
+      <div
+        ref={log}
+        role="log"
+        aria-live="polite"
+        className="max-h-[26vh] overflow-auto"
+        onScroll={(e) => {
+          const el = e.currentTarget;
+          atEnd.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24;
+        }}
+      >
         {query.isLoading ? (
-          <p className="p-3 text-muted-foreground">Syncing the operation record…</p>
+          <p className="p-3 text-muted-foreground">Loading the events…</p>
         ) : query.isError ? (
-          <p className="p-3 text-muted-foreground">Operation record is unavailable.</p>
+          <p className="p-3 text-muted-foreground">The events could not be loaded. Trying again.</p>
         ) : events.length === 0 ? (
           <p className="p-3 text-muted-foreground">No recorded events yet. The feed fills as the exercise progresses.</p>
         ) : (
@@ -101,18 +126,18 @@ export function StoryFeed({ drillId, roles, onFocusRole, onNoMatch }: { drillId:
               <button
                 key={event.id}
                 type="button"
-                aria-current={active === index}
-                className={cn('flex w-full items-start gap-3 border-b border-border px-3 py-2 text-left hover:bg-muted', active === index && 'bg-muted')}
+                aria-current={active === event.id}
+                className={cn('flex w-full items-start gap-3 border-b border-border px-3 py-2 text-left hover:bg-muted', active === event.id && 'bg-muted')}
                 onClick={() => {
                   setPlaying(false);
-                  setPosition(index + 1);
+                  setReplay(index + 1 < events.length);
                   select(index);
                 }}
               >
                 <time className="tabular-nums text-xs text-muted-foreground">{event.created_at ? new Date(event.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '--:--:--'}</time>
-                <span className={cn('text-xs font-semibold uppercase', side === 'red' ? 'text-danger' : side === 'blue' ? 'text-info' : 'text-muted-foreground')}>{event.side || event.kind || 'range'}</span>
+                <span className={cn('text-xs font-semibold capitalize', side === 'red' ? 'text-danger' : side === 'blue' ? 'text-info' : 'text-muted-foreground')}>{event.side || KIND[event.kind] || event.kind}</span>
                 <span className="min-w-0">
-                  <b className="block truncate font-medium">{event.title || 'Range event'}</b>
+                  <b className="block truncate font-medium">{event.kind === 'note' ? event.title : event.text || event.title}</b>
                   <small className="block truncate text-muted-foreground">{event.detail || event.actor || ''}</small>
                 </span>
               </button>

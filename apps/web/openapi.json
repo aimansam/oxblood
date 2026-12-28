@@ -10399,7 +10399,7 @@
     },
     "/api/v2/drills/{drill_id}/objectives": {
       "get": {
-        "description": "Get all objectives for a drill.",
+        "description": "The objectives of a drill. Players get their own side's, with how far they are.",
         "operationId": "get_objectives_api_v2_drills__drill_id__objectives_get",
         "parameters": [
           {
@@ -12970,7 +12970,7 @@
     },
     "/api/v2/drills/{drill_id}/timeline": {
       "get": {
-        "description": "Chronological exercise timeline for one drill.",
+        "description": "The latest events of one drill, oldest first. Players do not see the other side's.",
         "operationId": "get_timeline_api_v2_drills__drill_id__timeline_get",
         "parameters": [
           {

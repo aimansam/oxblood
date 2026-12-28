@@ -1,11 +1,30 @@
-import { expect, test } from '@playwright/test';
-import { adminToken, createDrill, createPlayer, enroll, firstScenarioId, playerToken, signIn, signInAsAdmin, uniqueName } from './support';
+import { type APIRequestContext, expect, test } from '@playwright/test';
+import { adminToken, createDrill, createPlayer, enroll, playerToken, signIn, signInAsAdmin, stopDrill, uniqueName } from './support';
 
-// The first catalog scenario is bank-harimau; its red flags are known.
-const RED_FLAG = 'FLAG{bank_web_user}';
+const RED_FLAG = 'FLAG{e2e_red}';
+
+/** An exercise with one red flag and no range: with a range, every round plants new values the API never tells. */
+async function flagDrill(request: APIRequestContext, title: string): Promise<number> {
+  const headers = { 'X-Oxblood-Token': await adminToken(request) };
+  const id = await createDrill(request, title);
+  expect((await request.post(`/api/v2/drills/${id}/flags`, { headers, data: { name: 'red-web', value: RED_FLAG, points: 100 } })).ok()).toBeTruthy();
+  return id;
+}
+
+/** Flags score only while the exercise is live. */
+async function start(request: APIRequestContext, drill: number) {
+  live = drill;
+  expect((await request.post(`/api/v2/drills/${drill}/start`, { headers: { 'X-Oxblood-Token': await adminToken(request) } })).ok()).toBeTruthy();
+}
+
+let live = 0; // the exercise a test started
+test.afterEach(async ({ request }) => {
+  if (live) await stopDrill(request, live);
+  live = 0;
+});
 
 test('a referee runs a two-team round and the scoreboard follows', async ({ page, request }) => {
-  const drill = await createDrill(request, uniqueName('E2E competition'), await firstScenarioId(request));
+  const drill = await flagDrill(request, uniqueName('E2E competition'));
   const reds = await createPlayer(request, 'red');
   const blues = await createPlayer(request, 'blue');
   await enroll(request, drill, reds.id, 'red');
@@ -25,6 +44,7 @@ test('a referee runs a two-team round and the scoreboard follows', async ({ page
   await page.getByRole('button', { name: 'Add', exact: true }).nth(1).click();
   await expect(page.getByText('2 of 2 enrolled players are in a team.')).toBeVisible();
 
+  await start(request, drill);
   await page.getByRole('link', { name: 'Competition', exact: true }).click(); // teams are set; rounds are next
   await page.getByRole('tab', { name: 'Rounds' }).click();
   await page.getByRole('button', { name: 'Plan 2 rounds (swap sides)' }).click();
@@ -70,7 +90,7 @@ test('a referee runs a two-team round and the scoreboard follows', async ({ page
 });
 
 test('a player sees their team, side and the standings on the mission screen', async ({ page, request }) => {
-  const drill = await createDrill(request, uniqueName('E2E player view'), await firstScenarioId(request));
+  const drill = await flagDrill(request, uniqueName('E2E player view'));
   const red = await createPlayer(request, 'red');
   const blue = await createPlayer(request, 'blue');
   await enroll(request, drill, red.id, 'red');
@@ -79,6 +99,7 @@ test('a player sees their team, side and the standings on the mission screen', a
   const teams = (await (await request.post(`/api/v2/drills/${drill}/teams`, { headers, data: { count: 2 } })).json()).teams;
   await request.put(`/api/v2/drills/${drill}/teams/${teams[0].id}/members/${red.id}`, { headers });
   await request.put(`/api/v2/drills/${drill}/teams/${teams[1].id}/members/${blue.id}`, { headers });
+  await start(request, drill);
   await request.post(`/api/v2/drills/${drill}/rounds/plan`, { headers, data: { rounds: 2 } });
   await request.post(`/api/v2/drills/${drill}/rounds/1/start`, { headers });
 
@@ -91,4 +112,5 @@ test('a player sees their team, side and the standings on the mission screen', a
   const blueToken = await playerToken(request, blue);
   const wrong = await (await request.post('/api/v2/submissions?user_id=0', { headers: { 'X-Oxblood-Token': blueToken }, data: { drill_id: drill, lab_flag_id: 0, flag_value: RED_FLAG, hints_used: 0 } })).json();
   expect(wrong.is_correct).toBe(false);
+  expect(wrong.message).toContain('That is a red flag; your team plays blue this round.');
 });

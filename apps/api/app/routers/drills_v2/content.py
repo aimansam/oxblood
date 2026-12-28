@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.auth import Role, TokenData, current_token, require_role
 from app.db import models as catalog_models
 from app.db.session import get_session
+from app.services.competition_flags import flag_side, objective_progress
 from app.services.drill_service import (
     create_drill_flag,
     create_drill_objective,
@@ -25,7 +26,7 @@ from app.services.drill_service import (
     set_objective_status,
 )
 
-from .access import _require_viewer
+from .access import _player_side, _require_viewer
 from .schemas import ObjectiveCreate, ScenarioLink
 
 router = APIRouter()
@@ -44,13 +45,25 @@ async def get_objectives(
     db: AsyncSession = Depends(get_session),
     token: TokenData | None = Depends(current_token),
 ):
-    """Get all objectives for a drill."""
+    """The objectives of a drill. Players get their own side's, with how far they are."""
     drill = await get_drill(db, drill_id)
     if not drill:
         raise HTTPException(status_code=404, detail="Drill not found")
     await _require_viewer(db, drill_id, token)
     objectives = await list_drill_objectives(db, drill_id)
+    side = await _player_side(db, drill_id, token)
+    progress: dict[int, tuple[int, int]] = {}
+    if side is not None and token is not None:
+        objectives = [o for o in objectives if not o.side or o.side.lower() == side]
+        progress = await objective_progress(db, drill_id, token.sub)
+
+    def done(objective) -> bool:
+        """All its flags are captured. One without flags is done when a referee says so."""
+        captured, total = progress.get(objective.id, (0, 0))
+        return captured == total if total else objective.status == "completed"
+
     return {
+        "side": side,
         "objectives": [
             {
                 "id": o.id,
@@ -60,9 +73,12 @@ async def get_objectives(
                 "side": o.side,
                 "status": getattr(o, "status", "pending") or "pending",
                 "sort_order": o.sort_order,
+                "flags_captured": progress.get(o.id, (0, 0))[0],
+                "flags_total": progress.get(o.id, (0, 0))[1],
+                "done": done(o),
             }
             for o in objectives
-        ]
+        ],
     }
 
 
@@ -111,7 +127,12 @@ async def get_flags(
     if not drill:
         raise HTTPException(status_code=404, detail="Drill not found")
     await _require_viewer(db, drill_id, token)
-    flags = await list_drill_flags(db, drill_id)
+    side = await _player_side(db, drill_id, token)
+    flags = [
+        f
+        for f in await list_drill_flags(db, drill_id)
+        if side is None or flag_side(f) in {None, side}
+    ]
     return {
         "flags": [
             {

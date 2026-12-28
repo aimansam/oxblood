@@ -1,6 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, useState } from 'react';
 import { toast } from 'sonner';
+import { errorText } from '@/api/errors';
 import { http } from '@/api/http';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -13,8 +14,8 @@ interface SubmissionResult {
   message?: string | null;
 }
 
-/** Player flag submission, floating over the live map. The server resolves which flag it matches. */
-export function FlagPanel({ drillId }: { drillId: number }) {
+/** Player flag submission. The server works out which flag it is. In a pause a typed flag waits. */
+export function FlagPanel({ drillId, paused = false }: { drillId: number; paused?: boolean }) {
   const queryClient = useQueryClient();
   const [value, setValue] = useState('');
   const [busy, setBusy] = useState(false);
@@ -35,13 +36,13 @@ export function FlagPanel({ drillId }: { drillId: number }) {
         toast.info(result.message ?? 'Flag already captured');
       } else if (result.is_correct) {
         toast.success(result.first_blood ? `First blood! +${result.points_earned ?? 0} pts` : `Correct! +${result.points_earned ?? 0} pts`);
-        await queryClient.invalidateQueries({ queryKey: ['leaderboard', drillId] });
+        await Promise.all([['objectives', drillId], ['scoreboard', drillId]].map((queryKey) => queryClient.invalidateQueries({ queryKey })));
       } else {
-        toast.error('Incorrect flag');
+        toast.error(result.message ?? 'Incorrect flag');
       }
       setValue('');
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Submission failed');
+      toast.error(errorText(err, 'The flag could not be sent. Try again.'));
     } finally {
       setBusy(false);
     }
@@ -51,12 +52,19 @@ export function FlagPanel({ drillId }: { drillId: number }) {
     <form
       onSubmit={submit}
       aria-label="Submit a flag"
-      className="flex w-full items-center gap-2 rounded-lg border border-border bg-card p-2"
+      className="w-full space-y-2 rounded-lg border border-border bg-card p-2"
     >
+      {paused && (
+        <p role="status" className="px-1 text-xs">
+          <b>The exercise is paused.</b> The clock has stopped and flags count again once it resumes.
+        </p>
+      )}
+      <div className="flex items-center gap-2">
       <Input value={value} onChange={(e) => setValue(e.target.value)} placeholder="Submit a flag" aria-label="Flag" autoComplete="off" spellCheck={false} />
-      <Button type="submit" size="sm" disabled={busy || !value.trim()}>
+      <Button type="submit" size="sm" disabled={busy || paused || !value.trim()}>
         {busy ? 'Checking…' : 'Submit'}
       </Button>
+      </div>
     </form>
   );
 }

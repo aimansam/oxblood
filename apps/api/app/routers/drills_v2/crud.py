@@ -50,6 +50,7 @@ from app.services.drill_service import (
     timeout_overdue_drills,
     update_drill,
 )
+from app.services.exercise_clock import exercise_clock
 from app.services.matches import run_id_for_viewer, run_ids
 from app.services.proxmox import (
     ProxmoxAPIError,
@@ -455,6 +456,8 @@ async def get_drill_threat_map(
             )
         ).scalar_one_or_none()
     scenario_payload = None
+    some_hidden = False
+    attack_path: list[str] = []
     runtime = ((scenario.spec if scenario else None) or {}).get("spec") or (
         (scenario.spec if scenario else None) or {}
     )
@@ -475,6 +478,14 @@ async def get_drill_threat_map(
                 network
                 for network in networks
                 if str(network.get("name") or "") in visible_networks
+            ]
+            some_hidden = len(scenario_assets) < len(runtime.get("assets") or [])
+        else:
+            # The way in, step by step: an answer, so only for operators.
+            attack_path = [
+                str(step["asset"])
+                for step in runtime.get("attack_path") or []
+                if isinstance(step, dict) and step.get("asset")
             ]
         scenario_assets = [
             {
@@ -499,6 +510,9 @@ async def get_drill_threat_map(
         "assets": assets,
         "role": access.get("role"),
         "provision_status": access.get("provision_status"),
+        "attack_path": attack_path,
+        "some_hidden": some_hidden,
+        "clock": await exercise_clock(db, drill),
     }
 
 

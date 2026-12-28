@@ -1,4 +1,4 @@
-import type { DeviceMeta, Edge, EdgeSide, Layout, LiveAsset, MapAsset, MapNetwork, NodeState, PlacedNode, Side, ThreatMapPayload, Zone } from './types';
+import type { DeviceMeta, Edge, EdgeSide, Layer, Layout, LiveAsset, MapAsset, MapNetwork, NodeState, PlacedNode, Side, ThreatMapPayload, Zone } from './types';
 
 /** The scenario's declared machines and networks, whichever way the spec is wrapped. */
 export function runtimeSpec(payload: ThreatMapPayload | undefined): { assets: MapAsset[]; networks: MapNetwork[] } {
@@ -185,7 +185,26 @@ export function layoutTopology(assets: MapAsset[], networks: MapNetwork[]): Layo
   };
 }
 
-/** The sides a viewer can see on screen: players get only their own range, so empty zones say so. */
+/** The themes worth offering for this range: one that would light up nothing is left out. */
+export function layersOf(layout: Layout, attackPath: string[] = []): Layer[] {
+  const steps = new Map<string, number>();
+  for (const role of attackPath) {
+    const node = layout.nodes.find((n) => baseRole(n.asset.role) === baseRole(role));
+    if (node && !steps.has(node.asset.role)) steps.set(node.asset.role, steps.size + 1);
+  }
+  const edges = (side: EdgeSide) => layout.edges.filter((e) => e.side === side);
+  const nodes = (side: Side) => layout.nodes.filter((n) => n.side === side).map((n) => n.asset.role);
+  const keys = (list: Edge[]) => new Set(list.map((e) => e.key));
+  const open = edges('shared');
+  const layers: Layer[] = [
+    { id: 'red', label: 'Threat path', nodes: new Set(steps.size ? steps.keys() : nodes('red')), edges: keys(edges('red')), steps },
+    { id: 'blue', label: 'Defense', nodes: new Set(nodes('blue')), edges: keys(edges('blue')), steps: new Map() },
+    { id: 'shared', label: 'Public links', nodes: new Set(open.flatMap((e) => [e.from, e.to])), edges: keys(open), steps: new Map() },
+  ];
+  return layers.filter((l) => l.nodes.size > 0 || l.edges.size > 0);
+}
+
+/** The columns with no machine in them. */
 export function emptyZones(layout: Layout): Set<string> {
   const used = new Set<string>();
   const columnOf = new Map(layout.zones.map((z) => [z.key, z]));

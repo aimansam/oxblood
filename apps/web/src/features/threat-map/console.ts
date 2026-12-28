@@ -1,34 +1,37 @@
 import { toast } from 'sonner';
+import { errorText } from '@/api/errors';
 import { http } from '@/api/http';
 
 interface ConsoleTicket {
-  role?: string;
   launch_url?: string | null;
   message?: string;
 }
 
 /**
- * Ask the API for a console ticket and open it in a new tab. The tab is reserved
- * synchronously so popup blockers do not swallow it after the network round trip.
+ * Ask the server for a machine's console and open it in a new tab. The tab is opened before asking,
+ * during the click, because browsers block tabs that open later.
  */
 export async function openAssetConsole(drillId: number, assetId: number): Promise<void> {
-  const popup = window.open('', '_blank', 'noopener,noreferrer');
-  if (popup) {
-    popup.document.title = 'Opening console';
-    popup.document.body.textContent = 'Opening workstation console...';
+  // Not 'noopener': that returns no handle, so the tab could never be sent anywhere. The link back is cut by hand.
+  const tab = window.open('', '_blank');
+  if (tab) {
+    tab.opener = null;
+    tab.document.title = 'Opening console';
+    tab.document.body.textContent = 'Opening the console…';
   }
   try {
-    const ticket = await http.post<ConsoleTicket>(`/api/v2/drills/${drillId}/access/${assetId}/console`, {});
-    toast.success(`Console ticket ready${ticket.role ? ` for ${ticket.role}` : ''}`);
-    if (ticket.launch_url) {
-      if (popup && !popup.closed) popup.location.href = ticket.launch_url;
-      else window.open(ticket.launch_url, '_blank', 'noopener,noreferrer');
+    const { launch_url: url, message } = await http.post<ConsoleTicket>(`/api/v2/drills/${drillId}/access/${assetId}/console`, {});
+    if (!url) {
+      tab?.close();
+      toast.info(message ?? 'This machine has no console.');
+    } else if (tab && !tab.closed) {
+      tab.location.replace(url);
+      toast.success('Console opened in a new tab. Proxmox may ask you to sign in.');
     } else {
-      if (popup && !popup.closed) popup.close();
-      if (ticket.message) toast.info(ticket.message);
+      toast.warning('Your browser blocked the new tab.', { action: { label: 'Open console', onClick: () => window.open(url, '_blank', 'noopener,noreferrer') } });
     }
   } catch (err) {
-    if (popup && !popup.closed) popup.close();
-    toast.error(`Failed to open console: ${err instanceof Error ? err.message : 'Unknown error'}`);
+    tab?.close();
+    toast.error(`The console could not be opened. ${errorText(err)}`);
   }
 }

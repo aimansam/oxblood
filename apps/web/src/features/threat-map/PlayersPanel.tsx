@@ -1,13 +1,14 @@
 import { ChevronDown, ChevronUp } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { cn } from '@/lib/utils';
+import { cn, formatWhen } from '@/lib/utils';
 import { useTeams } from '../competition/api';
 import { participantName, usePlayers } from '../teams/api';
 
 const SIDES = ['red', 'blue'] as const;
+const SHORT: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' };
 
-/** Operators and admins: who is in this exercise, on which side and team, and who has signed in. */
+/** Operators and admins: who is in this exercise, on which side and team, and when each last signed in. */
 export function PlayersPanel({ drillId }: { drillId: number }) {
   const players = usePlayers(drillId);
   const teams = useTeams(drillId).data ?? [];
@@ -22,7 +23,7 @@ export function PlayersPanel({ drillId }: { drillId: number }) {
       <button type="button" className="flex w-full items-center justify-between gap-2 px-3 py-2" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
         <span className="font-semibold">Players</span>
         <span className="flex items-center gap-2 text-xs tabular-nums text-muted-foreground">
-          {players.data && `${signedIn} of ${people.length} signed in`}
+          {players.data && `${signedIn} of ${people.length} have signed in`}
           {open ? <ChevronDown className="h-4 w-4" /> : <ChevronUp className="h-4 w-4" />}
         </span>
       </button>
@@ -53,7 +54,7 @@ export function PlayersPanel({ drillId }: { drillId: number }) {
                               {participantName(p)}
                               {teamOf(p.user_id) && <span className="ml-1.5 text-xs text-muted-foreground">{teamOf(p.user_id)}</span>}
                             </span>
-                            <span className={cn('shrink-0 text-xs', p.last_login_at ? 'text-success' : 'text-muted-foreground')}>{p.last_login_at ? 'signed in' : 'not signed in'}</span>
+                            <span className={cn('shrink-0 text-xs', p.last_login_at ? 'text-success' : 'text-muted-foreground')} title={p.last_login_at ? 'Last signed in' : undefined}>{p.last_login_at ? <><span className="sr-only">signed in </span>{formatWhen(p.last_login_at, SHORT)}</> : 'never signed in'}</span>
                           </li>
                         ))}
                       </ul>

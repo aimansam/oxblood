@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { ChevronDown, ChevronUp, Snowflake } from 'lucide-react';
+import { Check, ChevronDown, ChevronUp, Snowflake } from 'lucide-react';
 import { useState } from 'react';
 import { http } from '@/api/http';
 import { cn } from '@/lib/utils';
@@ -11,6 +11,9 @@ interface Objective {
   title: string;
   points: number;
   side: string | null;
+  done: boolean;
+  flags_captured: number;
+  flags_total: number;
 }
 
 /** What a player needs while playing: round clock, side and match, freeze notice, objectives. */
@@ -20,18 +23,19 @@ export function MissionPanel({ drillId, me, role }: { drillId: number; me: strin
   const matchMode = useMatchMode(drillId).data;
   const objectives = useQuery({
     queryKey: ['objectives', drillId],
-    queryFn: async () => (await http.get<{ objectives: Objective[] }>(`/api/v2/drills/${drillId}/objectives`)).objectives,
-    staleTime: 60_000,
+    // Teammates capture flags too, and a new round starts the list again.
+    refetchInterval: 15_000,
+    queryFn: () => http.get<{ side: string | null; objectives: Objective[] }>(`/api/v2/drills/${drillId}/objectives`),
   });
   const now = useNow();
   // Open on a wide screen; on a phone the objectives wait behind the header so the map keeps its room.
   const [open, setOpen] = useState(() => typeof window === 'undefined' || window.innerWidth >= 768);
   const team = mine.data?.team;
-  // With no round running the account's own side decides which objectives to show.
   const accountSide = ['red', 'blue'].includes(String(role).toLowerCase()) ? String(role).toLowerCase() : null;
-  const side = mine.data?.side ?? accountSide;
+  const side = mine.data?.side ?? objectives.data?.side ?? accountSide;
   const round = mine.data?.round;
-  const list = (objectives.data ?? []).filter((o) => !side || !o.side || o.side === side);
+  const list = objectives.data?.objectives ?? []; // only the player's own side
+  const done = list.filter((o) => o.done).length;
   const captain = team?.members.find((m) => m.user_id === team.captain_user_id)?.sub;
 
   return (
@@ -45,6 +49,7 @@ export function MissionPanel({ drillId, me, role }: { drillId: number; me: strin
           {side && <span className={cn('text-xs uppercase', side === 'red' ? 'text-danger' : 'text-info')}>{side}</span>}
         </span>
         <span className="flex items-center gap-2 tabular-nums text-muted-foreground">
+          {list.length > 0 && <span className="text-xs">{`${done} of ${list.length} done`}</span>}
           {round && <span aria-label="Round time">{formatElapsed(round.started_at, now)}</span>}
           {open ? <ChevronDown className="h-4 w-4" /> : <ChevronUp className="h-4 w-4" />}
         </span>
@@ -64,13 +69,27 @@ export function MissionPanel({ drillId, me, role }: { drillId: number; me: strin
             </p>
           )}
           {side === 'blue' && captain && captain !== me && <p className="text-muted-foreground">Your captain, {captain}, submits Blue answers.</p>}
+          {!objectives.data && (
+            <p role={objectives.isError ? 'alert' : undefined} className={objectives.isError ? 'text-danger' : 'text-muted-foreground'}>
+              {objectives.isError ? 'Your objectives could not be loaded. Trying again.' : 'Loading your objectives…'}
+            </p>
+          )}
+          {objectives.data && list.length === 0 && <p className="text-muted-foreground">This exercise has no objectives for your side.</p>}
           {list.length > 0 && (
             <div>
               <div className="mb-1 text-xs uppercase tracking-wide text-muted-foreground">Objectives</div>
               <ul className="space-y-1">
                 {list.map((o) => (
-                  <li key={o.id} className="flex justify-between gap-3">
-                    <span>{o.title}</span>
+                  <li key={o.id} className="flex items-start gap-2">
+                    {o.done ? (
+                      <Check role="img" aria-label="Done" className="mt-0.5 h-4 w-4 shrink-0 text-success" />
+                    ) : (
+                      <span role="img" aria-label="Not done" className="m-0.5 mt-1 h-3 w-3 shrink-0 rounded-full border border-muted-foreground" />
+                    )}
+                    <span className={cn('flex-1', o.done && 'text-muted-foreground')}>
+                      {o.title}
+                      {!o.done && o.flags_captured > 0 && <span className="text-xs text-muted-foreground">{` (${o.flags_captured} of ${o.flags_total} flags)`}</span>}
+                    </span>
                     {o.points > 0 && <span className="tabular-nums text-muted-foreground">{o.points}</span>}
                   </li>
                 ))}

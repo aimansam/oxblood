@@ -14,13 +14,15 @@ html.light .rm { --rm-dmz: 262 50% 48%; --rm-identity: 188 70% 32%; }
 .rm-zone-dot[data-zone='protected'], .rm-zone-dot[data-zone='blue'] { fill: hsl(var(--info)); }
 .rm-zone-title { font: 700 14px "Inter Variable", ui-sans-serif, system-ui, sans-serif; fill: hsl(var(--foreground)); }
 .rm-zone-sub { font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; fill: hsl(var(--muted-foreground)); }
-.rm-fog { opacity: 0.6; }
+.rm-fog > :not(text) { opacity: 0.6; }
 .rm-fog-note { font: 13px ui-sans-serif, sans-serif; fill: hsl(var(--muted-foreground)); text-anchor: middle; }
 
 /* links: thin and neutral; a layer (or hover/selection) brings the side colour out */
 .rm-wire { fill: none; stroke: hsl(var(--muted-foreground)); stroke-opacity: 0.4; stroke-width: 2; stroke-linejoin: round; transition: stroke-opacity 0.2s, stroke-width 0.15s, opacity 0.2s; }
-.rm-edge:hover .rm-wire, .rm-hit:focus-visible + .rm-wire, .rm-wire.rm-selected { stroke-opacity: 0.95; stroke-width: 3; }
+.rm-edge:hover .rm-wire, .rm-wire.rm-selected { stroke-opacity: 0.95; stroke-width: 3; }
 .rm-wire.rm-selected { stroke: hsl(var(--primary)); stroke-width: 3.5; }
+.rm-edge:has(.rm-hit:focus-visible) { opacity: 1; }
+.rm-edge:has(.rm-hit:focus-visible) .rm-wire { stroke: hsl(var(--foreground)); stroke-opacity: 1; stroke-width: 5; }
 .rm[data-filter='red'] .rm-wire[data-side='red'] { stroke: hsl(var(--danger)); stroke-opacity: 0.9; }
 .rm[data-filter='blue'] .rm-wire[data-side='blue'] { stroke: hsl(var(--info)); stroke-opacity: 0.9; }
 .rm[data-filter='shared'] .rm-wire[data-side='shared'] { stroke: hsl(var(--warning)); stroke-opacity: 0.9; }
@@ -30,7 +32,7 @@ html.light .rm { --rm-dmz: 262 50% 48%; --rm-identity: 188 70% 32%; }
 /* machines: a card with an icon tile, name, address and a status mark */
 .rm-node { cursor: pointer; outline: none; transition: opacity 0.2s; --rm-tone: var(--muted-foreground); }
 .rm-node[data-cls='kali'] { --rm-tone: var(--success); }
-.rm-node[data-cls='debian'], .rm-node[data-cls='ubuntu'], .rm-node[data-cls='linux'] { --rm-tone: var(--danger); }
+.rm-node[data-cls='debian'], .rm-node[data-cls='ubuntu'], .rm-node[data-cls='linux'] { --rm-tone: var(--rm-dmz); }
 .rm-node[data-cls='router'] { --rm-tone: var(--warning); }
 .rm-node[data-cls='windows'] { --rm-tone: var(--info); }
 .rm-card { fill: hsl(var(--card)); stroke: hsl(var(--border)); stroke-width: 1.5; rx: 14px; transition: stroke 0.15s; }
@@ -45,7 +47,8 @@ html.light .rm { --rm-dmz: 262 50% 48%; --rm-identity: 188 70% 32%; }
 .rm-sub { font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; fill: hsl(var(--muted-foreground)); }
 .rm-node[data-state='failed'] .rm-sub { fill: hsl(var(--danger)); font-family: "Inter Variable", ui-sans-serif, system-ui, sans-serif; font-weight: 600; }
 .rm-node[data-state='planned'] .rm-card, .rm-node[data-state='stopped'] .rm-card { stroke-dasharray: 4 3; }
-.rm-node[data-state='planned'], .rm-node[data-state='stopped'] { opacity: 0.75; }
+/* fade what is on the card, not the card: the wires behind it must not show through */
+.rm-node[data-state='planned'] > :not(.rm-card, text), .rm-node[data-state='stopped'] > :not(.rm-card, text) { opacity: 0.75; }
 /* status marks differ by shape as well as colour */
 .rm-st-running { fill: hsl(var(--success)); }
 .rm-st-starting { fill: none; stroke: hsl(var(--warning)); stroke-width: 2.5; animation: rm-blink 1.4s ease-in-out infinite; }
@@ -55,8 +58,12 @@ html.light .rm { --rm-dmz: 262 50% 48%; --rm-identity: 188 70% 32%; }
 .rm-st-bang { fill: hsl(var(--card)); font: 700 9px ui-sans-serif, sans-serif; text-anchor: middle; }
 .rm-bridge { fill: hsl(var(--muted-foreground)); font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; text-anchor: middle; }
 
-.rm[data-filter='red'] .rm-edge:not([data-side='red']), .rm[data-filter='blue'] .rm-edge:not([data-side='blue']), .rm[data-filter='shared'] .rm-edge:not([data-side='shared']) { opacity: 0.15; }
-.rm[data-filter='red'] .rm-node:not([data-side='red']), .rm[data-filter='blue'] .rm-node:not([data-side='blue']), .rm[data-filter='shared'] .rm-node:not([data-side='shared']) { opacity: 0.35; }
+/* a theme fades what it is not about; numbers follow the attack path */
+.rm-edge.rm-dim { opacity: 0.15; }
+.rm-node.rm-dim > :not(.rm-card) { opacity: 0.35; }
+.rm-node.rm-dim .rm-card { stroke-opacity: 0.35; }
+.rm-step circle { fill: hsl(var(--danger)); }
+.rm-step text { fill: hsl(var(--on-tone)); font: 700 13px ui-sans-serif, sans-serif; text-anchor: middle; }
 
 @keyframes rm-blink { 50% { opacity: 0.35; } }
 @media (prefers-reduced-motion: reduce) { .rm-st-starting { animation: none; } }

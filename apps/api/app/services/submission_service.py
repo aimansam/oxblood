@@ -40,8 +40,12 @@ async def submit_flag(
     hints_used: int = 0,
     team_id: int | None = None,
     drill_flag=None,
+    refusal: str | None = None,
 ) -> dict:
-    """Submit a flag and calculate points (Drill-native drill_flags)."""
+    """Submit a flag and calculate points (Drill-native drill_flags).
+
+    ``refusal``: why this player may not score this flag. The attempt is recorded but earns nothing.
+    """
     if drill_flag is None:
         flag_result = await db.execute(select(DrillFlag).where(DrillFlag.id == lab_flag_id))
         drill_flag = flag_result.scalar_one_or_none()
@@ -62,7 +66,8 @@ async def submit_flag(
             elapsed_seconds = int((datetime.now(UTC) - started).total_seconds())
 
     # Validate flag
-    is_correct = flag_value.strip() == flag_value_expected.strip()
+    matches = flag_value.strip() == flag_value_expected.strip()
+    is_correct = matches and refusal is None
 
     # A flag scores once per player. Locking the flag row makes two simultaneous submissions of it
     # queue up, so the second one sees the first.
@@ -154,7 +159,11 @@ async def submit_flag(
         "attempt_number": attempt_number,
         "first_blood": first_blood is not None,
         "already_captured": already_captured,
-        "message": "You already captured this flag." if already_captured else None,
+        "message": refusal
+        if matches and refusal
+        else "You already captured this flag."
+        if already_captured
+        else None,
         "objective_completed": objective_completed,
         "objective_id": drill_flag.objective_id,
     }

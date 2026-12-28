@@ -17,9 +17,10 @@ from app.core.auth import Role, TokenData, current_token, require_role
 from app.db.models import User
 from app.db.models_drill import DrillFlag
 from app.db.session import get_session
-from app.routers.drills_v2.access import _is_operator, _require_viewer
+from app.routers.drills_v2.access import _is_operator, _player_side, _require_viewer
 from app.services import competition_flags as comp_flags
-from app.services.drill_service import record_drill_event
+from app.services.drill_service import get_drill, record_drill_event
+from app.services.exercise_clock import require_live
 from app.services.submission_service import (
     get_drill_first_bloods,
     get_drill_scores,
@@ -183,7 +184,11 @@ async def post_submission(
             raise HTTPException(status_code=403, detail="You can only submit for yourself.")
         if data.drill_id is None:
             raise ValueError("drill_id is required")
+        drill = await get_drill(session, data.drill_id)
+        if drill is None:
+            raise HTTPException(status_code=404, detail="Drill not found")
         await _require_viewer(session, data.drill_id, token)
+        await require_live(session, drill)
         if user is None:
             # An operator token without an account row (tools/issue_token.py). password_hash is
             # NOT NULL; this value is no valid argon2 string, so the row can never sign in.
@@ -221,6 +226,8 @@ async def post_submission(
             drill_flag = await session.get(DrillFlag, lab_flag_id)
             if drill_flag is not None and drill_flag.drill_id != data.drill_id:
                 raise ValueError("Flag does not belong to this drill")
+        flag_side = comp_flags.flag_side(drill_flag) if drill_flag else None
+        side = await _player_side(session, data.drill_id, token)
         result = await submit_flag(
             session,
             user_id=user_id,
@@ -231,6 +238,11 @@ async def post_submission(
             hints_used=data.hints_used,
             drill_flag=drill_flag,
             team_id=data.team_id if _is_operator(token) else None,
+            refusal=(
+                f"That is a {flag_side} flag; you play {side}."
+                if side and flag_side and flag_side != side
+                else None
+            ),
         )
         if result.get("is_correct") and data.drill_id and not result.get("already_captured"):
             actor = token.sub
@@ -245,6 +257,7 @@ async def post_submission(
                             (drill_flag.name if drill_flag else "flag"),
                             result.get("points_earned", 0),
                         ),
+                        side=flag_side,
                         actor=actor,
                     )
                 else:
@@ -257,6 +270,7 @@ async def post_submission(
                             (drill_flag.name if drill_flag else "flag"),
                             result.get("points_earned", 0),
                         ),
+                        side=flag_side,
                         actor=actor,
                     )
                 if result.get("objective_completed"):
@@ -267,9 +281,7 @@ async def post_submission(
                         "Objective completed: %s"
                         % (drill_flag.name if drill_flag else "linked objective"),
                         detail="Completed automatically from a correct flag capture.",
-                        side=(
-                            "red" if (drill_flag and drill_flag.name.startswith("red-")) else "blue"
-                        ),
+                        side=flag_side,
                         actor=actor,
                     )
             except ValueError:

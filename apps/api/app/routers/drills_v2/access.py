@@ -92,6 +92,28 @@ async def _competitor_token(
     return dataclasses.replace(token, role=side) if side else token
 
 
+async def _player_side(db: AsyncSession, drill_id: int, token: TokenData | None) -> str | None:
+    """The side a player is on in this drill. None for operators, who may read both sides.
+
+    The running round decides, then the side they were enrolled on, then their account.
+    """
+    role = str(token.role or "").lower() if token else ""
+    if token is None or role not in {"red", "blue"}:
+        return None
+    row = (
+        await db.execute(
+            select(User.id, DrillParticipant.role)
+            .join(DrillParticipant, DrillParticipant.user_id == User.id)
+            .where(User.sub == token.sub, DrillParticipant.drill_id == drill_id)
+        )
+    ).first()
+    if row is None:
+        return role
+    enrolled = str(row.role or "").lower()
+    competing = await team_service.effective_side(db, drill_id, row.id)
+    return competing or (enrolled if enrolled in {"red", "blue"} else role)
+
+
 def _can_view_asset(side: str, token: TokenData | None) -> bool:
     if token is None:
         return True

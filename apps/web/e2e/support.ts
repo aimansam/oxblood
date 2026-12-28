@@ -60,3 +60,16 @@ export async function enroll(request: APIRequestContext, drillId: number, userId
   const res = await request.post(`/api/v2/drills/${drillId}/participants`, { headers: { 'X-Oxblood-Token': token }, data: { user_id: userId, role } });
   expect(res.ok()).toBeTruthy();
 }
+
+/** Prepare the range and start the exercise: flags score only while it is live. Stop it with `stopDrill`. */
+export async function goLive(request: APIRequestContext, drillId: number) {
+  const headers = { 'X-Oxblood-Token': await adminToken(request) };
+  expect((await request.post(`/api/v2/drills/${drillId}/prepare`, { headers })).ok()).toBeTruthy();
+  const status = async () => (await (await request.get(`/api/v2/drills/${drillId}`, { headers })).json()).environment_config?.provision_status;
+  await expect.poll(status, { timeout: 45_000 }).toBe('started');
+  expect((await request.post(`/api/v2/drills/${drillId}/start`, { headers })).ok()).toBeTruthy();
+}
+
+export async function stopDrill(request: APIRequestContext, drillId: number) {
+  await request.post(`/api/v2/drills/${drillId}/stop`, { headers: { 'X-Oxblood-Token': await adminToken(request) } });
+}

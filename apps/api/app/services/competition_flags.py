@@ -16,6 +16,7 @@ from typing import Any
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.db.models import User
 from app.db.models_drill import (
     Drill,
     DrillFlag,
@@ -86,6 +87,49 @@ async def team_context(db: AsyncSession, drill_id: int, user_id: int) -> TeamCon
     if side is None:
         raise CompetitionError(409, "Your team is not part of the running round.")
     return TeamContext(drill_id, user_id, team_id, current, side)
+
+
+async def objective_progress(
+    db: AsyncSession, drill_id: int, sub: str
+) -> dict[int, tuple[int, int]]:
+    """Objective id -> (flags captured, flags in total) for this player.
+
+    In a running round a capture counts for the whole team; otherwise it is the player's own.
+    """
+    user_id = (await db.execute(select(User.id).where(User.sub == sub))).scalar_one_or_none()
+    if user_id is None:
+        return {}
+    try:
+        ctx = await team_context(db, drill_id, user_id)
+        captured = (
+            select(DrillScoreEvent.flag_id).where(
+                DrillScoreEvent.drill_id == drill_id,
+                DrillScoreEvent.round_id == ctx.round.id,
+                DrillScoreEvent.team_id == ctx.team_id,
+                DrillScoreEvent.kind == "flag",
+            )
+            if ctx is not None
+            else select(DrillFlagSubmission.lab_flag_id)
+            .join(Submission, Submission.id == DrillFlagSubmission.submission_id)
+            .where(
+                Submission.drill_id == drill_id,
+                Submission.user_id == user_id,
+                DrillFlagSubmission.is_correct.is_(True),
+            )
+        )
+        mine = set((await db.execute(captured)).scalars().all())
+    except CompetitionError:  # on a team between rounds: nothing is captured yet
+        mine = set()
+    flags = await db.execute(
+        select(DrillFlag.id, DrillFlag.objective_id).where(DrillFlag.drill_id == drill_id)
+    )
+    progress: dict[int, tuple[int, int]] = {}
+    for flag_id, objective_id in flags.all():
+        if objective_id is None:
+            continue
+        got, total = progress.get(objective_id, (0, 0))
+        progress[objective_id] = (got + (flag_id in mine), total + 1)
+    return progress
 
 
 async def _recent_attempts(db: AsyncSession, drill_id: int, user_id: int, now: datetime) -> int:

@@ -13,14 +13,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.auth import Role, TokenData, current_token, require_role
 from app.db import models as catalog_models
 from app.db.session import get_session
+from app.services.activity import event_text
 from app.services.drill_service import (
     get_drill,
     list_drill_events,
     record_drill_event,
 )
+from app.services.exercise_clock import require_live
 from app.services.submission_service import record_milestone_score
 
-from .access import _competitor_token, _is_operator, _require_viewer
+from .access import _competitor_token, _is_operator, _player_side, _require_viewer
 
 router = APIRouter()
 log = logging.getLogger("app.routers.drills_v2")
@@ -49,18 +51,20 @@ async def get_timeline(
     db: AsyncSession = Depends(get_session),
     token: TokenData | None = Depends(current_token),
 ):
-    """Chronological exercise timeline for one drill."""
+    """The latest events of one drill, oldest first. Players do not see the other side's."""
     drill = await get_drill(db, drill_id)
     if not drill:
         raise HTTPException(status_code=404, detail="Drill not found")
     await _require_viewer(db, drill_id, token)
-    events = await list_drill_events(db, drill_id, limit)
+    side = await _player_side(db, drill_id, token)
+    events = await list_drill_events(db, drill_id, limit, side)
     return {
         "events": [
             {
                 "id": e.id,
                 "kind": e.kind,
                 "title": e.title,
+                "text": event_text(e),
                 "detail": e.detail,
                 "side": e.side,
                 "actor": e.actor,
@@ -116,6 +120,7 @@ async def post_milestone(
             status_code=422,
             detail="milestone must be detection or containment",
         )
+    await require_live(db, drill)
     elapsed_seconds = None
     if drill.actual_start_at:
         elapsed_seconds = max(

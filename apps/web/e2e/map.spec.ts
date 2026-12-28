@@ -17,20 +17,22 @@ test('the live range map: inspect, layers, zoom, pan, fit, story feed, keyboard'
   // Inspect a machine (and close it again).
   await page.getByRole('button', { name: 'Inspect dmz gateway' }).click();
   const details = page.getByRole('region', { name: 'Details' });
-  await expect(details.getByText('Node inspection')).toBeVisible();
+  await expect(details.getByText('Machine', { exact: true })).toBeVisible();
   await expect(details.getByRole('heading', { name: 'dmz gateway' })).toBeVisible();
   await details.getByRole('button', { name: 'Close details' }).click();
   await expect(details).toHaveCount(0);
 
   // Inspect a link, then jump to one of its machines from the link panel.
   await page.getByRole('button', { name: /Inspect public_vlan link/ }).first().dispatchEvent('click');
-  await expect(details.getByText('Link inspection')).toBeVisible();
+  await expect(details.getByText('Network link')).toBeVisible();
   await details.getByRole('button').filter({ hasText: /dmz gateway/i }).first().click();
-  await expect(details.getByText('Node inspection')).toBeVisible();
+  await expect(details.getByText('Machine', { exact: true })).toBeVisible();
 
   // Layers dim what they are not about.
   await page.getByRole('button', { name: 'Threat path' }).click();
   await expect(page.locator('.rm')).toHaveAttribute('data-filter', 'red');
+  await expect(page.locator('.rm-step').first()).toBeVisible(); // the attack path, numbered
+  await expect(page.locator('.rm-node:not(.rm-dim)').first()).toBeVisible();
   await page.getByRole('button', { name: 'All', exact: true }).click();
   await expect(page.locator('.rm')).toHaveAttribute('data-filter', 'all');
 
@@ -60,10 +62,10 @@ test('the live range map: inspect, layers, zoom, pan, fit, story feed, keyboard'
   await expect(page.locator('.rm-packet').first()).toBeAttached();
   await page.getByRole('button', { name: 'Pause flow' }).click();
   await expect(page.locator('.rm-packet')).toHaveCount(0);
-  await page.getByRole('button', { name: 'VLANs' }).click();
-  await expect(page.getByRole('region', { name: 'VLAN legend' })).toBeVisible();
+  await page.getByRole('button', { name: 'Networks' }).click();
+  await expect(page.getByRole('region', { name: 'Network list' })).toBeVisible();
   await page.getByRole('button', { name: 'Story feed' }).click();
-  await expect(page.getByRole('region', { name: 'Mission record' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Story feed' })).toBeVisible();
 
   // Keyboard: a machine opens with Enter.
   await page.getByRole('button', { name: 'Close details' }).click();
@@ -85,10 +87,10 @@ test('operators see who is in the exercise next to the live map', async ({ page,
   await page.goto(`/app/live/${id}`);
 
   const panel = page.getByRole('region', { name: 'Players' });
-  await expect(panel.getByText('1 of 2 signed in')).toBeVisible();
+  await expect(panel.getByText('1 of 2 have signed in')).toBeVisible();
   await expect(panel.getByRole('list', { name: 'Red players' }).getByText(red.sub)).toBeVisible();
   await expect(panel.getByRole('list', { name: 'Blue players' }).getByText(blue.sub)).toBeVisible();
-  await expect(panel.getByRole('list', { name: 'Blue players' }).getByText('not signed in')).toBeVisible();
+  await expect(panel.getByRole('list', { name: 'Blue players' }).getByText('never signed in')).toBeVisible();
 
   // Selecting a machine still shows its details below the list.
   await page.getByRole('button', { name: 'Inspect dmz gateway' }).click();

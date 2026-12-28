@@ -20,7 +20,7 @@ test('every operator page renders', async ({ page }) => {
 
 test('organizations list, search and briefing', async ({ page }) => {
   await signInAsAdmin(page);
-  await page.getByRole('link', { name: 'Organizations', exact: true }).click();
+  await page.getByRole('navigation', { name: 'Primary' }).getByRole('link', { name: 'Organizations', exact: true }).click();
   await expect(page.getByRole('listitem')).not.toHaveCount(0);
   await page.getByLabel('Find an organization or CVE').fill('zzzz-no-match');
   await expect(page.getByText('No organizations match your search')).toBeVisible();
@@ -61,10 +61,10 @@ test('the live range map renders and can be inspected', async ({ page, request }
   await page.getByRole('link', { name: 'Open live range' }).click();
   await expect(page.getByRole('group', { name: 'Range topology' })).toBeVisible();
   await expect(page.locator('.rm-node').first()).toBeVisible();
-  for (const control of ['Story feed', 'VLANs', 'Fit range']) {
+  for (const control of ['Story feed', 'Networks', 'Fit range']) {
     await page.getByRole('button', { name: control }).first().click();
   }
-  await page.getByRole('button', { name: 'Back to exercises' }).click();
+  await page.getByRole('link', { name: 'Back to exercises' }).click();
   await expect(page).toHaveURL(/\/app\/exercises/);
 });
 

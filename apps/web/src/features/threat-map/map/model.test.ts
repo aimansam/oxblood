@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { NODE_H, NODE_W, assetSide, deviceMeta, emptyZones, layoutTopology, liveAsset, nodeState, runtimeSpec, vmLabel } from './model';
+import { NODE_H, NODE_W, assetSide, deviceMeta, emptyZones, layoutTopology, liveAsset, nodeState, runtimeSpec, vmLabel, layersOf } from './model';
 import type { MapAsset, MapNetwork } from './types';
 
 const simpleAssets: MapAsset[] = [
@@ -142,5 +142,23 @@ describe('layout', () => {
     const layout = layoutTopology([{ role: 'a' }, { role: 'b' }], []);
     expect(layout.edges).toHaveLength(1);
     expect(layout.edges[0].network).toBe('link');
+  });
+});
+
+describe('layersOf', () => {
+  const nets: MapNetwork[] = [{ name: 'public_vlan' }, { name: 'internal_vlan' }];
+  const assets: MapAsset[] = [
+    { role: 'vpn_gateway', networks: ['public_vlan', 'internal_vlan'] },
+    { role: 'dmz_gateway', networks: ['public_vlan', 'internal_vlan'] },
+    { role: 'dc01', networks: ['internal_vlan'] },
+  ];
+  it('offers only what lights something up', () => {
+    expect(layersOf(layoutTopology(assets, nets)).map((l) => l.id)).toEqual(['shared']);
+  });
+  it('numbers the machines of the attack path in order', () => {
+    const [red] = layersOf(layoutTopology(assets, nets), ['dmz_gateway', 'dc01', 'not_here', 'dmz_gateway']);
+    expect(red.id).toBe('red');
+    expect([...red.steps]).toEqual([['dmz_gateway', 1], ['dc01', 2]]);
+    expect(red.nodes.has('vpn_gateway')).toBe(false);
   });
 });

@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { errorText } from '@/api/errors';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Inspector } from './Inspector';
 import { MapToolbar } from './MapToolbar';
-import { type Filter, RangeMap, type Selection } from './RangeMap';
+import { RangeMap, type Selection } from './RangeMap';
 import { StoryFeed } from './StoryFeed';
 import type { Camera } from './camera';
-import { emptyZones, layoutTopology, runtimeSpec } from './model';
-import type { ThreatMapPayload } from './types';
+import { emptyZones, layersOf, layoutTopology, runtimeSpec } from './model';
+import type { Filter, ThreatMapPayload } from './types';
 
 /** The interactive range map with its docked panels: details and context at the side, the story feed below. */
 export function ThreatMap({
@@ -40,7 +41,10 @@ export function ThreatMap({
   // Only a changed topology re-lays-out the map; status and address refreshes just recolour it.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const layout = useMemo(() => (spec.assets.length || spec.networks.length ? layoutTopology(spec.assets, spec.networks) : null), [signature]);
-  const fogged = useMemo(() => (layout && !operator ? emptyZones(layout) : new Set<string>()), [layout, operator]);
+  const empty = useMemo(() => (layout ? emptyZones(layout) : new Set<string>()), [layout]);
+  const path = (payload?.attack_path ?? []).join();
+  const layers = useMemo(() => (layout ? layersOf(layout, path ? path.split(',') : []) : []), [layout, path]);
+  const layer = layers.find((l) => l.id === filter) ?? null;
 
   const introduced = useRef(false);
   useEffect(() => {
@@ -57,27 +61,27 @@ export function ThreatMap({
   if (!layout) {
     const message = error && !payload ? (
       <div role="alert" className="space-y-3">
-        <strong className="block text-lg">Range graph unavailable</strong>
-        <p className="text-muted-foreground">{error.message || 'The live topology could not be loaded.'}</p>
+        <strong className="block text-lg">The map could not be loaded</strong>
+        <p className="text-muted-foreground">{errorText(error, 'The server did not answer. Trying again.')}</p>
         <Button variant="outline" size="sm" onClick={onRetry}>
-          Retry map
+          Try again
         </Button>
       </div>
     ) : loading || !payload ? (
       <div className="w-72 space-y-2" aria-busy="true">
         <Skeleton className="h-2 w-full" />
-        <strong className="block">Loading range graph</strong>
-        <small className="text-muted-foreground">Waiting for machines and VLAN telemetry.</small>
+        <strong className="block">Loading the map</strong>
+        <small className="text-muted-foreground">Asking for the machines and networks.</small>
       </div>
     ) : operator ? (
       <div>
-        <strong className="block text-lg">No topology is attached to this drill</strong>
-        <p className="text-muted-foreground">Provisioning can continue, but the scenario graph is not available yet.</p>
+        <strong className="block text-lg">This exercise has no map</strong>
+        <p className="text-muted-foreground">It has no scenario, or its scenario lists no machines.</p>
       </div>
     ) : (
       <div>
         <strong className="block text-lg">No machines are assigned to your team</strong>
-        <p className="text-muted-foreground">Bring your own machine and connect with your OpenVPN config; your mission objectives are in the side panel.</p>
+        <p className="text-muted-foreground">Use your own computer and connect with your OpenVPN config. Your objectives are in the side panel.</p>
       </div>
     );
     return (
@@ -106,10 +110,11 @@ export function ThreatMap({
     <div className="flex h-full min-h-0 flex-col md:flex-row">
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         <div className="relative min-h-0 flex-1">
-          <RangeMap ref={camera} layout={layout} live={live} filter={filter} selected={selected} playing={playing} fogged={fogged} onNode={selectNode} onEdge={selectEdge} />
+          <RangeMap ref={camera} layout={layout} live={live} layer={layer} selected={selected} playing={playing} empty={empty} emptyNote={payload?.some_hidden ? 'No machines you can see' : 'No machines here'} onNode={selectNode} onEdge={selectEdge} />
           <MapToolbar
             operator={operator}
-            filter={filter}
+            layers={layers}
+            filter={layer?.id ?? 'all'}
             onFilter={setFilter}
             legend={legend}
             onLegend={() => setLegend((v) => !v)}
@@ -122,7 +127,7 @@ export function ThreatMap({
             onZoom={(factor) => camera.current?.zoomBy(factor)}
           />
           {legend && (
-            <div role="region" aria-label="VLAN legend" className="absolute inset-x-3 top-14 z-10 flex flex-wrap gap-2 rounded-lg border border-border bg-card/95 p-2 text-xs shadow-sm backdrop-blur md:left-auto md:max-w-md">
+            <div role="region" aria-label="Network list" className="absolute inset-x-3 top-14 z-10 flex flex-wrap gap-2 rounded-lg border border-border bg-card/95 p-2 text-xs shadow-sm backdrop-blur md:left-auto md:max-w-md">
               {spec.networks.map((n) => (
                 <span key={n.name} className="rounded border border-border px-2 py-1">
                   <strong>{n.name}</strong> <small className="text-muted-foreground">{[n.vlan_id ? `VLAN ${n.vlan_id}` : '', n.cidr].filter(Boolean).join(' · ')}</small>
@@ -144,8 +149,8 @@ export function ThreatMap({
         )}
       </div>
       <Dock context={dock}>
-        <Inspector selection={selected} layout={layout} networks={spec.networks} live={live} drillId={drillId} onSelectNode={selectNode} onClose={clear} />
-        {!selected && operator && <p className="px-1 text-xs text-muted-foreground">Select a machine or a link to inspect it.</p>}
+        <Inspector selection={selected} layout={layout} networks={spec.networks} live={live} drillId={drillId} operator={operator} onSelectNode={selectNode} onClose={clear} />
+        {!selected && operator && <p className="px-1 text-xs text-muted-foreground">Select a machine or a link to see its details.</p>}
       </Dock>
     </div>
   );

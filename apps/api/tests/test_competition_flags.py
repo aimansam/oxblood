@@ -8,7 +8,7 @@ import pytest
 from app.core.auth import sign_token
 from app.db.base import Base
 from app.db.models import User
-from app.db.models_drill import Drill, DrillFlag, DrillParticipant
+from app.db.models_drill import Drill, DrillFlag, DrillParticipant, DrillStatus
 from app.db.session import get_session
 from app.routers.drills_v2.competition import router as competition_router
 from app.routers.submissions_v2 import router as submissions_router
@@ -101,10 +101,22 @@ def submit(client, headers, value):
     )
 
 
+def go_live(maker):
+    """Teams and rounds are set up before the start; flags score only after it."""
+
+    async def go():
+        async with maker() as db:
+            (await db.get(Drill, 1)).status = DrillStatus.ACTIVE
+            await db.commit()
+
+    run(go())
+
+
 def test_classic_drills_match_the_value_against_every_flag(world):
-    client, _ = world
+    client, maker = world
+    go_live(maker)
     # Before: only the first flag could ever be correct.
-    second = submit(client, ANA, BLUE_FLAG)
+    second = submit(client, ANA, OPEN_FLAG)
     assert second.status_code == 200 and second.json()["is_correct"] is True
     assert submit(client, ANA, "FLAG{nope}").json()["is_correct"] is False
 
@@ -120,6 +132,7 @@ def start_competition(client, maker):
             == 200
         )
     client.post("/api/v2/drills/1/rounds/plan", json={"rounds": 2}, headers=REF())
+    go_live(maker)
     return teams
 
 
@@ -161,6 +174,21 @@ def test_team_scoring_dedupe_first_blood_and_side_rules(world):
     assert open_flag["is_correct"] and open_flag["points_earned"] == 40
 
 
+def test_a_team_scores_nothing_while_the_exercise_is_paused(world):
+    client, maker = world
+    start_competition(client, maker)
+    client.post("/api/v2/drills/1/rounds/1/start", headers=REF())
+
+    async def pause():
+        async with maker() as db:
+            (await db.get(Drill, 1)).status = DrillStatus.PAUSED
+            await db.commit()
+
+    run(pause())
+    assert submit(client, ANA, RED_FLAG).status_code == 409
+    assert set(totals(client).values()) == {0}
+
+
 def test_swapped_round_lets_the_other_side_score_again(world):
     client, maker = world
     start_competition(client, maker)
@@ -194,6 +222,7 @@ def test_a_player_without_a_team_keeps_the_classic_path(world):
     client, maker = world
     teams = client.post("/api/v2/drills/1/teams", json={"count": 4}, headers=REF()).json()["teams"]
     assert teams  # teams exist, but nobody is in one
+    go_live(maker)
     result = submit(client, ANA, RED_FLAG).json()
     assert result["is_correct"] is True and "team" not in result
 
@@ -313,6 +342,7 @@ def test_classic_submission_works_when_the_database_returns_naive_datetimes(worl
         async with maker() as db:
             drill = await db.get(Drill, 1)
             drill.actual_start_at = datetime.utcnow() - timedelta(minutes=3)  # naive
+            drill.status = DrillStatus.ACTIVE
             await db.commit()
 
     asyncio.run(start_drill())

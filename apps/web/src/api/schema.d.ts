@@ -2163,7 +2163,7 @@ export interface paths {
         };
         /**
          * Get Objectives
-         * @description Get all objectives for a drill.
+         * @description The objectives of a drill. Players get their own side's, with how far they are.
          */
         get: operations["get_objectives_api_v2_drills__drill_id__objectives_get"];
         put?: never;
@@ -2831,7 +2831,7 @@ export interface paths {
         };
         /**
          * Get Timeline
-         * @description Chronological exercise timeline for one drill.
+         * @description The latest events of one drill, oldest first. Players do not see the other side's.
          */
         get: operations["get_timeline_api_v2_drills__drill_id__timeline_get"];
         put?: never;
