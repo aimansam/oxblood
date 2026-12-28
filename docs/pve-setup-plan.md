@@ -4,7 +4,7 @@ Status: implemented — one shared `tpl-debian-base` (not per-role Debian
 templates; latest vmid 106, 20 GiB), guided interactive `setup` (detect → scenario
 select → plan → confirm → run all), `check`/`bake`/`verify`/`sync`/`baselines`/
 `ensure`, `templates/manifest.yaml`, the admin readiness/sync endpoints, the web
-scenario installer/uninstaller (**Organizations → Install scenario**), and the
+scenario installer/uninstaller (**Organizations → Manage scenarios**), and the
 cleanup scripts are live. `bank-harimau` is synced at v11. Snapshot baselines
 are built for `bank-harimau`; the in-PVE Debian control VM (`control setup`)
 is implemented — see [control-vm.md](control-vm.md).
@@ -132,18 +132,19 @@ completion, 30–45 min each). Name fix done: the scenario now references
 
 ## Web scenario installer
 
-Admins can install scenarios from the web UI: **Organizations → Install scenario**.
+Admins can install scenarios from the web UI: **Organizations → Manage scenarios**.
 The dialog lists the scenarios found under `scenarios/` with version, template
 readiness, baseline state, VM/storage estimate and a status badge (`Ready`,
 `Not installed`, `Update available`, `Templates missing`, `Baselines missing`).
 
 Clicking **Install** starts a background job:
 
-1. Sync the scenario YAML into the DB (single-file sync, does not archive others).
-2. Bake missing auto-bake templates required by the scenario and verify them
-   (missing manual templates fail the job with a clear message).
+1. Bake missing auto-bake templates required by the scenario and verify them
+   (missing manual templates fail the job, and nothing is added).
+2. Sync the scenario YAML into the DB (single-file sync, does not archive others).
 3. Build snapshot baselines when the scenario has `auto_baseline: true` and the
-   memory/storage gate passes; blocked/stale baselines are reported as warnings.
+   memory/storage gate passes, replacing those of an older version. If that is
+   blocked or fails, the job finishes with a warning.
 
 Each installed scenario also has **Uninstall** (with inline confirmation):
 
@@ -183,7 +184,7 @@ UI files: `apps/web/src/features/scenarios/OrganizationsPage.tsx`,
   `scenarios/installable`, `scenarios/{name}/install`,
   `scenarios/{name}/uninstall`, `progress/scenario/{job_id}`.
 - `apps/web/src/features/scenarios/OrganizationsPage.tsx` +
-  `ScenariosDialog.tsx` + `install.ts` — **Install scenario** dialog with
+  `ScenariosDialog.tsx` + `install.ts` — **Manage scenarios** dialog with
   status, progress, install/update/reinstall and uninstall confirmation.
 - `apps/api/Dockerfile` — installs `genisoimage` for NoCloud seed ISOs.
 - `apps/api/pyproject.toml` — declares `cryptography` (OpenVPN).
