@@ -14,6 +14,9 @@ updates:
     ignore:
       - dependency-name: "typescript"
         update-types: ["version-update:semver-major"]
+      # Tailwind 4 needs a new setup and a visual check of every page.
+      - dependency-name: "tailwindcss"
+        update-types: ["version-update:semver-major"]
     groups:
       js-minor:
         patterns: ["*"]
