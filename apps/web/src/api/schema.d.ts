@@ -2826,6 +2826,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v2/players": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every Red and Blue account with its exercises (operators and admins) */
+        get: operations["list_players_api_v2_players_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v2/scores/history": {
         parameters: {
             query?: never;
@@ -3744,6 +3761,39 @@ export interface components {
             username?: string | null;
         } & {
             [key: string]: unknown;
+        };
+        /** PlayerExerciseOut */
+        PlayerExerciseOut: {
+            /** Drill Id */
+            drill_id: number;
+            /** Side */
+            side: string;
+            /** Status */
+            status: string;
+            /** Team */
+            team?: string | null;
+            /** Title */
+            title: string;
+        };
+        /** PlayerListOut */
+        PlayerListOut: {
+            /** Players */
+            players: components["schemas"]["PlayerOut"][];
+        };
+        /** PlayerOut */
+        PlayerOut: {
+            /** Disabled */
+            disabled: boolean;
+            /** Exercises */
+            exercises: components["schemas"]["PlayerExerciseOut"][];
+            /** Id */
+            id: number;
+            /** Last Login At */
+            last_login_at?: string | null;
+            /** Role */
+            role: string;
+            /** Sub */
+            sub: string;
         };
         /** PreflightCheckOut */
         PreflightCheckOut: {
@@ -9548,6 +9598,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LeaderboardOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_players_api_v2_players_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Oxblood-Token"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlayerListOut"];
                 };
             };
             /** @description Validation Error */

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { adminToken, createDrill, firstScenarioId, signInAsAdmin, uniqueName } from './support';
+import { adminToken, createDrill, createPlayer, enroll, firstScenarioId, signInAsAdmin, uniqueName } from './support';
 
 test('pasted names become accounts with a credentials sheet', async ({ page, request }) => {
   const id = await createDrill(request, uniqueName('E2E names'), await firstScenarioId(request));
@@ -14,6 +14,13 @@ test('pasted names become accounts with a credentials sheet', async ({ page, req
   await expect(sheet.getByText(`ana.${stamp}`)).toBeVisible();
   await expect(sheet.getByRole('button', { name: 'Download CSV' })).toBeVisible();
   await expect(page.getByText('3 / 10 enrolled')).toBeVisible();
+
+  // The passwords are shown only once, so a look at the full list must not lose them.
+  await page.getByRole('tab', { name: 'All players' }).click();
+  await expect(sheet).toBeHidden();
+  await expect(page.getByRole('row').filter({ hasText: `ana.${stamp}` })).toBeVisible();
+  await page.getByRole('tab', { name: 'By exercise' }).click();
+  await expect(sheet.getByText(`ana.${stamp}`)).toBeVisible();
 });
 
 test('a whole event goes in one paste, each person to their team', async ({ page, request }) => {
@@ -84,4 +91,39 @@ test('a generated password must be replaced at first sign-in', async ({ page, re
   const again = await (await request.post('/api/v1/auth/login', { data: { sub: username, password: 'My-Own-Passw0rd' } })).json();
   expect(again.must_change_password).toBe(false);
   expect(again.role).toBe('red');
+});
+
+test('the Players page lists every player and leads to their exercise', async ({ page, request }) => {
+  const title = uniqueName('E2E all players');
+  const id = await createDrill(request, title, await firstScenarioId(request));
+  const red = await createPlayer(request, 'red');
+  const blue = await createPlayer(request, 'blue');
+  await enroll(request, id, red.id, 'red');
+  await signInAsAdmin(page);
+  await page.getByRole('link', { name: 'Players', exact: true }).click();
+
+  const list = page.getByRole('region', { name: 'All players' });
+  const redRow = list.getByRole('row').filter({ hasText: red.sub });
+  await expect(redRow).toContainText('Scheduled');
+  await expect(redRow).toContainText('never');
+  await expect(list.getByRole('row').filter({ hasText: blue.sub })).toContainText('none');
+  if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
+
+  await list.getByLabel('Find a player').fill(red.sub);
+  await expect(list.getByRole('row')).toHaveCount(2); // the heading and one player
+  await list.getByLabel('Side').selectOption('blue');
+  await expect(list.getByText('No players match')).toBeVisible();
+  await list.getByLabel('Side').selectOption('all');
+
+  await redRow.getByRole('link', { name: title }).click();
+  await expect(page).toHaveURL(new RegExp(`/players\\?drill=${id}$`));
+  await expect(page.getByText('1 / 10 enrolled')).toBeVisible();
+  await page.getByRole('tab', { name: 'All players' }).click();
+  await expect(list.getByRole('row').filter({ hasText: red.sub })).toBeVisible();
+  await page.getByRole('tab', { name: 'By exercise' }).click(); // back to the same exercise
+  await expect(page).toHaveURL(new RegExp(`/players\\?drill=${id}$`));
+  await expect(page.getByText('1 / 10 enrolled')).toBeVisible();
+  await page.goBack(); // tabs add no steps to the history
+  await expect(page).toHaveURL(/\/players$/);
+  await expect(list).toBeVisible();
 });

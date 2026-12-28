@@ -28,6 +28,7 @@ from app.routers import (
     events,
     health,
     me,
+    players,
     proxmox,
     reports,
     scenarios,
@@ -615,6 +616,7 @@ def create_app() -> FastAPI:
     # learning_paths_v2, user_profiles_v2) live in the Learn product.
     app.include_router(drills_v2.router)
     app.include_router(submissions_v2.router)
+    app.include_router(players.router, prefix="/api/v2/players", tags=["Players"])
 
     # The web UI is served from the same origin at /app/. Registered last so it can
     # never shadow an API route.

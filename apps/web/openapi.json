@@ -2000,6 +2000,108 @@
         "title": "ParticipantOut",
         "type": "object"
       },
+      "PlayerExerciseOut": {
+        "properties": {
+          "drill_id": {
+            "title": "Drill Id",
+            "type": "integer"
+          },
+          "side": {
+            "title": "Side",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "team": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Team"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "drill_id",
+          "title",
+          "status",
+          "side"
+        ],
+        "title": "PlayerExerciseOut",
+        "type": "object"
+      },
+      "PlayerListOut": {
+        "properties": {
+          "players": {
+            "items": {
+              "$ref": "#/components/schemas/PlayerOut"
+            },
+            "title": "Players",
+            "type": "array"
+          }
+        },
+        "required": [
+          "players"
+        ],
+        "title": "PlayerListOut",
+        "type": "object"
+      },
+      "PlayerOut": {
+        "properties": {
+          "disabled": {
+            "title": "Disabled",
+            "type": "boolean"
+          },
+          "exercises": {
+            "items": {
+              "$ref": "#/components/schemas/PlayerExerciseOut"
+            },
+            "title": "Exercises",
+            "type": "array"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "last_login_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Login At"
+          },
+          "role": {
+            "title": "Role",
+            "type": "string"
+          },
+          "sub": {
+            "title": "Sub",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "sub",
+          "role",
+          "disabled",
+          "exercises"
+        ],
+        "title": "PlayerOut",
+        "type": "object"
+      },
       "PreflightCheckOut": {
         "additionalProperties": true,
         "properties": {
@@ -12827,6 +12929,55 @@
         "summary": "Get Drill Leaderboard",
         "tags": [
           "Submissions & Scoring v2"
+        ]
+      }
+    },
+    "/api/v2/players": {
+      "get": {
+        "operationId": "list_players_api_v2_players_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Oxblood-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Oxblood-Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlayerListOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Every Red and Blue account with its exercises (operators and admins)",
+        "tags": [
+          "Players"
         ]
       }
     },

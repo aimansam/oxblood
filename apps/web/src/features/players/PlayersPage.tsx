@@ -9,16 +9,49 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Select } from '@/components/ui/field';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { competitionApi, teamSides, useRounds, useTeams } from '../competition/api';
 import { useRoster } from '../teams/api';
 import { AccountsNotice } from './AccountsNotice';
 import { AddPlayers, type TeamTarget } from './AddPlayers';
+import { AllPlayers } from './AllPlayers';
 import { Progress } from './Progress';
 import { SideRoster } from './SideRoster';
 import { TeamRoster } from './TeamRoster';
 
-/** Everyone in one exercise: how full it is, how to add people, and who is where. */
+/** Every player, or the players of one exercise. Links with ?drill= open that exercise. */
 export function PlayersPage() {
+  const [params, setParams] = useSearchParams();
+  const view = params.get('view') ?? (params.has('drill') ? 'exercise' : 'all');
+  // Once opened, the exercise tab stays mounted: new passwords are shown only once and must survive a look at the list.
+  const [opened, setOpened] = useState(false);
+  if (view === 'exercise' && !opened) setOpened(true);
+
+  const show = (next: string) => {
+    const drill = params.get('drill');
+    setParams({ ...(drill ? { drill } : {}), ...(next === 'exercise' && drill ? {} : { view: next }) }, { replace: true });
+  };
+  return (
+    <>
+      <PageHeader title="Players" description="See every player, add Red and Blue players to an exercise, and place them in teams before launch." />
+      <Tabs value={view} onValueChange={show}>
+        <TabsList className="mb-6">
+          <TabsTrigger value="all">All players</TabsTrigger>
+          <TabsTrigger value="exercise">By exercise</TabsTrigger>
+        </TabsList>
+        <TabsContent value="all">
+          <AllPlayers />
+        </TabsContent>
+        <TabsContent value="exercise" forceMount={opened || undefined} className="data-[state=inactive]:hidden">
+          <ExercisePlayers />
+        </TabsContent>
+      </Tabs>
+    </>
+  );
+}
+
+/** Everyone in one exercise: how full it is, how to add people, and who is where. */
+function ExercisePlayers() {
   const drills = useDrills();
   const me = useMe();
   const queryClient = useQueryClient();
@@ -59,7 +92,6 @@ export function PlayersPage() {
 
   return (
     <>
-      <PageHeader title="Players" description="Add Red and Blue players, see who has joined, and place them in teams before launch." />
       <div className="mb-6 max-w-md">
         <Select aria-label="Exercise" value={drillId} onChange={(e) => setParams({ drill: e.target.value }, { replace: true })}>
           {list.map((d) => (

@@ -100,7 +100,7 @@ Proxmox credentials can also be entered in the web UI under Settings. A Proxmox 
 - **Scenarios.** Each is a YAML file validated against [schemas/scenario.schema.json](schemas/scenario.schema.json). Scenarios ship in [scenarios](scenarios): Bank Harimau ([range diagram](assets/diagrams/range-bank-harimau.png)) and Hospital Pantai Damai ([range diagram](assets/diagrams/range-hospital-pantai-damai.png)) — same BYOM network setup, different seeded credentials/files/flags. The diagrams are generated from the YAML.
 - **New exercise wizard.** Catalog, details, play format, setup checks, snapshots, then provisioning, with live progress.
 - **Free play or team competition.** Teams, rounds with the sides swapped, a score ledger and a scoreboard. See [docs/competition.md](docs/competition.md).
-- **Players.** Add them from a pasted list; each gets a generated password that must be replaced at first sign-in.
+- **Players.** One searchable list of every player, their last sign-in and their exercises. Add them from a pasted list; each gets a generated password that must be replaced at first sign-in.
 - **Live range map.** Machines, links and VLANs for operators; assigned machines only for players.
 - **Fast ranges from snapshots.** Build clean Proxmox snapshots once and restore them for later exercises. See [docs/range-preparation.md](docs/range-preparation.md).
 - **Installable scenarios in the web UI.** Admins use **Organizations → Install scenario** to sync a scenario from the repo catalog, bake missing Linux templates and build snapshot baselines, or uninstall a scenario (archive it, remove its baselines and optionally templates used only by it). See [docs/pve-setup-plan.md](docs/pve-setup-plan.md).
