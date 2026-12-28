@@ -17,6 +17,20 @@ updates:
       # Tailwind 4 needs a new setup and a visual check of every page.
       - dependency-name: "tailwindcss"
         update-types: ["version-update:semver-major"]
+      # React 19 changes the whole app; its four packages have to move together.
+      - dependency-name: "react"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "react-dom"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@types/react"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@types/react-dom"
+        update-types: ["version-update:semver-major"]
+      # Vite 8 and the React plugin that needs it have to move together.
+      - dependency-name: "vite"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@vitejs/plugin-react"
+        update-types: ["version-update:semver-major"]
     groups:
       js-minor:
         patterns: ["*"]
