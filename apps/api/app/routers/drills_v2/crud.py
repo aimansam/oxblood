@@ -39,6 +39,7 @@ from app.modules.drills.lock import (
     environment_lock_status,
 )
 from app.services.account_cleanup import purge_exercise_accounts
+from app.services.activity import recent_activity
 from app.services.drill_service import (
     cancel_drill,
     create_drill,
@@ -72,6 +73,7 @@ from .access import (
 from .health import _range_health, _refresh_drill_provision_state
 from .provisioning import _stop_drill_provision_run
 from .schemas import (
+    ActivityOut,
     ConsoleRequest,
     DrillCreate,
     DrillListOut,
@@ -165,6 +167,16 @@ async def get_range_status(
     ours = await registered_vmids(db)
     running = sum(1 for g in guests if g["vmid"] in ours and g["status"] == "running")
     return {"proxmox": "connected", "machines_running": running, "machines_total": len(ours)}
+
+
+@router.get("/activity", response_model=ActivityOut)
+async def get_activity(
+    limit: int = Query(8, ge=1, le=50),
+    db: AsyncSession = Depends(get_session),
+    token: TokenData = Depends(require_role(Role.ADMIN, Role.LEADER)),
+):
+    """What happened lately, across all exercises."""
+    return {"items": await recent_activity(db, limit)}
 
 
 @router.post("")

@@ -293,7 +293,7 @@ async def cancel_drill(db: AsyncSession, drill_id: int) -> Drill | None:
 # ============================================================================
 
 
-async def start_drill(db: AsyncSession, drill_id: int) -> Drill | None:
+async def start_drill(db: AsyncSession, drill_id: int, actor: str | None = None) -> Drill | None:
     """Start a drill."""
     drill = await get_drill(db, drill_id)
     if not drill:
@@ -302,13 +302,13 @@ async def start_drill(db: AsyncSession, drill_id: int) -> Drill | None:
         raise ValueError(f"Cannot start drill in {drill.status} state")
     drill.status = DrillStatus.ACTIVE
     drill.actual_start_at = datetime.now(UTC)
-    db.add(DrillEvent(drill_id=drill.id, kind="lifecycle", title="Drill started"))
+    db.add(DrillEvent(drill_id=drill.id, kind="lifecycle", title="Drill started", actor=actor))
     await db.commit()
     await db.refresh(drill)
     return drill
 
 
-async def pause_drill(db: AsyncSession, drill_id: int) -> Drill | None:
+async def pause_drill(db: AsyncSession, drill_id: int, actor: str | None = None) -> Drill | None:
     """Pause a drill."""
     drill = await get_drill(db, drill_id)
     if not drill:
@@ -316,13 +316,13 @@ async def pause_drill(db: AsyncSession, drill_id: int) -> Drill | None:
     if drill.status != DrillStatus.ACTIVE:
         raise ValueError(f"Cannot pause drill in {drill.status} state")
     drill.status = DrillStatus.PAUSED
-    db.add(DrillEvent(drill_id=drill.id, kind="lifecycle", title="Drill paused"))
+    db.add(DrillEvent(drill_id=drill.id, kind="lifecycle", title="Drill paused", actor=actor))
     await db.commit()
     await db.refresh(drill)
     return drill
 
 
-async def resume_drill(db: AsyncSession, drill_id: int) -> Drill | None:
+async def resume_drill(db: AsyncSession, drill_id: int, actor: str | None = None) -> Drill | None:
     """Resume a paused drill."""
     drill = await get_drill(db, drill_id)
     if not drill:
@@ -330,13 +330,13 @@ async def resume_drill(db: AsyncSession, drill_id: int) -> Drill | None:
     if drill.status != DrillStatus.PAUSED:
         raise ValueError(f"Cannot resume drill in {drill.status} state")
     drill.status = DrillStatus.ACTIVE
-    db.add(DrillEvent(drill_id=drill.id, kind="lifecycle", title="Drill resumed"))
+    db.add(DrillEvent(drill_id=drill.id, kind="lifecycle", title="Drill resumed", actor=actor))
     await db.commit()
     await db.refresh(drill)
     return drill
 
 
-async def stop_drill(db: AsyncSession, drill_id: int) -> Drill | None:
+async def stop_drill(db: AsyncSession, drill_id: int, actor: str | None = None) -> Drill | None:
     """Stop a drill."""
     drill = await get_drill(db, drill_id)
     if not drill:
@@ -345,7 +345,7 @@ async def stop_drill(db: AsyncSession, drill_id: int) -> Drill | None:
         raise ValueError(f"Cannot stop drill in {drill.status} state")
     drill.status = DrillStatus.COMPLETED
     drill.actual_end_at = datetime.now(UTC)
-    db.add(DrillEvent(drill_id=drill.id, kind="lifecycle", title="Drill completed"))
+    db.add(DrillEvent(drill_id=drill.id, kind="lifecycle", title="Drill completed", actor=actor))
     await db.commit()
     await db.refresh(drill)
     return drill

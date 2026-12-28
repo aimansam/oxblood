@@ -20,6 +20,7 @@ export default {
         warning: 'hsl(var(--warning))',
         danger: 'hsl(var(--danger))',
         info: 'hsl(var(--info))',
+        'on-tone': 'hsl(var(--on-tone))',
       },
       borderRadius: { lg: '1rem', md: '0.75rem', sm: '0.5rem' },
       fontFamily: {

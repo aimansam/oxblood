@@ -6,7 +6,7 @@
 
 /* Design tokens (HSL triplets). Light is the default theme; dark is a second block of
    values, not a component change. Primary is the OxBlood crimson.
-   Red team = danger, blue team = info. */
+   Red team = danger, blue team = info. on-tone is the text on success, danger and info. */
 @layer base {
   :root,
   html.light {
@@ -20,10 +20,11 @@
     --primary: 350 92% 50%;
     --primary-foreground: 0 0% 100%;
     --ring: 350 92% 50%;
-    --success: 152 80% 34%;
+    --success: 152 80% 28%;
     --warning: 38 100% 50%;
     --danger: 350 85% 48%;
     --info: 222 100% 55%;
+    --on-tone: 0 0% 100%;
     --scrim: 240 25% 8% / 0.45;
   }
   html.dark {
@@ -41,6 +42,7 @@
     --warning: 38 100% 55%;
     --danger: 350 90% 62%;
     --info: 222 100% 68%;
+    --on-tone: 240 25% 8%;
     --scrim: 240 30% 2% / 0.7;
   }
   * {

@@ -1,7 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import type { AuditItem } from '@/features/overview/activity';
 import { api, unwrap } from './client';
-import { http } from './http';
 import type { Drill } from './types';
 
 export function useMe() {
@@ -53,10 +51,11 @@ export function useScenarioCatalog() {
 }
 
 /** Recent audit events, newest first. */
-export function useAudit(limit: number) {
+/** What happened lately across all exercises. */
+export function useActivity(limit: number) {
   return useQuery({
-    queryKey: ['audit', limit],
-    queryFn: async () => (await http.get<{ items?: AuditItem[] }>(`/api/v1/audit?limit=${limit}`).catch(() => ({ items: [] as AuditItem[] }))).items ?? [],
+    queryKey: ['activity', limit],
+    queryFn: async () => unwrap(await api.GET('/api/v2/drills/activity', { params: { query: { limit } } })).items,
     refetchInterval: 15_000,
   });
 }

@@ -142,6 +142,7 @@ async def prepare_drill_endpoint(
                         drill_id=drill.id,
                         kind="lifecycle",
                         title="Provisioning retry started",
+                        actor=token.sub,
                     )
                 )
                 await db.commit()
@@ -279,7 +280,7 @@ async def start_drill_endpoint(
     env["run_owner_sub"] = token.sub
     env["run_owner_role"] = token.role
     drill.environment_config = env
-    drill = await start_drill(db, drill_id)
+    drill = await start_drill(db, drill_id, actor=token.sub)
     await set_environment_lock_status(db, drill_id=drill_id, status="active")
     return {
         "message": "Exercise started",
@@ -421,7 +422,7 @@ async def pause_drill_endpoint(
             owner_sub=token.sub,
             is_admin=token.role == Role.ADMIN.value,
         )
-        drill = await pause_drill(db, drill_id)
+        drill = await pause_drill(db, drill_id, actor=token.sub)
         if not drill:
             raise HTTPException(status_code=404, detail="Drill not found")
         return {"message": "Drill paused", "status": drill.status.value}
@@ -446,7 +447,7 @@ async def resume_drill_endpoint(
             owner_sub=token.sub,
             is_admin=token.role == Role.ADMIN.value,
         )
-        drill = await resume_drill(db, drill_id)
+        drill = await resume_drill(db, drill_id, actor=token.sub)
         if not drill:
             raise HTTPException(status_code=404, detail="Drill not found")
         return {"message": "Drill resumed", "status": drill.status.value}
@@ -475,7 +476,12 @@ async def stop_drill_endpoint(
             current.status = DrillStatus.CANCELLED
             current.actual_end_at = datetime.now(UTC)
             db.add(
-                DrillEvent(drill_id=drill_id, kind="lifecycle", title="Range preparation cancelled")
+                DrillEvent(
+                    drill_id=drill_id,
+                    kind="lifecycle",
+                    title="Range preparation cancelled",
+                    actor=token.sub,
+                )
             )
             await db.commit()
             await db.refresh(current)
@@ -487,7 +493,7 @@ async def stop_drill_endpoint(
             # The exercise is over but its machines are not gone, and it holds the range until they are.
             drill = current
         else:
-            drill = await stop_drill(db, drill_id)  # type: ignore[assignment]
+            drill = await stop_drill(db, drill_id, actor=token.sub)  # type: ignore[assignment]
         if not drill:
             raise HTTPException(status_code=404, detail="Drill not found")
         cleanup_status = await _stop_drill_provision_run(db, drill)

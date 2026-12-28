@@ -706,55 +706,53 @@ async def delete_asset(
     # Q27: call PVE to stop and destroy the VM.
     runner = _get_runner()
     stopped = False
-    destroyed = False
     try:
         await runner._adapter.stop_vm(asset.pve_vmid, asset.pve_node, force=True)
         stopped = True
-    except Exception as e:
-        # VM might already be stopped; treat as success.
-        err_str = str(e).lower()
-        if "does not exist" not in err_str and "not found" not in err_str:
-            # Log but continue — we'll try destroy anyway.
-            pass
+    except Exception as exc:  # noqa: BLE001
+        # It may be stopped or gone already; destroying it is what counts.
+        log.warning("asset_delete.stop_failed", asset_id=asset.id, error=str(exc))
 
     try:
+        # A machine that is already gone is not an error here (see the adapter).
         await runner._adapter.destroy_vm(asset.pve_vmid, asset.pve_node)
-        destroyed = True
-    except Exception as e:
-        # VM might already be missing; treat as success.
-        err_str = str(e).lower()
-        if "does not exist" not in err_str and "not found" not in err_str:
-            # Log but continue — we'll mark as cleaned anyway.
-            pass
+    except Exception as exc:
+        # It still exists: say so, and leave it where the orphan cleanup finds it.
+        log.warning("asset_delete.destroy_failed", asset_id=asset.id, error=str(exc))
+        asset.status = db_models.AssetStatus.ORPHANED
+        asset.error = f"delete failed: {exc}"
+        await session.commit()
+        raise HTTPException(
+            status_code=502,
+            detail=f"VM {asset.pve_vmid} was not deleted: {exc}",
+        ) from exc
 
-    # Q27: update the asset row.
     asset.status = db_models.AssetStatus.STOPPED
+    asset.error = None
     asset.cleaned_at = datetime.now(UTC)
-    await session.flush()
-
-    # Q27: write audit row.
-    audit = db_models.AuditLog(
-        run_id=run_id,
-        asset_id=asset.id,
-        action=db_models.AuditAction.ASSET_CLEANED,
-        actor=token.sub,
-        detail={
-            "pve_vmid": asset.pve_vmid,
-            "pve_node": asset.pve_node,
-            "stopped": stopped,
-            "destroyed": destroyed,
-            "manual": True,
-        },
+    session.add(
+        db_models.AuditLog(
+            run_id=run_id,
+            asset_id=asset.id,
+            action=db_models.AuditAction.ASSET_CLEANED,
+            actor=token.sub,
+            details={
+                "pve_vmid": asset.pve_vmid,
+                "pve_node": asset.pve_node,
+                "stopped": stopped,
+                "destroyed": True,
+                "manual": True,
+            },
+        )
     )
-    session.add(audit)
-    await session.flush()
+    await session.commit()
 
     return {
         "asset_id": asset.id,
         "pve_vmid": asset.pve_vmid,
         "pve_node": asset.pve_node,
         "stopped": stopped,
-        "destroyed": destroyed,
+        "destroyed": True,
         "cleaned_at": asset.cleaned_at.isoformat(),
     }
 

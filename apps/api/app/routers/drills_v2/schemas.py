@@ -247,6 +247,22 @@ class RangeStatusOut(BaseModel):
     machines_total: int | None = None
 
 
+class ActivityLine(BaseModel):
+    """One line of the Overview's recent activity: what happened, in which exercise, by whom."""
+
+    id: int
+    at: str | None = None
+    drill_id: int
+    drill_title: str
+    text: str
+    problem: str | None = None
+    actor: str | None = None
+
+
+class ActivityOut(BaseModel):
+    items: list[ActivityLine]
+
+
 # ============================================================================
 # Competition: teams, rounds, scoreboard
 # ============================================================================

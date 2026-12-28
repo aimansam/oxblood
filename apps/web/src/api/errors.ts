@@ -42,7 +42,9 @@ export class ApiError extends Error {
 /** The reason alone, without the "API error: 409" in front, for messages people read. */
 export function errorText(err: unknown, fallback = 'Request failed'): string {
   if (!(err instanceof Error)) return fallback;
-  return err.message.replace(/^API error: \d+ /, '') || fallback;
+  const reason = err.message.replace(/^API error: \d+ ?/, '');
+  if (reason) return reason;
+  return err instanceof ApiError && err.status >= 500 ? 'The server had a problem. Try again in a moment.' : fallback;
 }
 
 /** The exercise that holds the shared range, when that is why the server refused. */

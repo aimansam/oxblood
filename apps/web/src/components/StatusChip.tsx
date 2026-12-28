@@ -3,10 +3,10 @@ import { cn } from '@/lib/utils';
 export type Tone = 'success' | 'warning' | 'danger' | 'info' | 'neutral';
 
 const TONES: Record<Tone, string> = {
-  success: 'bg-success text-white',
+  success: 'bg-success text-on-tone',
   warning: 'bg-warning text-black',
-  danger: 'bg-danger text-white',
-  info: 'bg-info text-white',
+  danger: 'bg-danger text-on-tone',
+  info: 'bg-info text-on-tone',
   neutral: 'bg-muted text-muted-foreground',
 };
 

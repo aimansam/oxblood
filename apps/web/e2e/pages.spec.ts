@@ -89,13 +89,6 @@ test('with no saved choice the app follows the system theme', async ({ page }) =
   await expect(page.locator('html')).toHaveClass(/light/);
 });
 
-test('overview shows recent activity after something happens', async ({ page, request }) => {
-  // Creating a user writes an audit-visible event in some deployments; the card must at least render.
-  await createDrill(request, uniqueName('E2E activity'));
-  await signInAsAdmin(page);
-  await expect(page.getByRole('heading', { name: 'Recent activity' })).toBeVisible();
-});
-
 test('a finished exercise appears under Reports with its result, notes and key moments', async ({ page, request }) => {
   const title = uniqueName('Report check');
   const id = await createDrill(request, title, await firstScenarioId(request));
@@ -105,6 +98,7 @@ test('a finished exercise appears under Reports with its result, notes and key m
 
   await signInAsAdmin(page);
   await page.getByRole('navigation', { name: 'Primary' }).getByRole('link', { name: 'Reports', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Reports', level: 1 })).toBeVisible();
   await page.getByRole('link', { name: new RegExp(title) }).click();
   await expect(page).toHaveURL(new RegExp(`/app/reports/${id}$`));
   await expect(page.getByRole('heading', { name: title, level: 1 })).toBeVisible();

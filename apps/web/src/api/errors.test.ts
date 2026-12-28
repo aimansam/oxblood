@@ -23,6 +23,10 @@ describe('errorText', () => {
     expect(errorText(new Error('offline'))).toBe('offline');
     expect(errorText('?', 'Could not save')).toBe('Could not save');
   });
+  it('never shows a bare status', () => {
+    expect(errorText(new ApiError(503, undefined))).toBe('The server had a problem. Try again in a moment.');
+    expect(errorText(new ApiError(404, undefined), 'Could not save')).toBe('Could not save');
+  });
 });
 
 describe('busyDrillId', () => {
