@@ -20,17 +20,10 @@ export const drillsApi = {
   start: (id: number) => http.post<unknown>(`/api/v2/drills/${id}/start`),
   pause: (id: number) => http.post<unknown>(`/api/v2/drills/${id}/pause`),
   resume: (id: number) => http.post<unknown>(`/api/v2/drills/${id}/resume`),
-  stop: (id: number) => http.post<unknown>(`/api/v2/drills/${id}/stop`),
+  /** Also retries the cleanup of a finished exercise whose machines could not be removed. */
+  stop: (id: number) => http.post<{ cleanup_status?: string | null }>(`/api/v2/drills/${id}/stop`),
   status: async (id: number): Promise<DrillStatus> => unwrap(await api.GET('/api/v2/drills/{drill_id}/status', { params: { path: { drill_id: id } } })),
   get: (id: number) => http.get<Drill>(`/api/v2/drills/${id}`),
-  /** Duplicate keeps the scenario, so the copy can be prepared immediately. */
-  duplicate: (d: Drill) =>
-    drillsApi.create({
-      title: `${d.title} (Copy)`,
-      description: d.description,
-      drill_type: d.drill_type,
-      duration_limit_minutes: d.duration_limit_minutes,
-      max_participants: d.max_participants,
-      scenario_id: d.scenario_id,
-    }),
+  /** Copies the setup (details, format, teams, rounds), not the players or results. */
+  duplicate: (id: number) => http.post<{ drill_id: number }>(`/api/v2/drills/${id}/duplicate`),
 };

@@ -27,11 +27,12 @@ test('play a whole exercise: prepare, start, a player scores from the map, pause
     await signInAsAdmin(operator);
     await operator.goto(`/app/exercises?drill=${id}`);
     await operator.getByRole('button', { name: 'Prepare range' }).click();
-    await expect(operator.getByText('Range: started')).toBeVisible({ timeout: 45_000 });
+    await expect(operator.getByRole('button', { name: 'Start', exact: true })).toBeVisible({ timeout: 45_000 });
+    await expect(operator.getByText('Ready', { exact: true }).first()).toBeVisible();
     await operator.getByRole('button', { name: 'Start', exact: true }).click();
     await expect(operator.getByText('Live', { exact: true }).first()).toBeVisible({ timeout: 15_000 });
 
-    await operator.getByRole('link', { name: 'Open live range' }).click();
+    await operator.getByRole('link', { name: 'Open live range' }).first().click();
     await expect(operator).toHaveURL(new RegExp(`/app/live/${id}`));
     await expect(operator.getByLabel('Submit a flag')).toHaveCount(0); // operators do not submit flags
 
@@ -76,6 +77,10 @@ test('play a whole exercise: prepare, start, a player scores from the map, pause
     const confirm = operator.getByRole('dialog');
     if (await confirm.count()) await confirm.getByRole('button', { name: /Stop|Confirm|Yes/ }).last().click();
     await expect(operator.getByText('Completed', { exact: true }).first()).toBeVisible({ timeout: 45_000 });
+    // It moved to the archive, and the page followed it there.
+    await expect(operator.getByRole('tab', { name: 'archive' })).toHaveAttribute('aria-selected', 'true');
+    await expect(operator.getByRole('link', { name: 'Open live range' })).toHaveCount(0);
+    await expect(operator.getByRole('link', { name: 'Open report' })).toBeVisible();
   } finally {
     // Free the shared environment for the other tests whatever happened above.
     await request.post(`/api/v2/drills/${id}/stop`, { headers });
@@ -187,7 +192,7 @@ test('the exercise card says why Start is refused and can add test players', asy
     await signInAsAdmin(page);
     await page.goto(`/app/exercises?drill=${id}`);
     await page.getByRole('button', { name: 'Prepare range' }).click();
-    await expect(page.getByText('Range: started')).toBeVisible({ timeout: 45_000 });
+    await expect(page.getByRole('button', { name: 'Start', exact: true })).toBeVisible({ timeout: 45_000 });
     await expect(page.getByText('Start will be refused until:')).toBeVisible({ timeout: 15_000 });
     await expect(page.getByText(/Blue/)).toBeVisible();
     // Starting now explains instead of failing with a bare 409 ...

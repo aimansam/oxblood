@@ -460,7 +460,7 @@ async def stop_drill_endpoint(
     db: AsyncSession = Depends(get_session),
     token: TokenData = Depends(require_role(Role.ADMIN, Role.LEADER)),
 ):
-    """Stop a drill."""
+    """Stop a drill and remove its machines. On a finished drill it only retries a failed cleanup."""
     try:
         current = await get_drill(db, drill_id)
         if not current:
@@ -479,6 +479,12 @@ async def stop_drill_endpoint(
             )
             await db.commit()
             await db.refresh(current)
+            drill = current
+        elif current.status in {
+            DrillStatus.COMPLETED,
+            DrillStatus.CANCELLED,
+        } and _drill_needs_provision_cleanup(current):
+            # The exercise is over but its machines are not gone, and it holds the range until they are.
             drill = current
         else:
             drill = await stop_drill(db, drill_id)  # type: ignore[assignment]

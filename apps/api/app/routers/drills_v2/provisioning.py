@@ -444,6 +444,31 @@ async def _stop_drill_provision_run(db: AsyncSession, drill) -> str | None:
     return "stopped"
 
 
+async def recover_interrupted_cleanups(db: AsyncSession) -> int:
+    """Mark cleanups that a restart cut off as failed, so an operator can run them again.
+
+    Called once at startup, when no cleanup can be running yet. Left at ``stopping``, the drill would
+    hold the shared range for ever.
+    """
+    drills = (
+        await db.execute(
+            select(Drill).where(
+                Drill.deleted_at.is_(None),
+                Drill.environment_config["cleanup_status"].as_string() == "stopping",
+            )
+        )
+    ).scalars()
+    count = 0
+    for drill in drills:
+        env = dict(drill.environment_config or {})
+        env["cleanup_status"] = "failed"
+        env["cleanup_error"] = "The server restarted before the cleanup finished."
+        drill.environment_config = env
+        count += 1
+    await db.commit()
+    return count
+
+
 async def _purge_if_finished(db: AsyncSession, drill) -> None:
     """The exercise is over and its VMs are gone: destroy the accounts created for it.
 

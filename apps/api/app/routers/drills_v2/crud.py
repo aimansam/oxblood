@@ -18,6 +18,7 @@ from app.db.models_drill import (
 from app.db.session import get_session
 from app.modules.drills.lifecycle import (
     drill_to_dict,
+    is_building,
     public_environment,
 )
 from app.modules.drills.lifecycle import (
@@ -40,6 +41,7 @@ from app.services.account_cleanup import purge_exercise_accounts
 from app.services.drill_service import (
     cancel_drill,
     create_drill,
+    duplicate_drill,
     get_drill,
     list_drills,
     timeout_drill,
@@ -580,12 +582,29 @@ async def put_drill(
 ):
     """Update a drill."""
     try:
-        drill = await update_drill(db, drill_id, **data.model_dump(exclude_none=True))
+        drill = await update_drill(db, drill_id, **data.model_dump(exclude_unset=True))
         if not drill:
             raise HTTPException(status_code=404, detail="Drill not found")
         return {"message": "Drill updated"}
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
+
+
+@router.post("/{drill_id}/duplicate")
+async def duplicate_drill_endpoint(
+    drill_id: int,
+    db: AsyncSession = Depends(get_session),
+    token: TokenData = Depends(require_role(Role.ADMIN)),
+):
+    """Copy an exercise's setup (details, format, teams, rounds) into a new scheduled one."""
+    actor = (await db.execute(select(User).where(User.sub == token.sub))).scalar_one_or_none()
+    try:
+        copy = await duplicate_drill(db, drill_id, created_by=actor.id if actor else None)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    if copy is None:
+        raise HTTPException(status_code=404, detail="Drill not found")
+    return {"message": "Drill duplicated", "drill_id": copy.id}
 
 
 @router.delete("/{drill_id}")
@@ -601,10 +620,21 @@ async def delete_drill(
             status_code=409,
             detail="Stop the active drill and complete VM cleanup before deleting it.",
         )
+    if current and is_building(current):
+        # Deleting would not stop the build: its machines would run on with no exercise to stop them.
+        raise HTTPException(
+            status_code=409,
+            detail="Its range is still being built. Cancel the exercise before deleting it.",
+        )
+    if current and (current.environment_config or {}).get("cleanup_status") == "stopping":
+        raise HTTPException(
+            status_code=409,
+            detail="Its machines are still being removed. Delete it once that is done.",
+        )
     if current and _drill_needs_provision_cleanup(current):
         raise HTTPException(
             status_code=409,
-            detail="VM cleanup is still required before deleting this drill.",
+            detail="Its machines have to be cleaned up before it can be deleted.",
         )
     drill = await cancel_drill(db, drill_id)
     if not drill:

@@ -145,6 +145,8 @@ async def create_teams(
         teams = await svc.ensure_teams(db, drill_id, body.count)
     except svc.TeamError as exc:
         raise _fail(exc) from exc
+    drill.drill_type = "team"
+    await db.commit()
     members = await svc.members_by_team(db, drill_id)
     return {"teams": [_team_out(t, members.get(t.id, []), True) for t in teams]}
 

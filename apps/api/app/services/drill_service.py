@@ -19,8 +19,10 @@ from app.db.models_drill import (
     DrillFlag,
     DrillObjective,
     DrillParticipant,
+    DrillRound,
     DrillScenario,
     DrillStatus,
+    DrillTeam,
 )
 
 # ============================================================================
@@ -71,7 +73,8 @@ async def list_drills(
     query = select(Drill).where(Drill.deleted_at.is_(None))
     if status:
         query = query.where(Drill.status == status)
-    query = query.order_by(Drill.created_at.desc()).offset(skip).limit(limit)
+    # The id breaks ties, so reading the list page by page never skips or repeats an exercise.
+    query = query.order_by(Drill.created_at.desc(), Drill.id.desc()).offset(skip).limit(limit)
     result = await db.execute(query)
     return list(result.scalars().all())
 
@@ -154,8 +157,14 @@ async def create_drill(
     return drill
 
 
+# Fields an edit may empty; ``None`` for any other field means "leave it alone".
+_CLEARABLE = frozenset(
+    {"description", "duration_limit_minutes", "scheduled_start_at", "scheduled_end_at"}
+)
+
+
 async def update_drill(db: AsyncSession, drill_id: int, **kwargs) -> Drill | None:
-    """Update a drill."""
+    """Update a drill. Pass only the fields to change; ``None`` empties the ones that may be empty."""
     drill = await get_drill(db, drill_id)
     if not drill:
         return None
@@ -177,12 +186,94 @@ async def update_drill(db: AsyncSession, drill_id: int, **kwargs) -> Drill | Non
         raise ValueError(f"Max participants must be between 1 and {MAX_PARTICIPANTS}")
     if kwargs.get("drill_type") is not None and kwargs["drill_type"] not in {"individual", "team"}:
         raise ValueError("Invalid drill type")
+    if kwargs.get("drill_type") == "individual" and drill.drill_type != "individual":
+        if await db.scalar(select(func.count(DrillTeam.id)).where(DrillTeam.drill_id == drill_id)):
+            raise ValueError("This exercise has teams, so it stays a team competition.")
+    seats = kwargs.get("max_participants")
+    if seats is not None and seats != drill.max_participants:
+        enrolled = int(
+            await db.scalar(
+                select(func.count(DrillParticipant.id)).where(DrillParticipant.drill_id == drill_id)
+            )
+            or 0
+        )
+        if seats < enrolled:
+            raise ValueError(
+                f"{enrolled} players are already enrolled, so it needs at least {enrolled} seats."
+            )
     for key, value in kwargs.items():
-        if hasattr(drill, key) and value is not None:
+        if hasattr(drill, key) and (value is not None or key in _CLEARABLE):
             setattr(drill, key, value)
     await db.commit()
     await db.refresh(drill)
     return drill
+
+
+# How the exercise is played, kept in ``environment_config`` beside the state of its range.
+_FORMAT_KEYS = ("match_mode", "keep_accounts")
+
+
+async def duplicate_drill(db: AsyncSession, drill_id: int, created_by: int | None) -> Drill | None:
+    """Copy an exercise's setup into a new one: its details, format, teams and round schedule.
+
+    Players and results stay behind: accounts belong to the exercise they were made for.
+    """
+    source = await get_drill(db, drill_id)
+    if source is None:
+        return None
+    env = source.environment_config or {}
+    suffix = " (Copy)"
+    copy = await create_drill(
+        db,
+        title=source.title[: 255 - len(suffix)] + suffix,
+        description=source.description,
+        lab_id=source.lab_id,
+        scenario_id=source.scenario_id,
+        drill_type=source.drill_type,
+        duration_limit_minutes=source.duration_limit_minutes,
+        max_participants=source.max_participants,
+        rules=dict(source.rules or {}),
+        environment_config={key: env[key] for key in _FORMAT_KEYS if key in env},
+        created_by=created_by,
+    )
+    teams = (
+        await db.execute(
+            select(DrillTeam).where(DrillTeam.drill_id == drill_id).order_by(DrillTeam.position)
+        )
+    ).scalars()
+    copied: dict[str, DrillTeam] = {}
+    for team in teams:
+        copied[str(team.id)] = DrillTeam(
+            drill_id=copy.id,
+            name=team.name,
+            color=team.color,
+            position=team.position,
+            match_number=team.match_number,
+        )
+    db.add_all(copied.values())
+    await db.flush()  # the round schedule refers to the new team ids
+    rounds = (
+        await db.execute(
+            select(DrillRound).where(DrillRound.drill_id == drill_id).order_by(DrillRound.number)
+        )
+    ).scalars()
+    for item in list(rounds):
+        db.add(
+            DrillRound(
+                drill_id=copy.id,
+                number=item.number,
+                name=item.name,
+                status="pending",
+                assignments={
+                    str(copied[key].id): value
+                    for key, value in (item.assignments or {}).items()
+                    if key in copied
+                },
+            )
+        )
+    await db.commit()
+    await db.refresh(copy)
+    return copy
 
 
 async def cancel_drill(db: AsyncSession, drill_id: int) -> Drill | None:

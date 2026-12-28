@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { type Drill, filterDrills, nextDrill } from './filter';
+import { type Drill, filterDrills, nextDrill, viewOf } from './filter';
 
 const make = (id: number, status: string, extra: Partial<Drill> = {}): Drill => ({
   id,
@@ -13,13 +13,19 @@ const make = (id: number, status: string, extra: Partial<Drill> = {}): Drill => 
 const drills = [make(1, 'completed'), make(2, 'scheduled'), make(3, 'active'), make(4, 'cancelled'), make(5, 'paused')];
 
 describe('filterDrills', () => {
-  it('splits operations from archive', () => {
-    expect(filterDrills(drills, 'operations', '').map((d) => d.id)).toEqual([5, 3, 2]);
+  it('splits operations from archive, with the live exercise first', () => {
+    expect(filterDrills(drills, 'operations', '').map((d) => d.id)).toEqual([3, 5, 2]);
     expect(filterDrills(drills, 'archive', '').map((d) => d.id)).toEqual([4, 1]);
   });
   it('searches by title or exact id, case-insensitively', () => {
     expect(filterDrills(drills, 'operations', 'DRILL 3').map((d) => d.id)).toEqual([3]);
     expect(filterDrills(drills, 'operations', '2').map((d) => d.id)).toEqual([2]);
+  });
+});
+
+describe('viewOf', () => {
+  it('names the tab an exercise is listed under', () => {
+    expect(drills.map(viewOf)).toEqual(['archive', 'operations', 'operations', 'archive', 'operations']);
   });
 });
 

@@ -256,6 +256,17 @@ async def lifespan(app: FastAPI):
     except Exception as exc:  # pragma: no cover - best-effort
         log.warning("oxblood_api.watchdog_recovery.failed", error=str(exc))
 
+    try:
+        from app.db.session import get_sessionmaker
+        from app.routers.drills_v2.provisioning import recover_interrupted_cleanups
+
+        async with get_sessionmaker()() as recovery_session:
+            interrupted = await recover_interrupted_cleanups(recovery_session)
+            if interrupted > 0:
+                log.info("oxblood_api.cleanup_recovery.completed", interrupted=interrupted)
+    except Exception as exc:  # pragma: no cover - best-effort
+        log.warning("oxblood_api.cleanup_recovery.failed", error=str(exc))
+
     pve_sync_task = None
     pve_sync_interval_sec = getattr(settings, "pve_sync_interval_sec", 30) or 30
 

@@ -80,6 +80,15 @@ def provision_run_id(drill: Any) -> int | None:
         return None
 
 
+def is_building(drill: Any) -> bool:
+    """Whether a build is under way, including its first moments when no run is recorded yet."""
+    env = drill.environment_config or {}
+    return (
+        env.get("provision_status") in {"starting", "waiting", "validating"}
+        and env.get("cleanup_status") != "stopped"
+    )
+
+
 def needs_provision_cleanup(drill: Any) -> bool:
     """Whether the drill still owns resources that need cleanup."""
     env = drill.environment_config or {}

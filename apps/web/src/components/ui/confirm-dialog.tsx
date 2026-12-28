@@ -6,6 +6,7 @@ export function ConfirmDialog({
   title,
   description,
   confirmLabel = 'Confirm',
+  cancelLabel = 'Cancel',
   destructive,
   busy,
   onConfirm,
@@ -15,6 +16,7 @@ export function ConfirmDialog({
   title: string;
   description?: string;
   confirmLabel?: string;
+  cancelLabel?: string;
   destructive?: boolean;
   busy?: boolean;
   onConfirm: () => void;
@@ -29,7 +31,7 @@ export function ConfirmDialog({
         </DialogHeader>
         <DialogFooter>
           <Button variant="outline" onClick={onCancel} disabled={busy}>
-            Cancel
+            {cancelLabel}
           </Button>
           <Button className={destructive ? 'bg-danger text-white hover:bg-danger/90' : undefined} onClick={onConfirm} disabled={busy}>
             {busy ? 'Working…' : confirmLabel}

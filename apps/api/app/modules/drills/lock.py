@@ -45,6 +45,25 @@ def _now() -> datetime:
     return datetime.now(UTC)
 
 
+def _busy(owner: Drill | None, detail: dict) -> HTTPException:
+    """409 that names the exercise holding the range, so the operator knows which one to look at."""
+    if owner is None:
+        message = "Another exercise is being set up. Try again in a moment."
+    elif (owner.environment_config or {}).get("cleanup_status") == "failed":
+        message = f"The machines of “{owner.title}” still need to be cleaned up first."
+    else:
+        message = f"“{owner.title}” is using the range. Stop it first."
+    return HTTPException(
+        status_code=409,
+        detail={
+            "code": "environment_busy",
+            "message": message,
+            "drill_title": owner.title if owner is not None else None,
+            **detail,
+        },
+    )
+
+
 async def _lock_row(db: AsyncSession, *, for_update: bool = False) -> DrillEnvironmentLock:
     query = select(DrillEnvironmentLock).where(DrillEnvironmentLock.lock_key == LOCK_KEY)
     if for_update:
@@ -93,25 +112,17 @@ async def acquire_environment_lock(
             row.released_at = _now()
             await db.flush()
         else:
-            raise HTTPException(
-                status_code=409,
-                detail={
-                    "code": "environment_busy",
-                    "message": "The drill environment is already in use.",
-                    "drill_id": row.drill_id,
-                    "owner_sub": row.owner_sub,
-                    "status": row.status,
-                },
+            raise _busy(
+                owner,
+                {"drill_id": row.drill_id, "owner_sub": row.owner_sub, "status": row.status},
             )
 
     # A stale/missing lock row must not bypass an existing active drill.
     active = await _other_environment_owner(db, drill_id)
     if active is not None:
-        raise HTTPException(
-            status_code=409,
-            detail={
-                "code": "environment_busy",
-                "message": "An active drill already owns the environment.",
+        raise _busy(
+            active,
+            {
                 "drill_id": active.id,
                 "owner_sub": (active.environment_config or {}).get("run_owner_sub"),
                 "status": active.status.value,

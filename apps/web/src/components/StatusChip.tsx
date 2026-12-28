@@ -1,6 +1,6 @@
 import { cn } from '@/lib/utils';
 
-type Tone = 'success' | 'warning' | 'danger' | 'info' | 'neutral';
+export type Tone = 'success' | 'warning' | 'danger' | 'info' | 'neutral';
 
 const TONES: Record<Tone, string> = {
   success: 'bg-success text-white',
@@ -29,6 +29,9 @@ export function drillStatusTone(status: string): { label: string; tone: Tone } {
 }
 
 export function StatusChip({ status }: { status: string }) {
-  const { label, tone } = drillStatusTone(status);
-  return <span className={cn('inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold', TONES[tone])}>{label}</span>;
+  return <Chip {...drillStatusTone(status)} />;
+}
+
+export function Chip({ label, tone }: { label: string; tone: Tone }) {
+  return <span className={cn('inline-flex shrink-0 items-center whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold', TONES[tone])}>{label}</span>;
 }

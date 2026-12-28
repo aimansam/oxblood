@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import type { AuditItem } from '@/features/overview/activity';
 import { api, unwrap } from './client';
 import { http } from './http';
+import type { Drill } from './types';
 
 export function useMe() {
   return useQuery({
@@ -12,11 +13,24 @@ export function useMe() {
   });
 }
 
+/** The most exercises the API returns in one request. */
+const DRILL_PAGE = 200;
+
+/** Every exercise, however many there are: an old one can still be the live one. */
+async function allDrills() {
+  const byId = new Map<number, Drill>();
+  for (let skip = 0; ; skip += DRILL_PAGE) {
+    const { drills } = unwrap(await api.GET('/api/v2/drills', { params: { query: { skip, limit: DRILL_PAGE } } }));
+    for (const d of drills) byId.set(d.id, d);
+    if (drills.length < DRILL_PAGE) return [...byId.values()];
+  }
+}
+
 /** Drills are polled: status changes (prepare/start/stop) happen outside this tab. */
 export function useDrills() {
   return useQuery({
     queryKey: ['drills'],
-    queryFn: async () => unwrap(await api.GET('/api/v2/drills')).drills,
+    queryFn: allDrills,
     refetchInterval: 10_000,
   });
 }

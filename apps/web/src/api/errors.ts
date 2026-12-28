@@ -26,11 +26,27 @@ export function formatApiError(status: number, body: unknown): string {
 }
 
 export class ApiError extends Error {
+  /** What the server put in `detail`, for errors that carry more than a sentence. */
+  readonly detail: unknown;
+
   constructor(
     public status: number,
     body: unknown,
   ) {
     super(formatApiError(status, body));
     this.name = 'ApiError';
+    this.detail = body && typeof body === 'object' ? (body as { detail?: unknown }).detail : undefined;
   }
+}
+
+/** The reason alone, without the "API error: 409" in front, for messages people read. */
+export function errorText(err: unknown, fallback = 'Request failed'): string {
+  if (!(err instanceof Error)) return fallback;
+  return err.message.replace(/^API error: \d+ /, '') || fallback;
+}
+
+/** The exercise that holds the shared range, when that is why the server refused. */
+export function busyDrillId(err: unknown): number | null {
+  const detail = err instanceof ApiError ? (err.detail as { code?: unknown; drill_id?: unknown } | null | undefined) : null;
+  return detail && typeof detail === 'object' && detail.code === 'environment_busy' && typeof detail.drill_id === 'number' ? detail.drill_id : null;
 }

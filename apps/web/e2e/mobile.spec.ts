@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { RED, signIn, signInAsAdmin } from './support';
+import { RED, createDrill, signIn, signInAsAdmin, uniqueName } from './support';
 
 test.use({ viewport: { width: 390, height: 844 }, isMobile: true });
 
@@ -23,4 +23,22 @@ test('the player mission screen fits a phone', async ({ page }) => {
   await signIn(page, RED);
   await expect(page).toHaveURL(/\/app\/mission$/);
   expect(await noHorizontalScroll(page)).toBeLessThanOrEqual(1);
+});
+
+test('on a phone an exercise opens in place of the list, and Back returns to it', async ({ page, request }) => {
+  const title = uniqueName('Phone');
+  await createDrill(request, title);
+  await signInAsAdmin(page);
+  await page.goto('/app/exercises');
+  const row = page.getByRole('button', { name: new RegExp(title) });
+  await row.click();
+  await expect(page.getByRole('heading', { name: title })).toBeInViewport();
+  await expect(row).toBeHidden();
+  expect(await noHorizontalScroll(page)).toBeLessThanOrEqual(1);
+  await page.getByRole('button', { name: 'All exercises' }).click();
+  await expect(row).toBeVisible();
+  await row.click();
+  await expect(row).toBeHidden();
+  await page.goBack();
+  await expect(row).toBeVisible();
 });

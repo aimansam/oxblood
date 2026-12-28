@@ -5,9 +5,15 @@ export type View = 'operations' | 'archive';
 
 const OPERATIONS = new Set(['active', 'scheduled', 'paused']);
 
+/** The tab an exercise is listed under. */
+export const viewOf = (drill: Drill): View => (OPERATIONS.has(drill.status) ? 'operations' : 'archive');
+
+/** Live first, then paused, then everything else. */
+const rank = (drill: Drill) => (drill.status === 'active' ? 0 : drill.status === 'paused' ? 1 : 2);
+
 /** Operations = anything still in play; Archive = finished. Matches the classic portal tabs. */
 export function inView(drill: Drill, view: View): boolean {
-  return view === 'operations' ? OPERATIONS.has(drill.status) : !OPERATIONS.has(drill.status);
+  return viewOf(drill) === view;
 }
 
 export function filterDrills(drills: Drill[], view: View, query: string): Drill[] {
@@ -15,7 +21,7 @@ export function filterDrills(drills: Drill[], view: View, query: string): Drill[
   return drills
     .filter((d) => inView(d, view))
     .filter((d) => !q || d.title.toLowerCase().includes(q) || String(d.id) === q)
-    .sort((a, b) => (b.created_at ?? '').localeCompare(a.created_at ?? ''));
+    .sort((a, b) => rank(a) - rank(b) || (b.created_at ?? '').localeCompare(a.created_at ?? ''));
 }
 
 /** The drill to feature on the Overview: a live one first, else the soonest scheduled. */

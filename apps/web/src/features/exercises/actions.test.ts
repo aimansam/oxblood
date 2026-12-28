@@ -18,12 +18,21 @@ describe('availableActions', () => {
   it('a prepared range can be started or stopped, not prepared again', () => {
     expect(availableActions(drill('scheduled', { provision_status: 'started' }))).toMatchObject({ prepare: false, start: true, stop: true });
   });
-  it('a range being prepared offers neither prepare nor start', () => {
-    expect(availableActions(drill('scheduled', { provision_status: 'validating' }))).toMatchObject({ prepare: false, start: false, stop: true });
+  it('a range being prepared can only be cancelled: deleting it would leave the build running', () => {
+    expect(availableActions(drill('scheduled', { provision_status: 'validating' }))).toMatchObject({ prepare: false, start: false, stop: true, remove: false });
   });
   it('a failed preparation offers a retry', () => {
     const a = availableActions(drill('scheduled', { provision_status: 'failed' }));
     expect(a).toMatchObject({ prepare: true, prepareLabel: 'Retry preparation', stop: true });
+  });
+  it('failed checks are started once they pass, not prepared again', () => {
+    expect(availableActions(drill('scheduled', { provision_status: 'validation_failed', provision_run_id: 4 }))).toMatchObject({ prepare: false, start: true, stop: true, remove: false });
+  });
+  it('a finished drill whose machines are still there can only be cleaned up', () => {
+    const env = { provision_status: 'started', provision_run_id: 4 };
+    expect(availableActions(drill('cancelled', { ...env, cleanup_status: 'failed' }))).toMatchObject({ cleanup: true, remove: false, stop: false });
+    expect(availableActions(drill('completed', { ...env, cleanup_status: 'stopping' }))).toMatchObject({ cleanup: false, remove: false });
+    expect(availableActions(drill('completed', { ...env, cleanup_status: 'stopped' }))).toMatchObject({ cleanup: false, remove: true });
   });
   it('a drill without a scenario cannot be prepared', () => {
     expect(availableActions(drill('scheduled', {}, null)).prepare).toBe(false);

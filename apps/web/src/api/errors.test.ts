@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatApiError } from './errors';
+import { ApiError, busyDrillId, errorText, formatApiError } from './errors';
 
 describe('formatApiError', () => {
   it('uses a string detail', () => {
@@ -14,5 +14,22 @@ describe('formatApiError', () => {
   it('falls back to message, then to status only', () => {
     expect(formatApiError(500, { message: 'boom' })).toBe('API error: 500 boom');
     expect(formatApiError(502, undefined)).toBe('API error: 502');
+  });
+});
+
+describe('errorText', () => {
+  it('is the reason without the status in front', () => {
+    expect(errorText(new ApiError(409, { detail: 'Range already prepared' }))).toBe('Range already prepared');
+    expect(errorText(new Error('offline'))).toBe('offline');
+    expect(errorText('?', 'Could not save')).toBe('Could not save');
+  });
+});
+
+describe('busyDrillId', () => {
+  it('names the exercise that holds the range, and nothing else', () => {
+    expect(busyDrillId(new ApiError(409, { detail: { code: 'environment_busy', message: 'x', drill_id: 7 } }))).toBe(7);
+    expect(busyDrillId(new ApiError(409, { detail: { code: 'range_not_ready', drill_id: 7 } }))).toBeNull();
+    expect(busyDrillId(new ApiError(409, { detail: 'busy' }))).toBeNull();
+    expect(busyDrillId(new Error('offline'))).toBeNull();
   });
 });

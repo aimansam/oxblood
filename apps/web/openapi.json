@@ -9604,6 +9604,63 @@
         ]
       }
     },
+    "/api/v2/drills/{drill_id}/duplicate": {
+      "post": {
+        "description": "Copy an exercise's setup (details, format, teams, rounds) into a new scheduled one.",
+        "operationId": "duplicate_drill_endpoint_api_v2_drills__drill_id__duplicate_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "drill_id",
+            "required": true,
+            "schema": {
+              "title": "Drill Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Oxblood-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Oxblood-Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Duplicate Drill Endpoint",
+        "tags": [
+          "Drills v2"
+        ]
+      }
+    },
     "/api/v2/drills/{drill_id}/first-blood": {
       "get": {
         "description": "Get first blood records for a drill.",
@@ -12050,7 +12107,7 @@
     },
     "/api/v2/drills/{drill_id}/stop": {
       "post": {
-        "description": "Stop a drill.",
+        "description": "Stop a drill and remove its machines. On a finished drill it only retries a failed cleanup.",
         "operationId": "stop_drill_endpoint_api_v2_drills__drill_id__stop_post",
         "parameters": [
           {
