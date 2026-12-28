@@ -1,14 +1,14 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
-import { api, unwrap } from '@/api/client';
 import { drillsApi } from '@/api/drills';
 import type { Drill } from '@/api/types';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { EditDrillDialog } from './EditDrillDialog';
 import { availableActions } from './actions';
+import { ROSTER_CHECK, startBlockers, useStartChecks } from './startChecks';
 
 /** Lifecycle buttons for one exercise. Which ones appear depends on its status and range state. */
 export function ExerciseActions({ drill, onRemoved }: { drill: Drill; onRemoved: () => void }) {
@@ -18,21 +18,14 @@ export function ExerciseActions({ drill, onRemoved }: { drill: Drill; onRemoved:
   const [editing, setEditing] = useState(false);
   const actions = availableActions(drill);
   // Why Start would be refused: the range checks the server enforces, shown before the click.
-  const health = useQuery({
-    queryKey: ['range-health', drill.id, 'card'],
-    enabled: actions.start,
-    refetchInterval: 10_000,
-    queryFn: async () => unwrap(await api.GET('/api/v2/drills/{drill_id}/range-health', { params: { path: { drill_id: drill.id } } })),
-  });
-  const blockersOf = (checks: { id?: string | null; required?: boolean; state: string; detail?: string | null; label: string }[] | undefined) =>
-    (checks ?? []).filter((c) => c.required && c.state !== 'ready');
-  const blockers = blockersOf(health.data?.checks);
-  const needsRoster = blockers.some((c) => c.id === 'mission-roster');
+  const health = useStartChecks(drill.id, actions.start);
+  const blockers = startBlockers(health.data?.checks);
+  const needsRoster = blockers.some((c) => c.id === ROSTER_CHECK);
 
   // Start re-reads the checks first, so a roster fixed a moment ago is not held back by a stale list.
   const start = async () => {
     const fresh = await health.refetch();
-    const unmet = blockersOf(fresh.data?.checks);
+    const unmet = startBlockers(fresh.data?.checks);
     if (unmet.length > 0) {
       toast.error(`Cannot start yet: ${unmet.map((c) => c.detail || c.label).join(' ')}`);
       return;

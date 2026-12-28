@@ -17,7 +17,9 @@ import { ScenarioCard } from '../scenarios/ScenarioCard';
 import { defaultDrillTitle, initials, organization, scenarioName, summary } from '../scenarios/helpers';
 import { DEFAULT_FORMAT, type Format, copiesOf, memoryEstimate, useScenarioPreflight } from './format';
 import { MAX_PARTICIPANTS, validateDetails } from './readiness';
+import { ROSTER_CHECK, startBlockers, useStartChecks } from '../exercises/startChecks';
 import { ProvisionPlayers } from './ProvisionPlayers';
+import { ProvisionStep } from './ProvisionStep';
 import { provisionPhase } from './provision';
 import { useReadiness } from './useReadiness';
 
@@ -47,6 +49,12 @@ export function CreateWizard({ open, initialScenarioId, onOpenChange }: Props) {
   const [createdId, setCreatedId] = useState<number | null>(null);
   const [startedAt, setStartedAt] = useState<number | null>(null);
   const [confirming, setConfirming] = useState<null | 'schedule' | 'prepare'>(null);
+  // Why the server would not start the build; without this the page would wait for a build that never began.
+  const [refused, setRefused] = useState<string | null>(null);
+  const [now, setNow] = useState(() => Date.now());
+  const [unsavedPasswords, setUnsavedPasswords] = useState(0);
+  // Where the operator was going when unsaved passwords held them back.
+  const [leaving, setLeaving] = useState<null | (() => void)>(null);
 
   const scenario: Scenario | undefined = scenarios.find((s) => s.id === scenarioId);
   const fields = { ...rest, type: format.mode === 'team' ? 'team' : 'individual', title: titleOverride ?? (scenario ? defaultDrillTitle(scenario) : '') };
@@ -61,10 +69,37 @@ export function CreateWizard({ open, initialScenarioId, onOpenChange }: Props) {
     queryFn: () => drillsApi.status(createdId as number),
     refetchInterval: (q) => (provisionPhase(q.state.data).terminal ? false : 3000),
   });
-  const phase = provisionPhase(status.data, startedAt);
+  const phase = provisionPhase(status.data, startedAt, now, refused);
+  const building = open && step === 6 && !phase.terminal;
   useEffect(() => {
     if (phase.terminal) void queryClient.invalidateQueries({ queryKey: ['drills'] });
   }, [phase.terminal, queryClient]);
+  // The build clock; it stops with the build, so the time it took stays on screen.
+  useEffect(() => {
+    if (!building) return;
+    const id = setInterval(() => setNow(Date.now()), 5000);
+    return () => clearInterval(id);
+  }, [building]);
+
+  const built = phase.ready || phase.validationFailed;
+  const checks = useStartChecks(createdId, open && step === 6 && built);
+  const blockers = startBlockers(checks.data?.checks);
+  const rangeBlockers = blockers.filter((c) => c.id !== ROSTER_CHECK);
+  const cannotStart = !built
+    ? 'You can start when the range is ready.'
+    : checks.isLoading
+      ? 'Checking the range…'
+      : rangeBlockers.length > 0
+        ? 'You can start when the failed checks pass.'
+        : (blockers[0]?.detail ?? blockers[0]?.label ?? null);
+
+  // Every way out of the window goes through here: new passwords cannot be shown again.
+  const leave = (go: () => void) => (unsavedPasswords > 0 ? setLeaving(() => go) : go());
+  const goTo = (path: string) =>
+    leave(() => {
+      onOpenChange(false);
+      navigate(path);
+    });
 
   const setField = (key: 'title' | 'description' | 'duration' | 'maxParticipants', value: string) => (key === 'title' ? setTitleOverride(value) : setRest((f) => ({ ...f, [key]: value })));
 
@@ -114,6 +149,17 @@ export function CreateWizard({ open, initialScenarioId, onOpenChange }: Props) {
     setFormatApplied(true);
   };
 
+  const prepare = async (id: number) => {
+    setRefused(null);
+    setStartedAt(Date.now());
+    setNow(Date.now());
+    try {
+      await drillsApi.prepare(id);
+    } catch (err) {
+      setRefused(err instanceof Error ? err.message.replace(/^API error: \d+ /, '') : 'Request failed');
+    }
+  };
+
   const run = async (mode: 'schedule' | 'prepare') => {
     setConfirming(null);
     setBusy(true);
@@ -128,12 +174,9 @@ export function CreateWizard({ open, initialScenarioId, onOpenChange }: Props) {
         return;
       }
       setStep(6);
-      setStartedAt(Date.now());
-      const result = await drillsApi.prepare(id);
-      if (result.provision_status === 'failed') toast.error('Provisioning failed to start');
+      await prepare(id);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Request failed');
-      if (mode === 'prepare') setStartedAt(Date.now());
     } finally {
       setBusy(false);
     }
@@ -148,12 +191,23 @@ export function CreateWizard({ open, initialScenarioId, onOpenChange }: Props) {
   const retry = async () => {
     if (!createdId) return;
     setBusy(true);
-    setStartedAt(Date.now());
+    await prepare(createdId);
+    await status.refetch();
+    setBusy(false);
+  };
+
+  const start = async () => {
+    if (!createdId) return;
+    setBusy(true);
     try {
-      await drillsApi.prepare(createdId);
-      await status.refetch();
+      await drillsApi.start(createdId);
+      toast.success('Exercise started');
+      void queryClient.invalidateQueries({ queryKey: ['drills'] });
+      onOpenChange(false);
+      navigate(`/live/${createdId}`);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Retry failed');
+      toast.error(err instanceof Error ? err.message : 'Request failed');
+      void checks.refetch();
     } finally {
       setBusy(false);
     }
@@ -175,7 +229,7 @@ export function CreateWizard({ open, initialScenarioId, onOpenChange }: Props) {
 
   return (
     <>
-      <Dialog open={open} onOpenChange={onOpenChange}>
+      <Dialog open={open} onOpenChange={(o) => (o ? onOpenChange(true) : leave(() => onOpenChange(false)))}>
         <DialogContent wide aria-describedby={undefined}>
           <DialogHeader>
             <DialogTitle>New exercise</DialogTitle>
@@ -184,7 +238,7 @@ export function CreateWizard({ open, initialScenarioId, onOpenChange }: Props) {
                 const n = i + 1;
                 const state = n === step ? 'current' : n < step ? 'done' : 'todo';
                 return (
-                  <li key={label} className="flex-1">
+                  <li key={label} className="sm:flex-1">
                     <button
                       disabled={busy || step === 6 || n > Math.max(step, 1) || (n >= 3 && !scenarioId)}
                       onClick={() => setStep(n)}
@@ -195,7 +249,8 @@ export function CreateWizard({ open, initialScenarioId, onOpenChange }: Props) {
                       )}
                     >
                       {state === 'done' ? <Check className="h-3 w-3" /> : <span>{n}</span>}
-                      {label}
+                      {/* A phone has room for one name: the step you are on. */}
+                      <span className={state === 'current' ? undefined : 'sr-only sm:not-sr-only'}>{label}</span>
                     </button>
                   </li>
                 );
@@ -226,21 +281,30 @@ export function CreateWizard({ open, initialScenarioId, onOpenChange }: Props) {
             {step === 5 && <SnapshotsStep scenarioId={scenarioId} scenario={scenario} />}
             {step === 6 && (
               <>
-                <ProvisionStep phase={phase} assets={status.data?.provision?.assets ?? []} />
-                {createdId && <ProvisionPlayers drillId={createdId} maxParticipants={Number(rest.maxParticipants) || 10} destroyAccounts={format.destroyAccounts} />}
+                <ProvisionStep phase={phase} assets={status.data?.provision?.assets ?? []} elapsedMs={startedAt === null || refused ? null : now - startedAt} checking={!checks.data} failedChecks={rangeBlockers} />
+                {createdId && (!phase.stopped || unsavedPasswords > 0) && (
+                  <ProvisionPlayers
+                    drillId={createdId}
+                    maxParticipants={Number(rest.maxParticipants) || 10}
+                    destroyAccounts={format.destroyAccounts}
+                    building={building}
+                    onUnsavedPasswords={setUnsavedPasswords}
+                  />
+                )}
               </>
             )}
           </DialogBody>
 
-          <DialogFooter className="justify-between">
-            <div>
+          <DialogFooter className={cn('justify-between', step === 6 && 'flex-wrap')}>
+            <div className="min-w-0">
+              {step === 6 && !phase.failed && !phase.stopped && cannotStart && <p className="text-xs text-muted-foreground">{cannotStart}</p>}
               {step > 1 && step < 6 && (
                 <Button variant="outline" disabled={busy} onClick={() => setStep((s) => s - 1)}>
                   <ChevronLeft className="h-4 w-4" /> Back
                 </Button>
               )}
             </div>
-            <div className="flex items-center gap-2">
+            <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
               {step < 4 && (
                 <Button onClick={next} disabled={busy || (step === 1 && !scenarioId)}>
                   Next <ChevronRight className="h-4 w-4" />
@@ -266,32 +330,26 @@ export function CreateWizard({ open, initialScenarioId, onOpenChange }: Props) {
                   </Button>
                 </>
               )}
-              {step === 6 && phase.failed && (
-                <Button variant="outline" disabled={busy} onClick={retry}>
-                  Retry
-                </Button>
-              )}
               {step === 6 && (
                 <>
-                  <Button
-                    variant="outline"
-                    disabled={!createdId || !(phase.ready || phase.validationFailed)}
-                    onClick={() => {
-                      onOpenChange(false);
-                      navigate(`/exercises?drill=${createdId}`);
-                    }}
-                  >
+                  <Button variant={phase.stopped ? 'primary' : 'outline'} disabled={!createdId} onClick={() => goTo(`/exercises?drill=${createdId}`)}>
                     Exercise details
                   </Button>
-                  <Button
-                    disabled={!createdId || !(phase.ready || phase.validationFailed)}
-                    onClick={() => {
-                      onOpenChange(false);
-                      navigate(`/live/${createdId}`);
-                    }}
-                  >
-                    Open live range
-                  </Button>
+                  {built && (
+                    <Button variant="outline" onClick={() => goTo(`/live/${createdId}`)}>
+                      Open live range
+                    </Button>
+                  )}
+                  {phase.failed && (
+                    <Button disabled={busy} onClick={retry}>
+                      {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : null} Retry
+                    </Button>
+                  )}
+                  {!phase.failed && !phase.stopped && (
+                    <Button disabled={busy || cannotStart !== null} onClick={() => leave(() => void start())}>
+                      {busy && built ? <Loader2 className="h-4 w-4 animate-spin" /> : null} Start exercise
+                    </Button>
+                  )}
                 </>
               )}
             </div>
@@ -306,6 +364,18 @@ export function CreateWizard({ open, initialScenarioId, onOpenChange }: Props) {
         confirmLabel={confirming === 'prepare' ? 'Prepare anyway' : 'Create'}
         onConfirm={() => confirming && void run(confirming)}
         onCancel={() => setConfirming(null)}
+      />
+      <ConfirmDialog
+        open={leaving !== null}
+        title="Leave without saving the passwords?"
+        description={`You have not copied or downloaded the passwords of ${unsavedPasswords === 1 ? 'the new account' : `the ${unsavedPasswords} new accounts`}. They cannot be shown again.`}
+        confirmLabel="Leave anyway"
+        destructive
+        onConfirm={() => {
+          leaving?.();
+          setLeaving(null);
+        }}
+        onCancel={() => setLeaving(null)}
       />
     </>
   );
@@ -618,46 +688,3 @@ function SnapshotsStep({ scenarioId, scenario }: { scenarioId: number | null; sc
   );
 }
 
-const FLOW = ['Templates', 'Networks', 'Clone', 'Seed', 'Boot', 'Ready'];
-
-function ProvisionStep({ phase, assets }: { phase: ReturnType<typeof provisionPhase>; assets: NonNullable<DrillStatus['provision']>['assets'] }) {
-  const list = assets ?? [];
-  return (
-    <div className="space-y-4">
-      <ol className="flex flex-wrap gap-2" aria-label="Provision flow">
-        {FLOW.map((label, i) => {
-          const failedHere = phase.failed && i === phase.activeIndex;
-          const done = i < phase.activeIndex || phase.ready;
-          return (
-            <li
-              key={label}
-              className={cn(
-                'rounded-md border px-3 py-1.5 text-xs',
-                failedHere ? 'border-danger text-danger' : done ? 'border-success/50 text-success' : i === phase.activeIndex ? 'border-primary text-foreground' : 'border-border text-muted-foreground',
-              )}
-            >
-              {label}
-            </li>
-          );
-        })}
-      </ol>
-      <p role="status" className={cn(phase.failed ? 'text-danger' : 'text-muted-foreground')}>
-        {phase.message}
-      </p>
-      <ul className="divide-y divide-border rounded-lg border border-border">
-        {list.length === 0 && <li className="px-3 py-2 text-muted-foreground">Preparing machine list…</li>}
-        {list.map((a, i) => (
-          <li key={`${a.role}-${i}`} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
-            <span className="font-medium">{a.role}</span>
-            <span className="text-xs text-muted-foreground">
-              {a.pve_vmid ? `VM ${a.pve_vmid}` : 'Waiting for clone'}
-              {a.ip ? ` · ${a.ip}` : ''}
-            </span>
-            <span className={cn('text-xs', a.status === 'running' ? 'text-success' : String(a.status).includes('fail') ? 'text-danger' : 'text-muted-foreground')}>{a.status}</span>
-            {a.error && <span className="w-full text-xs text-danger">{a.error}</span>}
-          </li>
-        ))}
-      </ul>
-    </div>
-  );
-}

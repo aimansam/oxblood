@@ -36,7 +36,7 @@ export function Progress({ enrolled, max, red, blue, teams }: { enrolled: number
       <div className="h-2 overflow-hidden rounded-full bg-muted" role="progressbar" aria-valuenow={enrolled} aria-valuemin={0} aria-valuemax={max} aria-label="Seats filled">
         <div className={cn('h-full rounded-full', enrolled >= max ? 'bg-success' : 'bg-primary')} style={{ width: `${pct}%` }} />
       </div>
-      <p className={cn('text-xs', missing ? 'text-warning' : 'text-success')}>{missing ? `Start needs ${missing}.` : 'The roster has both sides, so the exercise can start.'}</p>
+      <p className={cn('text-xs', missing ? 'text-warning' : 'text-success')}>{missing ? `Start needs ${missing}.` : 'Both sides have players.'}</p>
     </section>
   );
 }

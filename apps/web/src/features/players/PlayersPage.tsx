@@ -113,7 +113,7 @@ function ExercisePlayers() {
       <AccountsNotice drillId={drillId} status={selected.status} env={(selected.environment_config ?? {}) as Record<string, unknown>} isAdmin={String(me.data?.role).toLowerCase() === 'admin'} />
 
       {rosterEditable ? (
-        <AddPlayers key={drillId} drillId={drillId} teams={targets} maxParticipants={selected.max_participants ?? 10} enrolled={people.length} />
+        <AddPlayers key={drillId} drillId={drillId} teams={targets} maxParticipants={selected.max_participants ?? 10} enrolled={people.length} accountsKept={Boolean(selected.environment_config?.keep_accounts)} />
       ) : (
         <p className="mb-4 text-muted-foreground">Registration is closed for this {selected.status} exercise. Select a scheduled, active, or paused exercise above.</p>
       )}

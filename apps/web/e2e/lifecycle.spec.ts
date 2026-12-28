@@ -114,6 +114,67 @@ test('the wizard prepares a range and "Open live range" takes the operator into 
 });
 
 
+test('the Provision step keeps every new password, warns before losing them, and starts the exercise', async ({ page, request }) => {
+  test.setTimeout(90_000);
+  const title = uniqueName('Wizard start');
+  const headers = { 'X-Oxblood-Token': await adminToken(request) };
+  await signInAsAdmin(page);
+  await page.goto('/app/exercises');
+  await page.getByRole('button', { name: 'New exercise' }).first().click();
+  const dialog = page.getByRole('dialog', { name: 'New exercise' });
+  await dialog.getByRole('option').first().click();
+  await dialog.getByRole('button', { name: 'Next' }).click();
+  await dialog.getByLabel('Title').fill(title);
+  for (let i = 0; i < 3; i++) await dialog.getByRole('button', { name: 'Next' }).click();
+
+  // A refused build says why and can be retried, instead of looking like it is still building.
+  await page.route('**/api/v2/drills/*/prepare', (route) => route.fulfill({ status: 409, json: { detail: 'Another exercise is using the range.' } }), { times: 1 });
+  await dialog.getByRole('button', { name: 'Prepare range' }).click();
+  await page.getByRole('button', { name: /Prepare|Create/ }).last().click();
+  try {
+    await expect(dialog.getByText('The build could not start')).toBeVisible();
+    await expect(dialog.getByText('Another exercise is using the range.')).toBeVisible();
+    await dialog.getByRole('button', { name: 'Retry' }).click();
+    await expect(dialog.getByText('The range is ready')).toBeVisible({ timeout: 45_000 });
+
+    // Ready, but nobody is in: Start says what is missing.
+    const start = dialog.getByRole('button', { name: 'Start exercise' });
+    await expect(dialog.getByText('Enroll at least one Red and Blue participant.')).toBeVisible();
+    await expect(start).toBeDisabled();
+
+    // Two batches of test players: the first passwords stay on screen.
+    await dialog.getByRole('tab', { name: 'Test players' }).click();
+    const accounts = dialog.getByRole('status', { name: 'New player accounts' });
+    await dialog.getByRole('button', { name: 'Add test players' }).click();
+    const first = await accounts.getByText(/^test\.red\./).innerText();
+    await dialog.getByRole('button', { name: 'Add test players' }).click();
+    await expect(accounts.getByText('4 accounts created and enrolled')).toBeVisible();
+    await expect(accounts.getByText(first, { exact: true })).toBeVisible();
+
+    // Leaving with passwords nobody saved asks first; once downloaded, it does not.
+    await page.keyboard.press('Escape');
+    const warning = page.getByRole('dialog', { name: 'Leave without saving the passwords?' });
+    await expect(warning).toBeVisible();
+    await warning.getByRole('button', { name: 'Cancel' }).click();
+    await expect(accounts.getByText(first, { exact: true })).toBeVisible();
+    const download = page.waitForEvent('download');
+    await accounts.getByRole('button', { name: 'Download CSV' }).click();
+    await download;
+
+    await expect(start).toBeEnabled({ timeout: 15_000 });
+    await start.click();
+    await expect(page).toHaveURL(/\/app\/live\/\d+$/);
+    const list = await (await request.get('/api/v2/drills', { headers })).json();
+    expect(list.drills.find((d: { title: string }) => d.title === title).status).toBe('active');
+  } finally {
+    const list = await (await request.get('/api/v2/drills', { headers })).json();
+    for (const d of list.drills.filter((x: { title: string }) => x.title === title)) {
+      await request.post(`/api/v2/drills/${d.id}/stop`, { headers });
+    }
+  }
+});
+
+
 test('the exercise card says why Start is refused and can add test players', async ({ page, request }) => {
   const headers = { 'X-Oxblood-Token': await adminToken(request) };
   const scenarios = (await (await request.get('/api/v1/scenarios', { headers })).json()).items as { id: number; name: string }[];
@@ -139,7 +200,7 @@ test('the exercise card says why Start is refused and can add test players', asy
     await page.getByRole('tab', { name: 'Test players' }).click();
     await page.getByRole('button', { name: 'Add test players' }).click();
     await expect(page.getByRole('status', { name: 'New player accounts' }).getByText(/test\.blue\./).first()).toBeVisible();
-    await expect(page.getByText('The roster has both sides, so the exercise can start.')).toBeVisible();
+    await expect(page.getByText('Both sides have players.')).toBeVisible();
     await page.goto(`/app/exercises?drill=${id}`);
     await expect(page.getByText('Start will be refused until:')).toHaveCount(0, { timeout: 15_000 });
     await page.getByRole('button', { name: 'Start', exact: true }).click();
@@ -177,9 +238,9 @@ test('a team competition is set up in the wizard, players join while the range b
   await page.getByRole('button', { name: /Prepare|Create/ }).last().click();
 
   // While the range builds: accounts from pasted names, each to their team.
-  const players = dialog.getByRole('region', { name: 'Add players while the range builds' });
+  const players = dialog.getByRole('region', { name: 'Players', exact: true });
   await expect(players).toBeVisible();
-  await expect(dialog.getByText('Provision run #')).toBeVisible({ timeout: 45_000 });
+  await expect(dialog.getByText('The range is ready')).toBeVisible({ timeout: 45_000 });
   const stamp = Date.now().toString(36);
   await players.getByLabel('Player names').fill(`Zed ${stamp}, Alpha\nYan ${stamp}, Bravo`);
   await players.getByRole('button', { name: 'Create 2 accounts' }).click();

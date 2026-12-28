@@ -12,12 +12,13 @@ const safeCell = (value: string) => {
 export const credentialsCsv = (players: CreatedPlayer[]) =>
   ['name,username,password,side', ...players.map((p) => [p.name, p.username, p.password, p.role].map(safeCell).join(','))].join('\n');
 
-/** The accounts just created. Passwords exist only here: copy or download them now. */
-export function Credentials({ players, onDone }: { players: CreatedPlayer[]; onDone: () => void }) {
+/** The accounts created since this opened. Passwords exist only here: copy or download them now. */
+export function Credentials({ players, onSaved, onDone }: { players: CreatedPlayer[]; onSaved: () => void; onDone: () => void }) {
   const copyAll = async () => {
     try {
       await navigator.clipboard.writeText(players.map((p) => `${p.username}\t${p.password}`).join('\n'));
       toast.success('Usernames and passwords copied');
+      onSaved();
     } catch {
       toast.error('Copy failed. Select the table and copy it by hand.');
     }
@@ -29,6 +30,7 @@ export function Credentials({ players, onDone }: { players: CreatedPlayer[]; onD
     link.download = 'players.csv';
     link.click();
     URL.revokeObjectURL(url);
+    onSaved();
   };
   return (
     <div role="status" aria-label="New player accounts" className="space-y-3 rounded-md border border-success/40 bg-success/10 p-3">

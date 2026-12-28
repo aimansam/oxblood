@@ -12,7 +12,7 @@ team attacks once and defends once; points from all rounds are added up.
      node has free (the same check Prepare uses) and refuses *one range per match* for a scenario whose
      router cannot make copies. The layout cannot change once a range exists.
    Teams and rounds are created in the same step, so there is nothing to set up by hand afterwards.
-2. **Add players while the range builds.** The Provision step shows the build progress and, beside it,
+2. **Add players while the range builds.** The Provision step shows how many machines are running and, below it,
    the same *Add players* tools as the **Players** page, which also shows how many seats are filled and
    what Start still needs. There are no invitation links: players are created for you.
    - **Paste names** (admins and leaders): one name per line. Put a team after a comma to place people,
@@ -20,14 +20,15 @@ team attacks once and defends once; points from all rounds are added up.
      go to the team picked above the box. Each person gets an account with a generated password and is
      enrolled at once. A mistyped team is named before anything is created, and a list longer than the
      free seats is refused. Copy the credentials sheet or download the CSV before leaving the page,
-     because the passwords are not shown again. Hand each player their username and password. **The
+     because the passwords are not shown again (the window asks before it closes with unsaved ones). Hand each player their username and password. **The
      first time they sign in they must choose their own password** (at least 10 characters, not their
      username); until they do, nothing else in the app is available to them.
-   - **Test players** (admins and leaders): one Red and one Blue test account for a dry run.
+   - **Test players** (admins and leaders): one Red and one Blue test account for a dry run; each click adds another pair.
    Existing accounts can still be added from the team cards.
 3. **Competition → Rounds**: *Plan 2 rounds*. Round 1 has the first half of the teams as red and the
    second half as blue; round 2 swaps them. Optionally set a **freeze time** for each round.
-4. Prepare and start the exercise as usual (Exercises → Prepare range, then Start).
+4. When the range is ready, press **Start exercise** in the same window, or later from Exercises
+   (Prepare range, then Start).
 
 ## During a round
 - **Start round** makes the team sides live: each player sees the machines of their team's side.

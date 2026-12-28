@@ -19,15 +19,32 @@ export interface TeamTarget {
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : 'Request failed');
 
+interface Props {
+  drillId: number;
+  teams: TeamTarget[];
+  maxParticipants: number;
+  enrolled: number;
+  /** The exercise keeps its accounts after cleanup instead of destroying them. */
+  accountsKept: boolean;
+  /** How many new accounts have a password that was not copied or downloaded yet. */
+  onUnsavedPasswords?: (count: number) => void;
+}
+
 /** Getting people in: a pasted list of names (accounts with generated passwords), or test accounts for a dry run. */
-export function AddPlayers({ drillId, teams, maxParticipants, enrolled }: { drillId: number; teams: TeamTarget[]; maxParticipants: number; enrolled: number }) {
+export function AddPlayers({ drillId, teams, maxParticipants, enrolled, accountsKept, onUnsavedPasswords }: Props) {
   const qc = useQueryClient();
   const [busy, setBusy] = useState(false);
   const [chosen, setTarget] = useState<string | null>(null);
   // Until the operator picks one, the first team (or Red when there are no teams). Teams may load after this mounts.
   const target = chosen ?? (teams.length ? `team:${teams[0].id}` : 'side:red');
   const [names, setNames] = useState('');
-  const [created, setCreated] = useState<CreatedPlayer[] | null>(null);
+  const [created, setCreated] = useState<CreatedPlayer[]>([]);
+  // Passwords are shown once, so a second batch joins the first instead of replacing it.
+  const show = (made: CreatedPlayer[]) => {
+    const all = [...created, ...made];
+    setCreated(all);
+    onUnsavedPasswords?.(all.length);
+  };
 
   const refresh = () => Promise.all([qc.invalidateQueries({ queryKey: ['roster', drillId] }), qc.invalidateQueries({ queryKey: ['teams', drillId] }), qc.invalidateQueries({ queryKey: ['range-health', drillId] })]);
   const act = async (fn: () => Promise<void>) => {
@@ -61,7 +78,7 @@ export function AddPlayers({ drillId, teams, maxParticipants, enrolled }: { dril
           rows: parsed.rows.map((r) => ({ name: r.name, side: r.side, team_id: r.teamId ?? null })),
         })
       ).players;
-      setCreated(made);
+      show(made);
       setNames('');
     });
 
@@ -120,12 +137,12 @@ export function AddPlayers({ drillId, teams, maxParticipants, enrolled }: { dril
           </TabsContent>
 
           <TabsContent value="test" className="space-y-3">
-            <p className="text-muted-foreground">For a dry run: one Red and one Blue test account, enrolled now. They keep the password shown. Disable them under Settings when you are done.</p>
+            <p className="text-muted-foreground">For a dry run: one Red and one Blue test account, enrolled now. Each click adds another pair. They keep the password shown, and {accountsKept ? 'stay after the range is cleaned up; disable them under Settings when you are done.' : 'are removed when the range is cleaned up.'}</p>
             <Button
               disabled={busy}
               onClick={() =>
                 act(async () => {
-                  setCreated(await addTestPlayers(drillId));
+                  show(await addTestPlayers(drillId));
                 })
               }
             >
@@ -133,9 +150,16 @@ export function AddPlayers({ drillId, teams, maxParticipants, enrolled }: { dril
             </Button>
           </TabsContent>
         </Tabs>
-        {created && (
+        {created.length > 0 && (
           <div className="mt-4">
-            <Credentials players={created} onDone={() => setCreated(null)} />
+            <Credentials
+              players={created}
+              onSaved={() => onUnsavedPasswords?.(0)}
+              onDone={() => {
+                setCreated([]);
+                onUnsavedPasswords?.(0);
+              }}
+            />
           </div>
         )}
       </CardContent>
