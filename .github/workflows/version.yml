@@ -63,7 +63,8 @@ jobs:
           version="$(jq -r '.["org.opencontainers.image.version"] // ""' <<<"$last")"
           echo "last: $version ($commit)"
           [ -z "$commit" ] || git merge-base --is-ancestor "$commit" "$SHA" || { echo "::error::$VERSION does not contain the last version"; exit 1; }
-          case "$version" in
+          case "$version:$VERSION" in
+            v1.2.0:v0.*) echo "Numbering restarted at 0.x: OxBlood is not launched yet" ;;
             v[0-9]*) [ "$(printf '%s\n' "$version" "$VERSION" | sort -V | tail -n 1)" = "$VERSION" ] || { echo "::error::$VERSION is lower than $version"; exit 1; } ;;
           esac
 

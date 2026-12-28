@@ -87,10 +87,11 @@ systemd unit `oxblood-update` runs the script, which accepts only "back" or the 
 
 Pushing to `main` offers nothing to servers. To release what is on `main`, tag it:
 
-    git tag v1.2.3 && git push origin v1.2.3
+    git tag v0.4.0 && git push origin v0.4.0
 
-Raise the last number for fixes, the middle one for new features and the first one when people have to do something
-themselves after updating. `.github/workflows/version.yml` then waits for CI and the image of that commit, puts the
+OxBlood is still in development, so versions are 0.x; 1.0.0 is kept for the launch. Raise the last number for fixes
+and the middle one for new features. After the launch, raise the first one when people have to do something themselves
+after updating. `.github/workflows/version.yml` then waits for CI and the image of that commit, puts the
 name on that same image and moves `latest`, which is what servers update to. It refuses a commit that failed CI or is
 not on `main`, a lower number than the last release, and a name that was already used. Settings > Updates lists the
 `feat:` and `fix:` commit titles since the running version, so write those for the people who use OxBlood.
