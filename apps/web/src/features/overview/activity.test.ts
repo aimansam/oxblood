@@ -11,6 +11,7 @@ describe('activity feed', () => {
   it('drops noisy events and caps the list, keeping order', () => {
     const items = [
       { id: 1, action: 'asset.status_synced' },
+      { id: 5, action: 'flag.planted' },
       { id: 2, action: 'run.started' },
       { id: 3, action: 'run.stopped' },
       { id: 4, action: 'run.completed' },

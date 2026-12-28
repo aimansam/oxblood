@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 from datetime import datetime
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict
 
@@ -237,6 +237,14 @@ class EnvironmentLockOut(BaseModel):
     owner_role: str | None = None
     acquired_at: str | None = None
     released_at: str | None = None
+
+
+class RangeStatusOut(BaseModel):
+    """Whether Proxmox answers, and how many of the range machines run (unknown when it does not)."""
+
+    proxmox: Literal["connected", "not_set_up", "unreachable"]
+    machines_running: int | None = None
+    machines_total: int | None = None
 
 
 # ============================================================================

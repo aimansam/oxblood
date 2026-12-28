@@ -61,6 +61,15 @@ export function useAudit(limit: number) {
   });
 }
 
+/** Whether Proxmox answers and how many range machines run. Operators may read it too. */
+export function useRangeStatus() {
+  return useQuery({
+    queryKey: ['range-status'],
+    queryFn: async () => unwrap(await api.GET('/api/v2/drills/range-status')),
+    refetchInterval: 30_000,
+  });
+}
+
 /** The range is shared: only one exercise can hold it at a time. */
 export function useEnvironmentLock() {
   return useQuery({

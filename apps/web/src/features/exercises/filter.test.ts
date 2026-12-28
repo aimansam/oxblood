@@ -41,6 +41,12 @@ describe('nextDrill', () => {
     ];
     expect(nextDrill(list)?.id).toBe(2);
   });
+  it('picks the exercise that is ready over a sooner one that is not prepared', () => {
+    const at = (id: number, provision_status?: string) => make(id, 'scheduled', { environment_config: provision_status ? { provision_status } : {} });
+    expect(nextDrill([at(1), at(2, 'failed'), at(3, 'starting'), at(4, 'started')])?.id).toBe(4);
+    expect(nextDrill([at(1), at(2, 'failed'), at(3, 'starting')])?.id).toBe(3);
+    expect(nextDrill([at(1, 'started'), make(2, 'paused')])?.id).toBe(2);
+  });
   it('returns nothing when there is nothing to run', () => {
     expect(nextDrill([make(1, 'completed')])).toBeUndefined();
   });

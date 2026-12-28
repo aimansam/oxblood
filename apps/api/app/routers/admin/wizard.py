@@ -24,7 +24,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.auth import Role, TokenData, current_token, require_role
 from app.db import models as db_models
-from app.db.models_drill import Drill, DrillStatus
 from app.db.session import get_session
 from app.runners.runner import RunnerError, build_runner
 from app.services import admin as admin_svc
@@ -37,6 +36,7 @@ from app.services.proxmox import (
 from app.services.proxmox import (
     clear_cache as clear_proxmox_cache,
 )
+from app.services.range_machines import registered_vmids
 
 log = structlog.get_logger()
 
@@ -632,36 +632,7 @@ async def pve_guest_inventory(
     if not drill_only:
         return {"items": items, "total": len(items)}
 
-    # Snapshot baselines are persistent drill VMs. Include assets from current
-    # drill runs for scenarios that still use disposable provisioning.
-    registered = {
-        int(vmid)
-        for vmid in (await db.execute(select(db_models.SnapshotBaseline.pve_vmid))).scalars()
-    }
-    environments = (
-        await db.execute(
-            select(Drill.environment_config).where(
-                Drill.status.in_((DrillStatus.SCHEDULED, DrillStatus.ACTIVE, DrillStatus.PAUSED)),
-                Drill.deleted_at.is_(None),
-            )
-        )
-    ).scalars()
-    run_ids = {
-        int(env["provision_run_id"])
-        for env in environments
-        if isinstance(env, dict) and env.get("provision_run_id")
-    }
-    if run_ids:
-        vmids = (
-            await db.execute(
-                select(db_models.Asset.pve_vmid).where(
-                    db_models.Asset.run_id.in_(run_ids),
-                    db_models.Asset.pve_vmid.is_not(None),
-                    db_models.Asset.cleaned_at.is_(None),
-                )
-            )
-        ).scalars()
-        registered.update(int(vmid) for vmid in vmids if vmid is not None)
+    registered = await registered_vmids(db)
     scoped = [guest for guest in items if int(guest["vmid"]) in registered]
     return {"items": scoped, "total": len(scoped), "total_registered": len(registered)}
 

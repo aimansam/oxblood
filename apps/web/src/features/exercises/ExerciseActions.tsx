@@ -3,7 +3,6 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { drillsApi } from '@/api/drills';
-import { busyDrillId, errorText } from '@/api/errors';
 import { useMe } from '@/api/hooks';
 import type { Drill } from '@/api/types';
 import { Button } from '@/components/ui/button';
@@ -11,11 +10,13 @@ import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { EditDrillDialog } from './EditDrillDialog';
 import { availableActions } from './actions';
 import { ROSTER_CHECK, startBlockers, useStartChecks } from './startChecks';
+import { useRefusal } from './useRefusal';
 
 /** Lifecycle buttons for one exercise. Which ones appear depends on its status and range state. */
 export function ExerciseActions({ drill, onRemoved }: { drill: Drill; onRemoved: () => void }) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  const refused = useRefusal(drill.id);
   const isAdmin = useMe().data?.role === 'admin'; // operators run exercises; only admins change them
   const [busy, setBusy] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<null | 'delete' | 'stop'>(null);
@@ -48,8 +49,7 @@ export function ExerciseActions({ drill, onRemoved }: { drill: Drill; onRemoved:
       toast.success(label);
       await refresh();
     } catch (err) {
-      const other = busyDrillId(err);
-      toast.error(errorText(err), other && other !== drill.id ? { action: { label: 'View it', onClick: () => navigate(`/exercises?drill=${other}`) } } : undefined);
+      refused(err);
     } finally {
       setBusy(null);
       setConfirm(null);
@@ -64,7 +64,7 @@ export function ExerciseActions({ drill, onRemoved }: { drill: Drill; onRemoved:
       if (cleanup_status === 'failed') toast.error('Its machines could not be removed. Check Proxmox, then clean up again.');
       else toast.success(done);
     } catch (err) {
-      toast.error(errorText(err));
+      refused(err);
     } finally {
       await refresh();
       setBusy(null);

@@ -5,8 +5,9 @@ export interface AuditItem {
   actor?: string | null;
 }
 
-// Status syncs happen every few seconds while a range is up and would bury everything else.
-const NOISY = new Set(['asset.status_synced']);
+// Status syncs happen every few seconds while a range is up, and every build or new round plants each
+// flag one by one. Either would bury everything else.
+const NOISY = new Set(['asset.status_synced', 'flag.planted']);
 
 /** "run.started" -> "Run started"; unknown shapes still read as words. */
 export function humanizeAction(action: string | null | undefined): string {

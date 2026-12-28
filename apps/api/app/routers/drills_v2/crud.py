@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -49,7 +50,12 @@ from app.services.drill_service import (
     update_drill,
 )
 from app.services.matches import run_id_for_viewer, run_ids
-from app.services.proxmox import ProxmoxAPIError
+from app.services.proxmox import (
+    ProxmoxAPIError,
+    ProxmoxNotConfiguredError,
+    list_virtual_machines,
+)
+from app.services.range_machines import registered_vmids
 
 from .access import (
     _asset_credentials,
@@ -74,6 +80,7 @@ from .schemas import (
     DrillUpdate,
     EnvironmentLockOut,
     RangeHealthOut,
+    RangeStatusOut,
 )
 
 router = APIRouter()
@@ -140,6 +147,24 @@ async def get_environment_lock(
 ):
     """Return the owner of the single shared drill environment."""
     return await environment_lock_status(db)
+
+
+@router.get("/range-status", response_model=RangeStatusOut)
+async def get_range_status(
+    db: AsyncSession = Depends(get_session),
+    token: TokenData = Depends(require_role(Role.ADMIN, Role.LEADER)),
+):
+    """Proxmox and the range machines at a glance, for operators as well as admins."""
+    try:
+        # The Proxmox client blocks, and an unreachable host blocks until it times out.
+        guests = await asyncio.to_thread(list_virtual_machines)
+    except ProxmoxNotConfiguredError:
+        return {"proxmox": "not_set_up"}
+    except ProxmoxAPIError:
+        return {"proxmox": "unreachable"}
+    ours = await registered_vmids(db)
+    running = sum(1 for g in guests if g["vmid"] in ours and g["status"] == "running")
+    return {"proxmox": "connected", "machines_running": running, "machines_total": len(ours)}
 
 
 @router.post("")

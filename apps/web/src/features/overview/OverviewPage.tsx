@@ -64,7 +64,7 @@ export function OverviewPage() {
       <div className="mt-6 grid gap-4 lg:grid-cols-2 [&>*]:min-w-0">
         <Card>
           <CardHeader>
-            <CardTitle>{next?.status === 'active' ? 'Live exercise' : 'Next exercise'}</CardTitle>
+            <CardTitle>{next?.status === 'active' ? 'Live exercise' : next?.status === 'paused' ? 'Paused exercise' : 'Next exercise'}</CardTitle>
           </CardHeader>
           <CardContent>
             {drills.isLoading ? (

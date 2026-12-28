@@ -1,38 +1,65 @@
 import type { Drill } from '@/api/types';
+import { nextDrill, viewOf } from '../exercises/filter';
+import { ROSTER_CHECK, type RangeCheck, startBlockers } from '../exercises/startChecks';
+import { exerciseState, hasMachines } from '../exercises/state';
 
-export type NextKind = 'create' | 'open' | 'roster' | 'inspect' | 'start' | 'prepare';
+export type NextKind = 'link' | 'prepare' | 'start' | 'create' | 'wait';
 export interface Next {
   kind: NextKind;
+  /** The button. A `wait` has none. */
   label: string;
   detail: string;
-  drillId?: number;
-}
-export interface RangeCheck {
-  state: string;
-  required?: boolean;
+  /** Where a `link` goes. */
+  to?: string;
 }
 
-const PREPARING = new Set(['starting', 'waiting', 'validating']);
+/** What the range checks say: not known yet, not readable, or the list. */
+export type Checks = RangeCheck[] | 'loading' | 'failed';
 
-/** The one thing the operator should do next. Port of the classic Mission Control logic. */
-export function nextAction(opts: { current?: Drill; scheduled?: Drill; people: { role: string; status?: string | null }[]; checks: RangeCheck[] }): Next {
-  const { current, scheduled, people, checks } = opts;
-  const status = String(current?.status ?? '').toLowerCase();
-  const provision = String((scheduled?.environment_config as Record<string, unknown> | null | undefined)?.provision_status ?? '').toLowerCase();
-  const enrolled = new Set(people.filter((p) => !['removed', 'left'].includes(String(p.status ?? '').toLowerCase())).map((p) => String(p.role ?? '').toLowerCase()));
-  const teamsReady = enrolled.has('red') && enrolled.has('blue');
+/** The exercise Mission Control is about: the live one, else one whose machines block the rest, else the next. */
+export function currentDrill(drills: Drill[]): Drill | undefined {
+  const next = nextDrill(drills);
+  if (next && next.status !== 'scheduled') return next;
+  return drills.find((d) => viewOf(d) === 'archive' && hasMachines(d)) ?? next;
+}
 
-  if (current && (status === 'active' || status === 'paused')) return { kind: 'open', drillId: current.id, label: 'Open live drill', detail: current.title || 'Live mission' };
-  if (!scheduled) return { kind: 'create', label: 'Plan a drill', detail: 'Choose an organization and exercise' };
-  if (!teamsReady) return { kind: 'roster', drillId: scheduled.id, label: 'Assign teams', detail: 'Red and Blue players required' };
-  if (PREPARING.has(provision)) return { kind: 'inspect', drillId: scheduled.id, label: 'Range preparing', detail: 'Open operation status' };
-  if (provision === 'started' || provision === 'validation_failed') {
-    const required = checks.filter((c) => c.required);
-    const ready = required.length > 0 && required.every((c) => c.state === 'ready');
-    return ready
-      ? { kind: 'start', drillId: scheduled.id, label: 'Launch exercise', detail: 'All required range checks passed' }
-      : { kind: 'inspect', drillId: scheduled.id, label: 'Check readiness', detail: 'Review required range checks' };
+/** The range exists, so its checks mean something. */
+export const isBuilt = (drill: Drill): boolean => viewOf(drill) === 'operations' && (drill.status !== 'scheduled' || ['started', 'validation_failed'].includes(String(drill.environment_config?.provision_status ?? '')));
+
+/** The one thing to do next, or null while that cannot be known yet. */
+export function nextStep(drill: Drill | undefined, checks: Checks, isAdmin: boolean): Next | null {
+  if (!drill) {
+    return isAdmin
+      ? { kind: 'create', label: 'New exercise', detail: 'Nothing is planned. Pick an organization to begin.' }
+      : { kind: 'wait', label: '', detail: 'Nothing is planned. An admin has to create an exercise first.' };
   }
-  if (provision === 'failed') return { kind: 'inspect', drillId: scheduled.id, label: 'Resolve range', detail: 'Preparation needs attention' };
-  return { kind: 'prepare', drillId: scheduled.id, label: 'Prepare range', detail: 'Restore the mission baseline' };
+  const page = `/exercises?drill=${drill.id}`;
+  const env = drill.environment_config ?? {};
+  const { problem } = exerciseState(drill);
+
+  if (viewOf(drill) === 'archive' || env.cleanup_status === 'stopping') {
+    return env.cleanup_status === 'stopping'
+      ? { kind: 'wait', label: '', detail: 'Its machines are being removed. The next exercise can be prepared after that.' }
+      : { kind: 'link', label: 'Go to cleanup', detail: problem ?? 'Its machines are still there, so no other exercise can use the range.', to: page };
+  }
+  if (drill.status === 'active') return { kind: 'link', label: 'Open live range', detail: 'The exercise is running.', to: `/live/${drill.id}` };
+  if (drill.status === 'paused') return { kind: 'link', label: 'Open live range', detail: 'The exercise is paused. Resume it from the live range.', to: `/live/${drill.id}` };
+
+  if (drill.scenario_id == null) return { kind: 'link', label: 'Open exercise', detail: 'It has no scenario, so there is no range to prepare.', to: page };
+  const provision = String(env.provision_status ?? '');
+  if (provision === 'failed') return { kind: 'prepare', label: 'Retry preparation', detail: problem ?? 'The range could not be built.' };
+
+  if (checks === 'loading') return null;
+  if (checks === 'failed') return { kind: 'link', label: 'Open exercise', detail: 'Its players and range could not be checked.', to: page };
+  const unmet = startBlockers(checks);
+  const roster = unmet.find((c) => c.id === ROSTER_CHECK);
+  if (roster) return { kind: 'link', label: 'Add players', detail: roster.detail || 'Both sides need at least one player.', to: `/players?drill=${drill.id}` };
+
+  if (['waiting', 'starting', 'validating'].includes(provision)) return { kind: 'link', label: 'See the build', detail: 'The range is being built. You can start once it is ready.', to: page };
+  if (!isBuilt(drill)) return { kind: 'prepare', label: 'Prepare range', detail: 'Players are in. Preparing builds the machines; the clock does not start yet.' };
+  if (checks.length === 0 || unmet.length > 0) {
+    const n = unmet.length;
+    return { kind: 'link', label: 'Open exercise', detail: n ? `${n} range check${n === 1 ? ' has' : 's have'} to pass before it can start. They run again on their own.` : 'Waiting for the range checks.', to: page };
+  }
+  return { kind: 'start', label: 'Start exercise', detail: 'Players are in and every range check passed.' };
 }

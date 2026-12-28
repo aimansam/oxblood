@@ -2711,6 +2711,47 @@
         "title": "RangeHealthOut",
         "type": "object"
       },
+      "RangeStatusOut": {
+        "description": "Whether Proxmox answers, and how many of the range machines run (unknown when it does not).",
+        "properties": {
+          "machines_running": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Machines Running"
+          },
+          "machines_total": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Machines Total"
+          },
+          "proxmox": {
+            "enum": [
+              "connected",
+              "not_set_up",
+              "unreachable"
+            ],
+            "title": "Proxmox",
+            "type": "string"
+          }
+        },
+        "required": [
+          "proxmox"
+        ],
+        "title": "RangeStatusOut",
+        "type": "object"
+      },
       "ReadinessResponse": {
         "properties": {
           "checks": {
@@ -8834,6 +8875,56 @@
           }
         },
         "summary": "Get Environment Lock",
+        "tags": [
+          "Drills v2"
+        ]
+      }
+    },
+    "/api/v2/drills/range-status": {
+      "get": {
+        "description": "Proxmox and the range machines at a glance, for operators as well as admins.",
+        "operationId": "get_range_status_api_v2_drills_range_status_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Oxblood-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Oxblood-Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RangeStatusOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Range Status",
         "tags": [
           "Drills v2"
         ]

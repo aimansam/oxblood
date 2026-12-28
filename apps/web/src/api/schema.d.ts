@@ -1758,6 +1758,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v2/drills/range-status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Range Status
+         * @description Proxmox and the range machines at a glance, for operators as well as admins.
+         */
+        get: operations["get_range_status_api_v2_drills_range_status_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v2/drills/scenario-preflight/{scenario_id}": {
         parameters: {
             query?: never;
@@ -4053,6 +4073,21 @@ export interface components {
             summary?: string | null;
         } & {
             [key: string]: unknown;
+        };
+        /**
+         * RangeStatusOut
+         * @description Whether Proxmox answers, and how many of the range machines run (unknown when it does not).
+         */
+        RangeStatusOut: {
+            /** Machines Running */
+            machines_running?: number | null;
+            /** Machines Total */
+            machines_total?: number | null;
+            /**
+             * Proxmox
+             * @enum {string}
+             */
+            proxmox: "connected" | "not_set_up" | "unreachable";
         };
         /** ReadinessResponse */
         ReadinessResponse: {
@@ -7391,6 +7426,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EnvironmentLockOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_range_status_api_v2_drills_range_status_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Oxblood-Token"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RangeStatusOut"];
                 };
             };
             /** @description Validation Error */
