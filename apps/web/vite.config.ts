@@ -1,7 +1,6 @@
-/// <reference types="vitest" />
 import { fileURLToPath } from 'node:url';
 import react from '@vitejs/plugin-react';
-import { defineConfig } from 'vite';
+import { defineConfig } from 'vitest/config';
 
 // The app is served by the Flask portal at /app/, so asset URLs are rooted there.
 // In development, /api is proxied to the portal (which proxies on to the API).
