@@ -92,20 +92,19 @@ test('with no saved choice the app follows the system theme', async ({ page }) =
   await expect(page.locator('html')).toHaveClass(/light/);
 });
 
-test('a finished exercise appears under Reports with its result, notes and key moments', async ({ page, request }) => {
+test('an exercise that never started is not listed under Reports', async ({ page, request }) => {
   const title = uniqueName('Report check');
   const id = await createDrill(request, title, await firstScenarioId(request));
-  // Stopping an exercise that never started cancels it, which finishes it.
+  // Stopping an exercise that never started cancels it.
   const headers = { 'X-Oxblood-Token': await adminToken(request) };
   expect((await request.post(`/api/v2/drills/${id}/stop`, { headers })).ok()).toBeTruthy();
 
   await signInAsAdmin(page);
   await page.getByRole('navigation', { name: 'Primary' }).getByRole('link', { name: 'Reports', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Reports', level: 1 })).toBeVisible();
-  await page.getByRole('link', { name: new RegExp(title) }).click();
-  await expect(page).toHaveURL(new RegExp(`/app/reports/${id}$`));
+  await expect(page.getByRole('searchbox').or(page.getByText('No finished exercises yet'))).toBeVisible();
+  await expect(page.getByText(title)).toHaveCount(0);
+  await page.goto(`/app/reports/${id}`);
   await expect(page.getByRole('heading', { name: title, level: 1 })).toBeVisible();
-  await expect(page.getByText('Result', { exact: true })).toBeVisible();
-  await expect(page.getByText('How it played', { exact: true })).toBeVisible();
-  await expect(page.getByText(/Key moments/)).toBeVisible();
+  await expect(page.getByText('This exercise was cancelled before it started')).toBeVisible();
 });

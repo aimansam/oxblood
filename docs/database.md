@@ -51,7 +51,9 @@ Keys to `users` and `drills` are named in the boxes but not drawn as lines, beca
 | `first_bloods` | The first capture of each flag |
 
 Team competitions are scored in `drill_score_events` instead (see Drills). Results of a finished exercise are not stored
-as a separate document: the Reports page reads them from the scoreboard, the quality report and the timeline.
+as a separate document: the Reports page works them out from the points, the flags and the timeline
+(`services/drill_quality.py` for one exercise, `services/exercise_results.py` for the list). When a temporary account is
+deleted, `drill_score_events.created_by` keeps its username, so a report can still say who captured a flag.
 
 ## Changing the schema
 

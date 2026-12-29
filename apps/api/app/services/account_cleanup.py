@@ -261,6 +261,15 @@ async def purge_exercise_accounts(db: AsyncSession, drill: Drill) -> int:
         if other is not None:
             await _save_results(db, other, [u for u in doomed if u.id in players])
 
+    # The ledger keeps the name, so the report can still say who captured what.
+    await db.execute(
+        update(DrillScoreEvent)
+        .where(DrillScoreEvent.user_id.in_(doomed_ids), DrillScoreEvent.created_by.is_(None))
+        .values(
+            created_by=select(User.sub).where(User.id == DrillScoreEvent.user_id).scalar_subquery()
+        )
+        .execution_options(synchronize_session=False)
+    )
     # Be explicit about what hangs off the account, so it does not depend on the database cascading.
     await db.execute(
         update(DrillScoreEvent).where(DrillScoreEvent.user_id.in_(doomed_ids)).values(user_id=None)

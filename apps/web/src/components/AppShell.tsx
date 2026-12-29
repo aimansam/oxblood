@@ -85,8 +85,8 @@ export function AppShell() {
   );
 
   return (
-    <div className="flex h-full">
-      <aside className="hidden w-64 shrink-0 border-r border-border bg-card md:block">{sidebar}</aside>
+    <div className="flex h-full print:block print:h-auto">
+      <aside className="hidden w-64 shrink-0 border-r border-border bg-card md:block print:hidden">{sidebar}</aside>
 
       {open && (
         <div className="fixed inset-0 z-40 md:hidden" role="dialog" aria-modal="true" aria-label="Navigation">
@@ -95,16 +95,16 @@ export function AppShell() {
         </div>
       )}
 
-      <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex h-12 items-center gap-2 border-b border-border px-4 md:hidden">
+      <div className="flex min-w-0 flex-1 flex-col print:block">
+        <header className="flex h-12 items-center gap-2 border-b border-border px-4 md:hidden print:hidden">
           <Button variant="ghost" size="icon" onClick={() => setOpen((v) => !v)} aria-label="Toggle navigation">
             {open ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
           </Button>
           <BrandMark />
           <span className="text-base font-extrabold tracking-tight">OxBlood</span>
         </header>
-        <main className="flex-1 overflow-y-auto bg-muted/40">
-          <div className="mx-auto w-full max-w-6xl px-4 py-6 md:px-10 md:py-10">
+        <main className="flex-1 overflow-y-auto bg-muted/40 print:overflow-visible print:bg-transparent">
+          <div className="mx-auto w-full max-w-6xl px-4 py-6 md:px-10 md:py-10 print:max-w-none print:p-0">
             <Outlet />
           </div>
         </main>

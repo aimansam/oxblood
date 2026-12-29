@@ -17,6 +17,9 @@ from app.db.models_drill import Drill, DrillEvent, DrillStatus
 PAUSED = "Drill paused"
 RESUMED = "Drill resumed"
 
+#: From and until; no end yet while the exercise is paused.
+Pause = tuple[datetime, datetime | None]
+
 _CLOSED = {
     DrillStatus.SCHEDULED: "The exercise has not started yet, so nothing scores.",
     DrillStatus.PAUSED: "The exercise is paused. Send it again once it resumes.",
@@ -38,29 +41,41 @@ async def played_seconds(db: AsyncSession, drill: Drill, now: datetime | None = 
 
 async def seconds_between(db: AsyncSession, drill_id: int, start: datetime, end: datetime) -> int:
     """Seconds from ``start`` to ``end`` in which the exercise was not paused."""
-    start, end = _utc(start), _utc(end)
+    return playing_seconds(await pauses(db, drill_id), start, end)
+
+
+async def pauses(db: AsyncSession, drill_id: int) -> list[Pause]:
+    """When the exercise stood still, oldest first. The last pause may still be open."""
     rows = await db.execute(
         select(DrillEvent.title, DrillEvent.created_at)
         .where(
             DrillEvent.drill_id == drill_id,
-            DrillEvent.created_at <= end,
             DrillEvent.kind == "lifecycle",
             DrillEvent.title.in_((PAUSED, RESUMED)),
         )
         .order_by(DrillEvent.created_at, DrillEvent.id)
     )
-    paused = timedelta()
+    found: list[Pause] = []
     since: datetime | None = None
     for title, at in rows.all():
         if title == PAUSED:
-            since = since or max(start, _utc(at))
+            since = since or _utc(at)
         elif since is not None:
-            # A pause that was over before ``start`` does not count.
-            paused += max(timedelta(), _utc(at) - since)
+            found.append((since, _utc(at)))
             since = None
     if since is not None:
-        paused += max(timedelta(), end - since)
-    return max(0, int((end - start - paused).total_seconds()))
+        found.append((since, None))
+    return found
+
+
+def playing_seconds(paused: list[Pause], start: datetime, end: datetime) -> int:
+    """Seconds from ``start`` to ``end`` without what falls in one of the pauses."""
+    start, end = _utc(start), _utc(end)
+    lost = sum(
+        (max(timedelta(), min(end, till or end) - max(start, since)) for since, till in paused),
+        timedelta(),
+    )
+    return max(0, int((end - start - lost).total_seconds()))
 
 
 async def time_is_up(db: AsyncSession, drill: Drill, now: datetime | None = None) -> bool:

@@ -1,130 +1,71 @@
-import { ArrowLeft } from 'lucide-react';
-import { Link, useParams } from 'react-router-dom';
-import { useDrills } from '@/api/hooks';
+import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { EmptyState } from '@/components/EmptyState';
 import { ErrorNote } from '@/components/ErrorNote';
 import { PageHeader } from '@/components/PageHeader';
-import { RankBadge } from '@/components/RankBadge';
 import { StatusChip } from '@/components/StatusChip';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { formatWhen } from '@/lib/utils';
-import { ScoreboardView } from '../competition/ScoreboardView';
-import { useScoreboard } from '../competition/api';
-import { filterDrills } from '../exercises/filter';
-import { hasResult, useLeaderboard } from '../scoreboard/api';
-import { useQuality, useTimeline } from './api';
-import { durationText, keyEvents, playedSeconds } from './summary';
+import { players } from '../competition/api';
+import { type ReportRow, useReports } from './api';
+import { format, searchReports, shortResult } from './summary';
 
-/** Finished exercises, newest first: a report is what an exercise left behind, so there is nothing to author. */
+/** Every finished exercise with its result, newest first. A report is what an exercise left behind, so there is nothing to author. */
 export function ReportsPage() {
-  const { data, isLoading, isError, error, refetch } = useDrills();
-  const finished = filterDrills(data ?? [], 'archive', '');
   return (
     <>
-      <PageHeader title="Reports" description="Results and how it played, for every finished exercise." />
-      {isError && <ErrorNote error={error} onRetry={() => refetch()} />}
-      {isLoading ? <Skeleton className="h-40 w-full" /> : finished.length === 0 ? (
-        <EmptyState title="No finished exercises yet" hint="An exercise appears here once it has been stopped." />
-      ) : (
-        <ul className="divide-y divide-border overflow-hidden rounded-lg border border-border">
-          {finished.map((d) => (
-            <li key={d.id}>
-              <Link to={`/reports/${d.id}`} className="flex items-center justify-between gap-3 px-4 py-3 hover:bg-muted">
-                <div className="min-w-0">
-                  <div className="truncate font-medium">{d.title}</div>
-                  <div className="text-xs text-muted-foreground">
-                    {d.drill_type === 'team' ? 'Team competition' : 'Free play'} · {formatWhen(d.actual_end_at ?? d.created_at)}
-                  </div>
-                </div>
-                <StatusChip status={d.status} />
-              </Link>
-            </li>
-          ))}
-        </ul>
-      )}
+      <PageHeader title="Reports" description="Who won, and how it played, for every finished exercise." />
+      <Reports />
     </>
   );
 }
 
-export function ReportDetail() {
-  const { id } = useParams();
-  const drillId = Number(id) || null;
-  const drills = useDrills();
-  const drill = (drills.data ?? []).find((d) => d.id === drillId);
-  const teams = useScoreboard(drillId);
-  const players = useLeaderboard(drillId);
-  const quality = useQuality(drillId);
-  const timeline = useTimeline(drillId);
+function Reports() {
+  const { data, error, refetch } = useReports();
+  const [query, setQuery] = useState('');
 
-  if (drills.isLoading) return <Skeleton className="h-64 w-full" />;
-  if (drills.isError || !drill) return <ErrorNote error={drills.error ?? new Error('Exercise not found')} />;
-
-  const events = keyEvents(timeline.data ?? []);
-  const competing = (teams.data?.teams.length ?? 0) > 0;
-  const rows = (players.data ?? []).filter(hasResult);
-  const played = quality.data?.drill?.duration_s ?? playedSeconds(drill.actual_start_at, drill.actual_end_at);
-  const notes = quality.data?.observations ?? [];
-
+  if (!data) return error ? <ErrorNote title="The reports could not be loaded." error={error} onRetry={() => void refetch()} /> : <Skeleton className="h-40 w-full" />;
+  const shown = searchReports(data, query);
   return (
-    <>
-      <Link to="/reports" className="mb-4 inline-flex items-center gap-1 text-muted-foreground hover:text-foreground"><ArrowLeft className="h-4 w-4" /> Reports</Link>
-      <PageHeader title={drill.title} description={`${drill.drill_type === 'team' ? 'Team competition' : 'Free play'} · ran ${durationText(played)}${drill.duration_limit_minutes ? ` of ${drill.duration_limit_minutes} min planned` : ''}`} />
-      <div className="space-y-4">
-        <div className="flex items-center gap-3 text-muted-foreground">
-          <StatusChip status={drill.status} />
-          <span>{formatWhen(drill.actual_start_at)} to {formatWhen(drill.actual_end_at)}</span>
-        </div>
+    <div className="space-y-4">
+      {error && <ErrorNote title="Could not refresh, so a new report may be missing." error={error} onRetry={() => void refetch()} />}
+      {data.length === 0 ? (
+        <EmptyState title="No finished exercises yet" hint="An exercise appears here once it was started and stopped." />
+      ) : (
+        <>
+          <Input type="search" aria-label="Search reports" placeholder="Search by exercise, organization or winner" className="max-w-md" value={query} onChange={(e) => setQuery(e.target.value)} />
+          {shown.length === 0 ? (
+            <EmptyState title="No report matches your search" />
+          ) : (
+            <ul className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-card">
+              {shown.map((r) => (
+                <Row key={r.id} report={r} />
+              ))}
+            </ul>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
 
-        <Card>
-          <CardHeader><CardTitle>Result</CardTitle></CardHeader>
-          <CardContent>
-            {competing && teams.data ? (
-              <ScoreboardView board={teams.data} />
-            ) : players.isLoading ? <Skeleton className="h-20 w-full" /> : rows.length === 0 ? (
-              <p className="text-muted-foreground">No scores were recorded.</p>
-            ) : (
-              <ol className="space-y-1">
-                {rows.map((r) => (
-                  <li key={r.user_id} className="flex items-center justify-between gap-3">
-                    <span className="flex items-center gap-3"><RankBadge rank={r.rank} /><span className="font-medium">{r.name}</span></span>
-                    <span className="tabular-nums">{r.total_points} pts · {r.flags_captured} {r.flags_captured === 1 ? 'flag' : 'flags'}</span>
-                  </li>
-                ))}
-              </ol>
-            )}
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader><CardTitle>How it played</CardTitle></CardHeader>
-          <CardContent>
-            {quality.isLoading ? <Skeleton className="h-16 w-full" /> : notes.length === 0 ? (
-              <p className="text-muted-foreground">Nothing notable was recorded.</p>
-            ) : (
-              <ul className="list-disc space-y-1 pl-5">{notes.map((n, i) => <li key={i}>{n}</li>)}</ul>
-            )}
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader><CardTitle>Key moments ({events.length})</CardTitle></CardHeader>
-          <CardContent>
-            {timeline.isLoading ? <Skeleton className="h-16 w-full" /> : events.length === 0 ? (
-              <p className="text-muted-foreground">No captures or objectives were recorded.</p>
-            ) : (
-              <ul className="divide-y divide-border">
-                {events.map((e) => (
-                  <li key={e.id} className="flex gap-3 py-2">
-                    <span className="w-40 shrink-0 text-xs text-muted-foreground">{formatWhen(e.created_at)}</span>
-                    <span>{e.title}</span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </CardContent>
-        </Card>
-      </div>
-    </>
+function Row({ report: r }: { report: ReportRow }) {
+  const result = shortResult(r.result);
+  return (
+    <li>
+      <Link to={`/reports/${r.id}`} className="flex flex-wrap items-center gap-x-6 gap-y-1 px-4 py-3 hover:bg-muted">
+        <span className="min-w-0 flex-1 basis-64">
+          <span className="block break-words font-medium">
+            {r.title} {r.status === 'cancelled' && <StatusChip status={r.status} />}
+          </span>
+          <span className="block text-xs text-muted-foreground">{[r.organization, format(r.type), players(r.players), formatWhen(r.ended_at ?? r.started_at)].filter(Boolean).join(' · ')}</span>
+        </span>
+        <span className="sm:text-right">
+          <span className="mr-2 font-semibold sm:mr-0 sm:block">{result.who}</span>
+          <span className="text-xs tabular-nums text-muted-foreground">{result.points}</span>
+        </span>
+      </Link>
+    </li>
   );
 }

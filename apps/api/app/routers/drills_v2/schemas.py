@@ -355,6 +355,155 @@ class ScoreboardOut(BaseModel):
     players: list[ScoreboardPlayerOut] = []
 
 
+class ReportResultOut(BaseModel):
+    kind: Literal["team", "side", "player"]
+    winner: str | None = None  # None: they finished level
+    points: int
+    second: str | None = None
+    second_points: int | None = None
+
+
+class ReportOut(BaseModel):
+    """One finished exercise in the list of reports."""
+
+    id: int
+    title: str
+    status: str
+    type: str
+    organization: str | None = None
+    started_at: datetime
+    ended_at: datetime | None = None
+    players: int
+    result: ReportResultOut | None = None  # None: nobody scored
+
+
+class ReportListOut(BaseModel):
+    reports: list[ReportOut]
+
+
+class QualityDrillOut(BaseModel):
+    id: int
+    title: str
+    status: str
+    type: str
+    organization: str | None = None
+    started_at: datetime | None = None
+    ended_at: datetime | None = None
+    duration_s: int | None = None  # without the pauses, as every time in this report
+    paused_s: int = 0
+    planned_minutes: int | None = None
+
+
+class QualitySideOut(BaseModel):
+    side: Literal["red", "blue"]
+    players: int
+    points: int
+
+
+class QualityTeamOut(BaseModel):
+    team_id: int
+    name: str
+    red_points: int
+    blue_points: int
+    flags: int
+    first_bloods: int
+    detections: int
+    penalties: int
+    wrong_attempts: int
+    accuracy: float | None = None
+    median_capture_s: int | None = None
+
+
+class QualityPlayerOut(BaseModel):
+    rank: int | None = None  # only in free play; a competition ranks teams
+    user: str
+    team: str | None = None
+    side: str | None = None
+    points: int
+    flags: int
+    first_bloods: int
+    wrong_attempts: int
+    accuracy: float | None = None
+    submitted_anything: bool
+
+
+class QualityCaptureOut(BaseModel):
+    who: str | None = None
+    team: str | None = None
+    round: int | None = None
+    after_s: int | None = None
+    first: bool
+
+
+class QualityFlagOut(BaseModel):
+    flag_id: int
+    name: str
+    side: str | None = None
+    points: int
+    captures: list[QualityCaptureOut]
+
+
+class QualityMomentOut(BaseModel):
+    at: datetime | None = None
+    played_s: int | None = None
+    kind: str
+    text: str
+    detail: str | None = None
+    who: str | None = None
+    team: str | None = None
+    side: str | None = None
+    points: int | None = None
+    first: bool = False
+
+
+class QualityRoundTeamOut(BaseModel):
+    team_id: int
+    name: str
+    side: str | None = None
+    points: int
+    flags: int
+    first_capture_s: int | None = None
+
+
+class QualityRoundFlagOut(BaseModel):
+    flag_id: int
+    name: str
+    captured_by: int
+    first_s: int | None = None
+    median_s: int | None = None
+
+
+class QualityRoundOut(BaseModel):
+    number: int
+    name: str
+    status: str
+    duration_s: int | None = None
+    time_to_first_capture_s: int | None = None
+    longest_quiet_s: int | None = None
+    score_margin: float | None = None
+    teams: list[QualityRoundTeamOut]
+    flags: list[QualityRoundFlagOut]
+    never_captured: list[str]
+
+
+class QualityOut(BaseModel):
+    """The report of one exercise."""
+
+    drill: QualityDrillOut
+    result: ReportResultOut | None = None
+    board: ScoreboardOut | None = None  # a competition
+    sides: list[QualitySideOut] | None = None  # free play
+    team_scorecards: list[QualityTeamOut]
+    players: list[QualityPlayerOut]
+    rounds: list[QualityRoundOut]
+    flags: list[QualityFlagOut]
+    moments: list[QualityMomentOut]
+    referee_actions: dict[str, int]
+    range_resets: int
+    objectives: dict[str, dict[str, int]]
+    observations: list[str]
+
+
 class MyTeamOut(BaseModel):
     model_config = ConfigDict(extra="allow")
 

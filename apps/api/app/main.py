@@ -22,7 +22,6 @@ from app.routers import (
     admin,
     audit,
     auth,
-    debrief,
     drills,
     drills_v2,
     events,
@@ -616,11 +615,6 @@ def create_app() -> FastAPI:
     app.include_router(me.router, prefix="/api/v1/me", tags=["me"])
     app.include_router(scenarios.router, prefix="/api/v1/scenarios", tags=["scenarios"])
     app.include_router(drills.router, prefix="/api/v1/drills", tags=["drills"])
-    app.include_router(reports.router, prefix="/api/v1/drills", tags=["reports"])
-    # F11: drill debrief artifact (markdown play-by-play for
-    # leadership hand-off). Same prefix as /report so the URL
-    # shape is consistent: /api/v1/drills/{id}/debrief.md.
-    app.include_router(debrief.router, prefix="/api/v1/drills", tags=["debrief"])
     app.include_router(proxmox.router, prefix="/api/v1/proxmox", tags=["proxmox"])
     app.include_router(admin.router, prefix="/api/v1/admin", tags=["admin"])
     app.include_router(templates.router, prefix="/api/v1/templates", tags=["templates"])
@@ -633,6 +627,7 @@ def create_app() -> FastAPI:
     app.include_router(drills_v2.router)
     app.include_router(submissions_v2.router)
     app.include_router(players.router, prefix="/api/v2/players", tags=["Players"])
+    app.include_router(reports.router, prefix="/api/v2/reports", tags=["Reports"])
     app.include_router(
         infrastructure.router, prefix="/api/v2/infrastructure", tags=["Infrastructure"]
     )

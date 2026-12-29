@@ -54,8 +54,8 @@ function Links({ drill }: { drill: Drill }) {
   const more = [
     drill.drill_type === 'team' && drill.status !== 'cancelled' && { to: `/competition?drill=${drill.id}`, label: 'Competition' },
     live && { to: `/live/${drill.id}`, label: 'Live range' },
-    !live && drill.status !== 'scheduled' && { to: `/reports/${drill.id}`, label: 'Report' },
-  ].filter((l) => l !== false);
+    !live && drill.status !== 'scheduled' && drill.actual_start_at && { to: `/reports/${drill.id}`, label: 'Report' },
+  ].filter((l): l is { to: string; label: string } => Boolean(l));
   return (
     <>
       <Button asChild>

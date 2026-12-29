@@ -35,6 +35,7 @@ from .schemas import (
     FreezeUpdate,
     MatchModeUpdate,
     MyTeamOut,
+    QualityOut,
     RoundListOut,
     RoundPlan,
     ScoreboardOut,
@@ -651,11 +652,12 @@ async def post_score_event(
     return {"id": event.id, "points": event.points, "at": datetime.now(UTC).isoformat()}
 
 
-@router.get("/{drill_id}/quality")
+@router.get("/{drill_id}/quality", response_model=QualityOut)
 async def get_quality_report(
     drill_id: int,
     db: AsyncSession = Depends(get_session),
     token: TokenData = Depends(require_role(*_OPERATORS)),
 ):
-    """How the exercise played (timings, difficulty, balance) for comparing pilot runs."""
+    """The report: results, captures, key moments and how it played. Referees only, as it sees
+    through a freeze."""
     return await build_quality_report(db, await _drill_or_404(db, drill_id))

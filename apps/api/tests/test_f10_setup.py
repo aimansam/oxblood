@@ -58,8 +58,7 @@ def _clean_db_after():
     """Truncate users (and anything else the F10 tests touch)
     after each test so the suite stays isolated.
 
-    Mirrors the autouse fixtures in ``test_f9_drill_console.py``
-    + ``test_f11_debrief.py``.
+    Mirrors the autouse fixtures in ``test_f9_drill_console.py``.
     """
     sm = get_sessionmaker()
     yield

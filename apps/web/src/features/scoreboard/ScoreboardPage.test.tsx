@@ -6,7 +6,7 @@ import { ScoreboardPage } from './ScoreboardPage';
 import { ScoreboardScreen } from './ScoreboardScreen';
 
 const drill = (id: number, title: string, status: string, drill_type = 'team') => ({ id, title, status, drill_type, max_participants: 10, environment_config: {}, actual_end_at: null });
-const drills = [drill(5, 'Next month', 'scheduled'), drill(4, 'Plain', 'completed', 'individual'), drill(3, 'Live cup', 'active'), drill(1, 'Gone', 'cancelled')];
+const drills = [drill(5, 'Next month', 'scheduled'), { ...drill(4, 'Plain', 'completed', 'individual'), actual_start_at: '2026-12-29T07:00:00Z' }, drill(3, 'Live cup', 'active'), drill(1, 'Gone', 'cancelled')];
 const FREEZE = '2026-12-29T08:00:00Z';
 const round = (over = {}) => ({ id: 1, number: 1, name: 'Round 1', status: 'active', assignments: {}, freeze_at: null, played_seconds: 65, clock_running: false, ...over });
 const clock = { played_seconds: 600, limit_seconds: 3600, running: false };
@@ -134,4 +134,10 @@ it('keeps the last points when a refresh fails, and says they may be old', async
   await client.invalidateQueries();
   expect(await screen.findByText('Could not refresh, so these points may be out of date.')).toBeInTheDocument();
   expect(await total('ana')).toBe('100');
+});
+
+it('has no report to link to when the exercise was never played', async () => {
+  show('/scoreboard?drill=4', { '/api/v2/drills': [200, { drills: [{ ...drill(4, 'Plain', 'completed', 'individual'), actual_start_at: null }] }] });
+  expect(await screen.findByRole('link', { name: 'Big screen' })).toBeInTheDocument();
+  expect(screen.queryByRole('link', { name: 'Report' })).not.toBeInTheDocument();
 });

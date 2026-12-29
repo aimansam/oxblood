@@ -8,21 +8,28 @@ import { sideTotals } from './summary';
 export const SIDES = { red: { label: 'Red', tone: 'danger', color: 'hsl(var(--danger))' }, blue: { label: 'Blue', tone: 'info', color: 'hsl(var(--info))' } } as const;
 export const sideOf = (row: PlayerRow) => (row.side === 'red' || row.side === 'blue' ? SIDES[row.side] : null);
 
+/** What each side scored together. */
+export function SideCards({ sides }: { sides: ReturnType<typeof sideTotals> }) {
+  return (
+    <div className="grid grid-cols-2 gap-4">
+      {sides.map((s) => (
+        <div key={s.side} role="group" aria-label={`${SIDES[s.side].label} side`} className="panel rounded-lg px-4 py-3" style={{ borderTop: `4px solid ${SIDES[s.side].color}` }}>
+          <div className="font-semibold">
+            {SIDES[s.side].label} <span className="ml-1 text-xs font-normal text-muted-foreground">{players(s.players)}</span>
+          </div>
+          <div className="text-3xl font-extrabold tabular-nums">{s.points}</div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 /** Plain Red against Blue: the total of each side, and every player. */
 export function PlayersBoard({ rows }: { rows: PlayerRow[] }) {
   const top = Math.max(0, ...rows.map((r) => r.total_points));
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-2 gap-4">
-        {sideTotals(rows).map((s) => (
-          <div key={s.side} role="group" aria-label={`${SIDES[s.side].label} side`} className="panel rounded-lg px-4 py-3" style={{ borderTop: `4px solid ${SIDES[s.side].color}` }}>
-            <div className="font-semibold">
-              {SIDES[s.side].label} <span className="ml-1 text-xs font-normal text-muted-foreground">{players(s.players)}</span>
-            </div>
-            <div className="text-3xl font-extrabold tabular-nums">{s.points}</div>
-          </div>
-        ))}
-      </div>
+      <SideCards sides={sideTotals(rows)} />
       <div className="panel overflow-x-auto rounded-lg">
         <table className="w-full text-left">
           <thead className="border-b border-border text-xs font-semibold text-muted-foreground">

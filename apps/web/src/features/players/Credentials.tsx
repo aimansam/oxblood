@@ -1,13 +1,8 @@
 import { Copy, Download } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
+import { csvName, csvText, downloadCsv } from '@/lib/csv';
 import type { CreatedPlayer } from '../teams/api';
-
-/** A spreadsheet treats a leading = + - @ as a formula; neutralise it so a pasted name cannot run one. */
-const safeCell = (value: string) => {
-  const text = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
-  return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
-};
 
 /** What a player has to be told besides their own username and password. */
 export interface Handout {
@@ -20,12 +15,13 @@ export interface Handout {
 export const signInAddress = ({ hostname, origin } = window.location): string | null => (/^(localhost|127\.|\[::1\])/.test(hostname) ? null : `${origin}/app/`);
 
 export const credentialsCsv = (players: CreatedPlayer[], { exercise, address, teamName }: Handout) =>
-  ['name,username,password,side,team,exercise,address', ...players.map((p) => [p.name, p.username, p.password, p.role, teamName(p.team_id), exercise, address ?? ''].map(safeCell).join(','))].join('\n');
+  csvText(
+    ['name', 'username', 'password', 'side', 'team', 'exercise', 'address'],
+    players.map((p) => [p.name, p.username, p.password, p.role, teamName(p.team_id), exercise, address]),
+  );
 
 export const credentialsText = (players: CreatedPlayer[], { exercise, address, teamName }: Handout) =>
   [[exercise, address].filter(Boolean).join('\t'), 'Name\tUsername\tPassword\tPlace', ...players.map((p) => [p.name, p.username, p.password, teamName(p.team_id) || p.role].join('\t'))].join('\n');
-
-const fileName = (exercise: string) => `players-${exercise.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '') || 'exercise'}.csv`;
 
 /** The accounts whose passwords were not put away with Done yet. They exist only in this tab. */
 export function Credentials({ players, handout, onSaved, onDone }: { players: CreatedPlayer[]; handout: Handout; onSaved: () => void; onDone: () => void }) {
@@ -40,12 +36,7 @@ export function Credentials({ players, handout, onSaved, onDone }: { players: Cr
     }
   };
   const download = () => {
-    const url = URL.createObjectURL(new Blob(['\ufeff', credentialsCsv(players, handout)], { type: 'text/csv;charset=utf-8' }));
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = fileName(handout.exercise);
-    link.click();
-    URL.revokeObjectURL(url);
+    downloadCsv(csvName('players', handout.exercise), credentialsCsv(players, handout));
     onSaved();
   };
   return (

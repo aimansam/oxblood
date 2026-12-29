@@ -104,7 +104,7 @@ Proxmox credentials can also be entered in the web UI under Settings. A Proxmox 
 - **Live range map.** Machines, links and VLANs for operators; assigned machines only for players.
 - **Fast ranges from snapshots.** Build clean Proxmox snapshots once and restore them for later exercises. See [docs/range-preparation.md](docs/range-preparation.md).
 - **Installable scenarios in the web UI.** Admins use **Organizations → Install scenario** to sync a scenario from the repo catalog, bake missing Linux templates and build snapshot baselines, or uninstall a scenario (archive it, remove its baselines and optionally templates used only by it). See [docs/pve-setup-plan.md](docs/pve-setup-plan.md).
-- **Reports** of what happened in each exercise.
+- **Reports** of who won each exercise and how it played, to print, save as PDF or download as CSV.
 
 ## Development
 

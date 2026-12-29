@@ -55,6 +55,9 @@ team attacks once and defends once; points from all rounds are added up.
   that are frozen. The Competition page always shows referees the live points.
 - Ties are broken by whichever team reached its score first. Teams without points share a place.
 - Starting and finishing a round is recorded in the exercise's timeline.
+- Once the exercise is stopped, **Reports** has the result, what each team and player did, who captured which flag and
+  when, and the referee's changes that were not undone. Times are playing time, without the pauses. While the exercise
+  runs, its report shows no points.
 
 ## One range per match
 By default every team shares one range. With 4 or 6 teams the Players page offers **One range per match**

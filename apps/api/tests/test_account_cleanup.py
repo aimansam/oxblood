@@ -30,7 +30,7 @@ from app.services.submission_service import get_drill_leaderboard
 from app.services.teams import scoreboard
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from .pgutil import isolated_engine
@@ -231,7 +231,9 @@ async def _results(db, drill):
         ],
         "players": quality["players"],
         "teams": quality["team_scorecards"],
-        "notes": sorted(quality["observations"]),
+        "notes": quality["observations"],
+        "moments": [m for m in quality["moments"] if m["kind"] != "roster"],
+        "result": quality["result"],
         "board_teams": [(t["name"], t["total"], t["members"]) for t in board["teams"]],
         "board_players": [
             (p["user_id"], p["name"], p["team_id"], p["total"]) for p in board["players"]
@@ -285,8 +287,11 @@ def test_results_are_the_same_after_the_accounts_are_destroyed(world, competitio
                             drill_id=1, team_id=1, user_id=user.id, kind=kind, points=points
                         )
                     )
+            else:
+                await db.execute(delete(DrillTeam).where(DrillTeam.drill_id == 1))
             drill = await db.get(Drill, 1)
             drill.status = DrillStatus.COMPLETED
+            drill.actual_start_at = datetime.now(UTC)
             await db.commit()
             before = await _results(db, drill)
             assert await purge_exercise_accounts(db, drill) == 2
@@ -296,8 +301,10 @@ def test_results_are_the_same_after_the_accounts_are_destroyed(world, competitio
     before, after = run(go())
     assert before["leaderboard"] == [(1, "omar", 100, 1), (2, "real", 60, 1)]
     assert before["players"][0] == {
+        "rank": None if competition else 1,
         "user": "omar",
         "team": "Alpha" if competition else None,
+        "side": None if competition else "red",
         "points": 110 if competition else 100,
         "flags": 1,
         "first_bloods": 1,
@@ -305,7 +312,10 @@ def test_results_are_the_same_after_the_accounts_are_destroyed(world, competitio
         "accuracy": 0.5,
         "submitted_anything": True,
     }
-    assert "1 enrolled player never submitted anything: quiet." in before["notes"]
+    # Without a round there was nothing a team could have submitted.
+    assert ("1 player never submitted anything: quiet." in before["notes"]) != competition
+    if competition:
+        assert {m["who"] for m in before["moments"]} == {"omar", "real"}
     assert after == before
 
 

@@ -1143,29 +1143,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/drills/{run_id}/debrief.md": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Get a markdown debrief for a finished drill (F11).
-         * @description Render the drill as a markdown debrief.
-         *
-         *     Mirrors the JSON ``/runs/{id}/report`` contract; same
-         *     visibility rules + same 409-on-non-terminal gate.
-         */
-        get: operations["get_debrief_api_v1_drills__run_id__debrief_md_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/drills/{run_id}/extend-timeout": {
         parameters: {
             query?: never;
@@ -1177,26 +1154,6 @@ export interface paths {
         put?: never;
         /** Extend the auto-timeout deadline of an active drill (admin/leader/red) */
         post: operations["extend_drill_timeout_api_v1_drills__run_id__extend_timeout_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/drills/{run_id}/report": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * After-action JSON report for one drill
-         * @description Return the post-mortem JSON for one run.
-         */
-        get: operations["get_drill_report_api_v1_drills__run_id__report_get"];
-        put?: never;
-        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2368,7 +2325,8 @@ export interface paths {
         };
         /**
          * Get Quality Report
-         * @description How the exercise played (timings, difficulty, balance) for comparing pilot runs.
+         * @description The report: results, captures, key moments and how it played. Referees only, as it sees
+         *     through a freeze.
          */
         get: operations["get_quality_report_api_v2_drills__drill_id__quality_get"];
         put?: never;
@@ -2984,6 +2942,26 @@ export interface paths {
          *     The player has to choose their own password at the next sign-in.
          */
         post: operations["new_password_api_v2_players__user_id__password_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Reports
+         * @description Every finished exercise that was played, the latest first, and who won it.
+         */
+        get: operations["get_reports_api_v2_reports_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -4257,6 +4235,230 @@ export interface components {
             /** Verify Ok */
             verify_ok: boolean;
         };
+        /** QualityCaptureOut */
+        QualityCaptureOut: {
+            /** After S */
+            after_s?: number | null;
+            /** First */
+            first: boolean;
+            /** Round */
+            round?: number | null;
+            /** Team */
+            team?: string | null;
+            /** Who */
+            who?: string | null;
+        };
+        /** QualityDrillOut */
+        QualityDrillOut: {
+            /** Duration S */
+            duration_s?: number | null;
+            /** Ended At */
+            ended_at?: string | null;
+            /** Id */
+            id: number;
+            /** Organization */
+            organization?: string | null;
+            /**
+             * Paused S
+             * @default 0
+             */
+            paused_s: number;
+            /** Planned Minutes */
+            planned_minutes?: number | null;
+            /** Started At */
+            started_at?: string | null;
+            /** Status */
+            status: string;
+            /** Title */
+            title: string;
+            /** Type */
+            type: string;
+        };
+        /** QualityFlagOut */
+        QualityFlagOut: {
+            /** Captures */
+            captures: components["schemas"]["QualityCaptureOut"][];
+            /** Flag Id */
+            flag_id: number;
+            /** Name */
+            name: string;
+            /** Points */
+            points: number;
+            /** Side */
+            side?: string | null;
+        };
+        /** QualityMomentOut */
+        QualityMomentOut: {
+            /** At */
+            at?: string | null;
+            /** Detail */
+            detail?: string | null;
+            /**
+             * First
+             * @default false
+             */
+            first: boolean;
+            /** Kind */
+            kind: string;
+            /** Played S */
+            played_s?: number | null;
+            /** Points */
+            points?: number | null;
+            /** Side */
+            side?: string | null;
+            /** Team */
+            team?: string | null;
+            /** Text */
+            text: string;
+            /** Who */
+            who?: string | null;
+        };
+        /**
+         * QualityOut
+         * @description The report of one exercise.
+         */
+        QualityOut: {
+            board?: components["schemas"]["ScoreboardOut"] | null;
+            drill: components["schemas"]["QualityDrillOut"];
+            /** Flags */
+            flags: components["schemas"]["QualityFlagOut"][];
+            /** Moments */
+            moments: components["schemas"]["QualityMomentOut"][];
+            /** Objectives */
+            objectives: {
+                [key: string]: {
+                    [key: string]: number;
+                };
+            };
+            /** Observations */
+            observations: string[];
+            /** Players */
+            players: components["schemas"]["QualityPlayerOut"][];
+            /** Range Resets */
+            range_resets: number;
+            /** Referee Actions */
+            referee_actions: {
+                [key: string]: number;
+            };
+            result?: components["schemas"]["ReportResultOut"] | null;
+            /** Rounds */
+            rounds: components["schemas"]["QualityRoundOut"][];
+            /** Sides */
+            sides?: components["schemas"]["QualitySideOut"][] | null;
+            /** Team Scorecards */
+            team_scorecards: components["schemas"]["QualityTeamOut"][];
+        };
+        /** QualityPlayerOut */
+        QualityPlayerOut: {
+            /** Accuracy */
+            accuracy?: number | null;
+            /** First Bloods */
+            first_bloods: number;
+            /** Flags */
+            flags: number;
+            /** Points */
+            points: number;
+            /** Rank */
+            rank?: number | null;
+            /** Side */
+            side?: string | null;
+            /** Submitted Anything */
+            submitted_anything: boolean;
+            /** Team */
+            team?: string | null;
+            /** User */
+            user: string;
+            /** Wrong Attempts */
+            wrong_attempts: number;
+        };
+        /** QualityRoundFlagOut */
+        QualityRoundFlagOut: {
+            /** Captured By */
+            captured_by: number;
+            /** First S */
+            first_s?: number | null;
+            /** Flag Id */
+            flag_id: number;
+            /** Median S */
+            median_s?: number | null;
+            /** Name */
+            name: string;
+        };
+        /** QualityRoundOut */
+        QualityRoundOut: {
+            /** Duration S */
+            duration_s?: number | null;
+            /** Flags */
+            flags: components["schemas"]["QualityRoundFlagOut"][];
+            /** Longest Quiet S */
+            longest_quiet_s?: number | null;
+            /** Name */
+            name: string;
+            /** Never Captured */
+            never_captured: string[];
+            /** Number */
+            number: number;
+            /** Score Margin */
+            score_margin?: number | null;
+            /** Status */
+            status: string;
+            /** Teams */
+            teams: components["schemas"]["QualityRoundTeamOut"][];
+            /** Time To First Capture S */
+            time_to_first_capture_s?: number | null;
+        };
+        /** QualityRoundTeamOut */
+        QualityRoundTeamOut: {
+            /** First Capture S */
+            first_capture_s?: number | null;
+            /** Flags */
+            flags: number;
+            /** Name */
+            name: string;
+            /** Points */
+            points: number;
+            /** Side */
+            side?: string | null;
+            /** Team Id */
+            team_id: number;
+        };
+        /** QualitySideOut */
+        QualitySideOut: {
+            /** Players */
+            players: number;
+            /** Points */
+            points: number;
+            /**
+             * Side
+             * @enum {string}
+             */
+            side: "red" | "blue";
+        };
+        /** QualityTeamOut */
+        QualityTeamOut: {
+            /** Accuracy */
+            accuracy?: number | null;
+            /** Blue Points */
+            blue_points: number;
+            /** Detections */
+            detections: number;
+            /** First Bloods */
+            first_bloods: number;
+            /** Flags */
+            flags: number;
+            /** Median Capture S */
+            median_capture_s?: number | null;
+            /** Name */
+            name: string;
+            /** Penalties */
+            penalties: number;
+            /** Red Points */
+            red_points: number;
+            /** Team Id */
+            team_id: number;
+            /** Wrong Attempts */
+            wrong_attempts: number;
+        };
         /** RangeCheckOut */
         RangeCheckOut: {
             /** Detail */
@@ -4328,6 +4530,53 @@ export interface components {
             };
             /** Status */
             status: string;
+        };
+        /** ReportListOut */
+        ReportListOut: {
+            /** Reports */
+            reports: components["schemas"]["ReportOut"][];
+        };
+        /**
+         * ReportOut
+         * @description One finished exercise in the list of reports.
+         */
+        ReportOut: {
+            /** Ended At */
+            ended_at?: string | null;
+            /** Id */
+            id: number;
+            /** Organization */
+            organization?: string | null;
+            /** Players */
+            players: number;
+            result?: components["schemas"]["ReportResultOut"] | null;
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            /** Status */
+            status: string;
+            /** Title */
+            title: string;
+            /** Type */
+            type: string;
+        };
+        /** ReportResultOut */
+        ReportResultOut: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "team" | "side" | "player";
+            /** Points */
+            points: number;
+            /** Second */
+            second?: string | null;
+            /** Second Points */
+            second_points?: number | null;
+            /** Winner */
+            winner?: string | null;
         };
         /**
          * ResetPasswordRequest
@@ -6711,39 +6960,6 @@ export interface operations {
             };
         };
     };
-    get_debrief_api_v1_drills__run_id__debrief_md_get: {
-        parameters: {
-            query?: never;
-            header?: {
-                "X-Oxblood-Token"?: string | null;
-            };
-            path: {
-                run_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/plain": string;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
     extend_drill_timeout_api_v1_drills__run_id__extend_timeout_post: {
         parameters: {
             query?: never;
@@ -6762,41 +6978,6 @@ export interface operations {
                 } | null;
             };
         };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    get_drill_report_api_v1_drills__run_id__report_get: {
-        parameters: {
-            query?: never;
-            header?: {
-                "X-Oxblood-Token"?: string | null;
-            };
-            path: {
-                run_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {
@@ -9009,7 +9190,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["QualityOut"];
                 };
             };
             /** @description Validation Error */
@@ -10288,6 +10469,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["NewPasswordOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_reports_api_v2_reports_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Oxblood-Token"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportListOut"];
                 };
             };
             /** @description Validation Error */

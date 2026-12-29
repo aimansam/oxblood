@@ -27,23 +27,26 @@
     --on-tone: 0 0% 100%;
     --scrim: 240 25% 8% / 0.45;
   }
-  html.dark {
-    --background: 240 20% 6%;
-    --card: 240 16% 10%;
-    --card-foreground: 220 20% 96%;
-    --foreground: 220 20% 96%;
-    --muted: 240 14% 14%;
-    --muted-foreground: 222 10% 66%;
-    --border: 240 12% 19%;
-    --primary: 350 95% 58%;
-    --primary-foreground: 0 0% 100%;
-    --ring: 350 95% 62%;
-    --success: 152 70% 46%;
-    --warning: 38 100% 55%;
-    --danger: 350 90% 62%;
-    --info: 222 100% 68%;
-    --on-tone: 240 25% 8%;
-    --scrim: 240 30% 2% / 0.7;
+  /* Paper is white, also for someone who works in the dark theme. */
+  @media screen {
+    html.dark {
+      --background: 240 20% 6%;
+      --card: 240 16% 10%;
+      --card-foreground: 220 20% 96%;
+      --foreground: 220 20% 96%;
+      --muted: 240 14% 14%;
+      --muted-foreground: 222 10% 66%;
+      --border: 240 12% 19%;
+      --primary: 350 95% 58%;
+      --primary-foreground: 0 0% 100%;
+      --ring: 350 95% 62%;
+      --success: 152 70% 46%;
+      --warning: 38 100% 55%;
+      --danger: 350 90% 62%;
+      --info: 222 100% 68%;
+      --on-tone: 240 25% 8%;
+      --scrim: 240 30% 2% / 0.7;
+    }
   }
   * {
     @apply border-border;
@@ -92,5 +95,38 @@
   }
   .led-info {
     background: hsl(var(--info));
+  }
+}
+
+/* AppShell hides the menu and lets the page flow over several sheets. */
+@media print {
+  @page {
+    margin: 14mm;
+  }
+  html,
+  body,
+  #root {
+    height: auto;
+  }
+  html {
+    /* The theme sets this on the element; dark would print black margins. */
+    color-scheme: light !important;
+  }
+  * {
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+  .panel {
+    box-shadow: none;
+  }
+  h2 {
+    break-after: avoid;
+  }
+  tr,
+  li {
+    break-inside: avoid;
+  }
+  [data-sonner-toaster] {
+    display: none;
   }
 }

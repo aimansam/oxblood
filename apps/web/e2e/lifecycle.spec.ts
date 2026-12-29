@@ -289,8 +289,20 @@ test('a player keeps their result after their account is destroyed', async ({ pa
 
   await signInAsAdmin(page);
   await page.goto(`/app/reports/${id}`);
-  await expect(page.getByRole('listitem').filter({ hasText: red.username })).toContainText(/\d+ pts · 1 flag/);
-  await expect(page.getByText('1 enrolled player never submitted anything')).toBeVisible();
+  await expect(page.getByText(/^Red won with \d+ points/)).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Players' }).getByRole('row').filter({ hasText: red.username })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Key moments' }).getByRole('listitem').filter({ hasText: 'Captured' })).toContainText(red.username);
+  await expect(page.getByText('1 player never submitted anything')).toBeVisible();
+  // On paper: no menu, and everything below the fold is there too.
+  await page.emulateMedia({ media: 'print' });
+  await expect(page.getByRole('navigation', { name: 'Primary' })).toBeHidden();
+  expect(await page.locator('main').evaluate((main) => main.scrollHeight - main.clientHeight)).toBeLessThanOrEqual(1);
+  await page.emulateMedia({ media: null });
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Results (CSV)' }).click();
+  expect((await download).suggestedFilename()).toMatch(/^results-.*\.csv$/);
+  await page.getByRole('link', { name: 'Reports', exact: true }).first().click();
+  await expect(page.getByRole('main').getByRole('listitem').filter({ has: page.locator(`a[href$="/reports/${id}"]`) })).toContainText('Red won');
   await page.goto(`/app/scoreboard?drill=${id}`);
   await expect(page.getByRole('row').filter({ hasText: red.username })).toBeVisible();
 });

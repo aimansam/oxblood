@@ -3015,6 +3015,785 @@
         "title": "PveSetupBridgesResponse",
         "type": "object"
       },
+      "QualityCaptureOut": {
+        "properties": {
+          "after_s": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "After S"
+          },
+          "first": {
+            "title": "First",
+            "type": "boolean"
+          },
+          "round": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Round"
+          },
+          "team": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Team"
+          },
+          "who": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Who"
+          }
+        },
+        "required": [
+          "first"
+        ],
+        "title": "QualityCaptureOut",
+        "type": "object"
+      },
+      "QualityDrillOut": {
+        "properties": {
+          "duration_s": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration S"
+          },
+          "ended_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ended At"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "organization": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Organization"
+          },
+          "paused_s": {
+            "default": 0,
+            "title": "Paused S",
+            "type": "integer"
+          },
+          "planned_minutes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Planned Minutes"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "type": {
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "status",
+          "type"
+        ],
+        "title": "QualityDrillOut",
+        "type": "object"
+      },
+      "QualityFlagOut": {
+        "properties": {
+          "captures": {
+            "items": {
+              "$ref": "#/components/schemas/QualityCaptureOut"
+            },
+            "title": "Captures",
+            "type": "array"
+          },
+          "flag_id": {
+            "title": "Flag Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "points": {
+            "title": "Points",
+            "type": "integer"
+          },
+          "side": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Side"
+          }
+        },
+        "required": [
+          "flag_id",
+          "name",
+          "points",
+          "captures"
+        ],
+        "title": "QualityFlagOut",
+        "type": "object"
+      },
+      "QualityMomentOut": {
+        "properties": {
+          "at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "At"
+          },
+          "detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Detail"
+          },
+          "first": {
+            "default": false,
+            "title": "First",
+            "type": "boolean"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "played_s": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Played S"
+          },
+          "points": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Points"
+          },
+          "side": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Side"
+          },
+          "team": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Team"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          },
+          "who": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Who"
+          }
+        },
+        "required": [
+          "kind",
+          "text"
+        ],
+        "title": "QualityMomentOut",
+        "type": "object"
+      },
+      "QualityOut": {
+        "description": "The report of one exercise.",
+        "properties": {
+          "board": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ScoreboardOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "drill": {
+            "$ref": "#/components/schemas/QualityDrillOut"
+          },
+          "flags": {
+            "items": {
+              "$ref": "#/components/schemas/QualityFlagOut"
+            },
+            "title": "Flags",
+            "type": "array"
+          },
+          "moments": {
+            "items": {
+              "$ref": "#/components/schemas/QualityMomentOut"
+            },
+            "title": "Moments",
+            "type": "array"
+          },
+          "objectives": {
+            "additionalProperties": {
+              "additionalProperties": {
+                "type": "integer"
+              },
+              "type": "object"
+            },
+            "title": "Objectives",
+            "type": "object"
+          },
+          "observations": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Observations",
+            "type": "array"
+          },
+          "players": {
+            "items": {
+              "$ref": "#/components/schemas/QualityPlayerOut"
+            },
+            "title": "Players",
+            "type": "array"
+          },
+          "range_resets": {
+            "title": "Range Resets",
+            "type": "integer"
+          },
+          "referee_actions": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Referee Actions",
+            "type": "object"
+          },
+          "result": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReportResultOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "rounds": {
+            "items": {
+              "$ref": "#/components/schemas/QualityRoundOut"
+            },
+            "title": "Rounds",
+            "type": "array"
+          },
+          "sides": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/QualitySideOut"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sides"
+          },
+          "team_scorecards": {
+            "items": {
+              "$ref": "#/components/schemas/QualityTeamOut"
+            },
+            "title": "Team Scorecards",
+            "type": "array"
+          }
+        },
+        "required": [
+          "drill",
+          "team_scorecards",
+          "players",
+          "rounds",
+          "flags",
+          "moments",
+          "referee_actions",
+          "range_resets",
+          "objectives",
+          "observations"
+        ],
+        "title": "QualityOut",
+        "type": "object"
+      },
+      "QualityPlayerOut": {
+        "properties": {
+          "accuracy": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Accuracy"
+          },
+          "first_bloods": {
+            "title": "First Bloods",
+            "type": "integer"
+          },
+          "flags": {
+            "title": "Flags",
+            "type": "integer"
+          },
+          "points": {
+            "title": "Points",
+            "type": "integer"
+          },
+          "rank": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rank"
+          },
+          "side": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Side"
+          },
+          "submitted_anything": {
+            "title": "Submitted Anything",
+            "type": "boolean"
+          },
+          "team": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Team"
+          },
+          "user": {
+            "title": "User",
+            "type": "string"
+          },
+          "wrong_attempts": {
+            "title": "Wrong Attempts",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "user",
+          "points",
+          "flags",
+          "first_bloods",
+          "wrong_attempts",
+          "submitted_anything"
+        ],
+        "title": "QualityPlayerOut",
+        "type": "object"
+      },
+      "QualityRoundFlagOut": {
+        "properties": {
+          "captured_by": {
+            "title": "Captured By",
+            "type": "integer"
+          },
+          "first_s": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First S"
+          },
+          "flag_id": {
+            "title": "Flag Id",
+            "type": "integer"
+          },
+          "median_s": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Median S"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "flag_id",
+          "name",
+          "captured_by"
+        ],
+        "title": "QualityRoundFlagOut",
+        "type": "object"
+      },
+      "QualityRoundOut": {
+        "properties": {
+          "duration_s": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration S"
+          },
+          "flags": {
+            "items": {
+              "$ref": "#/components/schemas/QualityRoundFlagOut"
+            },
+            "title": "Flags",
+            "type": "array"
+          },
+          "longest_quiet_s": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Longest Quiet S"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "never_captured": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Never Captured",
+            "type": "array"
+          },
+          "number": {
+            "title": "Number",
+            "type": "integer"
+          },
+          "score_margin": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Score Margin"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "teams": {
+            "items": {
+              "$ref": "#/components/schemas/QualityRoundTeamOut"
+            },
+            "title": "Teams",
+            "type": "array"
+          },
+          "time_to_first_capture_s": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Time To First Capture S"
+          }
+        },
+        "required": [
+          "number",
+          "name",
+          "status",
+          "teams",
+          "flags",
+          "never_captured"
+        ],
+        "title": "QualityRoundOut",
+        "type": "object"
+      },
+      "QualityRoundTeamOut": {
+        "properties": {
+          "first_capture_s": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Capture S"
+          },
+          "flags": {
+            "title": "Flags",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "points": {
+            "title": "Points",
+            "type": "integer"
+          },
+          "side": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Side"
+          },
+          "team_id": {
+            "title": "Team Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "team_id",
+          "name",
+          "points",
+          "flags"
+        ],
+        "title": "QualityRoundTeamOut",
+        "type": "object"
+      },
+      "QualitySideOut": {
+        "properties": {
+          "players": {
+            "title": "Players",
+            "type": "integer"
+          },
+          "points": {
+            "title": "Points",
+            "type": "integer"
+          },
+          "side": {
+            "enum": [
+              "red",
+              "blue"
+            ],
+            "title": "Side",
+            "type": "string"
+          }
+        },
+        "required": [
+          "side",
+          "players",
+          "points"
+        ],
+        "title": "QualitySideOut",
+        "type": "object"
+      },
+      "QualityTeamOut": {
+        "properties": {
+          "accuracy": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Accuracy"
+          },
+          "blue_points": {
+            "title": "Blue Points",
+            "type": "integer"
+          },
+          "detections": {
+            "title": "Detections",
+            "type": "integer"
+          },
+          "first_bloods": {
+            "title": "First Bloods",
+            "type": "integer"
+          },
+          "flags": {
+            "title": "Flags",
+            "type": "integer"
+          },
+          "median_capture_s": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Median Capture S"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "penalties": {
+            "title": "Penalties",
+            "type": "integer"
+          },
+          "red_points": {
+            "title": "Red Points",
+            "type": "integer"
+          },
+          "team_id": {
+            "title": "Team Id",
+            "type": "integer"
+          },
+          "wrong_attempts": {
+            "title": "Wrong Attempts",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "team_id",
+          "name",
+          "red_points",
+          "blue_points",
+          "flags",
+          "first_bloods",
+          "detections",
+          "penalties",
+          "wrong_attempts"
+        ],
+        "title": "QualityTeamOut",
+        "type": "object"
+      },
       "RangeCheckOut": {
         "additionalProperties": true,
         "properties": {
@@ -3226,6 +4005,151 @@
           "checks"
         ],
         "title": "ReadinessResponse",
+        "type": "object"
+      },
+      "ReportListOut": {
+        "properties": {
+          "reports": {
+            "items": {
+              "$ref": "#/components/schemas/ReportOut"
+            },
+            "title": "Reports",
+            "type": "array"
+          }
+        },
+        "required": [
+          "reports"
+        ],
+        "title": "ReportListOut",
+        "type": "object"
+      },
+      "ReportOut": {
+        "description": "One finished exercise in the list of reports.",
+        "properties": {
+          "ended_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ended At"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "organization": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Organization"
+          },
+          "players": {
+            "title": "Players",
+            "type": "integer"
+          },
+          "result": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReportResultOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "started_at": {
+            "format": "date-time",
+            "title": "Started At",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "type": {
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "status",
+          "type",
+          "started_at",
+          "players"
+        ],
+        "title": "ReportOut",
+        "type": "object"
+      },
+      "ReportResultOut": {
+        "properties": {
+          "kind": {
+            "enum": [
+              "team",
+              "side",
+              "player"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "points": {
+            "title": "Points",
+            "type": "integer"
+          },
+          "second": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Second"
+          },
+          "second_points": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Second Points"
+          },
+          "winner": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Winner"
+          }
+        },
+        "required": [
+          "kind",
+          "points"
+        ],
+        "title": "ReportResultOut",
         "type": "object"
       },
       "ResetPasswordRequest": {
@@ -7821,65 +8745,6 @@
         ]
       }
     },
-    "/api/v1/drills/{run_id}/debrief.md": {
-      "get": {
-        "description": "Render the drill as a markdown debrief.\n\nMirrors the JSON ``/runs/{id}/report`` contract; same\nvisibility rules + same 409-on-non-terminal gate.",
-        "operationId": "get_debrief_api_v1_drills__run_id__debrief_md_get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "run_id",
-            "required": true,
-            "schema": {
-              "title": "Run Id",
-              "type": "integer"
-            }
-          },
-          {
-            "in": "header",
-            "name": "X-Oxblood-Token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Oxblood-Token"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "type": "string"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Get a markdown debrief for a finished drill (F11).",
-        "tags": [
-          "debrief"
-        ]
-      }
-    },
     "/api/v1/drills/{run_id}/extend-timeout": {
       "post": {
         "operationId": "extend_drill_timeout_api_v1_drills__run_id__extend_timeout_post",
@@ -7955,67 +8820,6 @@
         "summary": "Extend the auto-timeout deadline of an active drill (admin/leader/red)",
         "tags": [
           "drills"
-        ]
-      }
-    },
-    "/api/v1/drills/{run_id}/report": {
-      "get": {
-        "description": "Return the post-mortem JSON for one run.",
-        "operationId": "get_drill_report_api_v1_drills__run_id__report_get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "run_id",
-            "required": true,
-            "schema": {
-              "title": "Run Id",
-              "type": "integer"
-            }
-          },
-          {
-            "in": "header",
-            "name": "X-Oxblood-Token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Oxblood-Token"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Get Drill Report Api V1 Drills  Run Id  Report Get",
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "After-action JSON report for one drill",
-        "tags": [
-          "reports"
         ]
       }
     },
@@ -11910,7 +12714,7 @@
     },
     "/api/v2/drills/{drill_id}/quality": {
       "get": {
-        "description": "How the exercise played (timings, difficulty, balance) for comparing pilot runs.",
+        "description": "The report: results, captures, key moments and how it played. Referees only, as it sees\nthrough a freeze.",
         "operationId": "get_quality_report_api_v2_drills__drill_id__quality_get",
         "parameters": [
           {
@@ -11943,7 +12747,9 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/QualityOut"
+                }
               }
             },
             "description": "Successful Response"
@@ -14340,6 +15146,56 @@
         "summary": "Give a player a new password, shown once",
         "tags": [
           "Players"
+        ]
+      }
+    },
+    "/api/v2/reports": {
+      "get": {
+        "description": "Every finished exercise that was played, the latest first, and who won it.",
+        "operationId": "get_reports_api_v2_reports_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Oxblood-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Oxblood-Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportListOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Reports",
+        "tags": [
+          "Reports"
         ]
       }
     },
