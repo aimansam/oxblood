@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import asyncio
 
+import pytest
 from app.core.auth import sign_token
+from app.core.config import get_settings
 from app.db import models as db_models
 from app.db.models_drill import Drill, DrillParticipant, DrillStatus
 from app.db.session import get_sessionmaker
@@ -60,6 +62,11 @@ def _seed_vpn_drill() -> tuple[int, int]:
     return asyncio.run(_go())
 
 
+@pytest.fixture(autouse=True)
+def endpoint(client, monkeypatch):  # after ``client``, which reloads the settings
+    monkeypatch.setattr(get_settings(), "openvpn_endpoint", "vpn.example.org:1194")
+
+
 def test_openvpn_config_returns_players_side(client) -> None:
     drill_id, run_id = _seed_vpn_drill()
     build_runner()._openvpn_secrets[run_id] = generate_run_openvpn()  # noqa: SLF001
@@ -75,7 +82,7 @@ def test_openvpn_config_returns_players_side(client) -> None:
         assert ovpn["red"]["cert"].strip() in resp.text
         assert ovpn["red"]["key"].strip() in resp.text
         assert "route 10.30.10.0 255.255.255.0" in resp.text
-        assert "remote" not in resp.text or "Endpoint not configured" in resp.text
+        assert "remote vpn.example.org 1194" in resp.text
         assert ovpn["blue"]["cert"].strip() not in resp.text
         assert ovpn["blue"]["key"].strip() not in resp.text
     finally:

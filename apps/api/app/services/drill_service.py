@@ -8,10 +8,11 @@ from __future__ import annotations
 import re
 from datetime import UTC, datetime
 
-from sqlalchemy import delete, func, or_, select, update
+from sqlalchemy import Select, delete, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db import models as catalog_models
+from app.db.models import User
 from app.db.models_drill import (
     Drill,
     DrillAnnouncement,
@@ -64,14 +65,33 @@ def _sanitize_text(text: str) -> str:
 # ============================================================================
 
 
+OPEN_STATUSES = (DrillStatus.SCHEDULED, DrillStatus.ACTIVE, DrillStatus.PAUSED)
+
+
+def enrolled_drills(sub: str) -> Select[int]:
+    """The ids of the exercises this account plays in."""
+    return (
+        select(DrillParticipant.drill_id)
+        .join(User, User.id == DrillParticipant.user_id)
+        .where(User.sub == sub, DrillParticipant.status.notin_(["removed", "left"]))
+    )
+
+
 async def list_drills(
     db: AsyncSession,
     status: DrillStatus | None = None,
     skip: int = 0,
     limit: int = 50,
+    player: str | None = None,
 ) -> list[Drill]:
-    """List drills with optional status filter."""
+    """List drills with optional status filter.
+
+    ``player``: only the open ones this account is enrolled in. Filtered here and not afterwards, or
+    a page could come out short and hide the exercises on the next one.
+    """
     query = select(Drill).where(Drill.deleted_at.is_(None))
+    if player is not None:
+        query = query.where(Drill.id.in_(enrolled_drills(player)), Drill.status.in_(OPEN_STATUSES))
     if status:
         query = query.where(Drill.status == status)
     # The id breaks ties, so reading the list page by page never skips or repeats an exercise.

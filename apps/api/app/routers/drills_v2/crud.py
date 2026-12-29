@@ -12,10 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.auth import Role, TokenData, current_token, require_role
 from app.db import models as catalog_models
 from app.db.models import User
-from app.db.models_drill import (
-    DrillParticipant,
-    DrillStatus,
-)
+from app.db.models_drill import DrillStatus
 from app.db.session import get_session
 from app.modules.drills.lifecycle import (
     drill_to_dict,
@@ -108,37 +105,11 @@ async def get_drills(
         timed_out = await timeout_overdue_drills(db)
         for drill in timed_out:
             await _stop_drill_provision_run(db, drill)
-    drills = await list_drills(db, status=status, skip=skip, limit=limit)
-    if not _is_operator(token):
-        user = (await db.execute(select(User).where(User.sub == token.sub))).scalar_one_or_none()
-        if user is None:
-            drills = []
-        else:
-            enrolled = (
-                (
-                    await db.execute(
-                        select(DrillParticipant.drill_id).where(
-                            DrillParticipant.user_id == user.id,
-                            DrillParticipant.status.notin_(["removed", "left"]),
-                        )
-                    )
-                )
-                .scalars()
-                .all()
-            )
-            enrolled_ids = {int(drill_id) for drill_id in enrolled}
-            drills = [
-                drill
-                for drill in drills
-                if drill.id in enrolled_ids
-                and drill.status
-                in {
-                    DrillStatus.SCHEDULED,
-                    DrillStatus.ACTIVE,
-                    DrillStatus.PAUSED,
-                }
-            ]
-    return {"drills": [drill_to_dict(drill) for drill in drills]}
+    player = not _is_operator(token)
+    drills = await list_drills(
+        db, status=status, skip=skip, limit=limit, player=token.sub if player else None
+    )
+    return {"drills": [drill_to_dict(drill, player=player) for drill in drills]}
 
 
 @router.get(
@@ -244,7 +215,7 @@ async def get_drill_endpoint(
         await _stop_drill_provision_run(db, drill)
     await _require_participant_workspace_access(db, drill, token)
     await db.refresh(drill)
-    return drill_to_dict(drill)
+    return drill_to_dict(drill, player=not _is_operator(token))
 
 
 @router.get("/{drill_id}/status", response_model=DrillStatusOut, response_model_exclude_unset=True)
@@ -269,11 +240,14 @@ async def get_drill_status(
             "assets": [],
             "errors": [],
         }
+    player = not _is_operator(token)
+    if player:  # the machines of both sides, with what Proxmox said about them
+        provision = {**provision, "assets": [], "errors": []}
     return {
         "drill_id": drill.id,
         "status": drill.status.value if hasattr(drill.status, "value") else str(drill.status),
         "lifecycle": _drill_lifecycle(drill),
-        "environment_config": public_environment(drill.environment_config) or {},
+        "environment_config": public_environment(drill.environment_config, player=player) or {},
         "provision": provision,
     }
 
@@ -304,7 +278,12 @@ async def get_drill_range_health(
             drill = await get_drill(db, drill_id)
             if not drill:
                 raise HTTPException(status_code=404, detail="Drill not found")
-    return await _range_health(db, drill, token)
+    health = await _range_health(db, drill, token)
+    if not _is_operator(token):
+        for check in health.get("checks") or []:
+            if check.get("state") != "ready":
+                check["detail"] = None  # may quote a Proxmox error
+    return health
 
 
 @router.get("/{drill_id}/access")
@@ -386,6 +365,7 @@ async def get_drill_access(
             continue
         credentials = _asset_credentials(asset.role, asset_spec)
         status_value = asset.status.value if hasattr(asset.status, "value") else str(asset.status)
+        operator = _is_operator(token)
         rows.append(
             {
                 "id": asset.id,
@@ -396,10 +376,12 @@ async def get_drill_access(
                 "template": asset.template,
                 "networks": asset_spec.get("networks") or [],
                 "status": status_value,
-                "pve_vmid": asset.pve_vmid,
-                "pve_node": asset.pve_node,
+                "pve_vmid": asset.pve_vmid if operator else None,
+                "pve_node": asset.pve_node if operator else None,
                 "ip": asset.pve_ip,
-                "error": asset.error,
+                "error": asset.error
+                if operator or not asset.error
+                else "This machine has a problem.",
                 "seeded": env.get("provision_status") == "started",
                 "seed_status": "Seeded"
                 if env.get("provision_status") == "started"

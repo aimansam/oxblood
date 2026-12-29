@@ -131,11 +131,19 @@ def test_scenarios_need_a_sign_in_and_players_get_no_answers(world, path):
 
     seen = client.get(path, headers=auth("ana", "red"))
     assert seen.status_code == 200
-    for secret in (FLAG, GUEST_PASSWORD, "secret route", "root.txt", "Blue step"):
+    for secret in (
+        FLAG,
+        GUEST_PASSWORD,
+        "secret route",
+        "root.txt",
+        "Red step",
+        "Blue step",
+        "Briefing",
+    ):
         assert secret not in seen.text
     row = seen.json()["items"][0] if "items" in seen.json() else seen.json()
     assert row["title"] == "Bank" and row["organization"] == "Bank"
-    assert row["spec"]["spec"]["play_guide"] == {"red": ["Red step"]}  # the mission screen's guide
+    assert row["spec"] == {"spec": {}}  # the guide comes with the running exercise
 
     assert FLAG in client.get(path, headers=auth("lead", "leader")).text
 

@@ -82,7 +82,10 @@ and validation probes. It does not attest that the service is live; record
 dated PVE and guest checks separately before calling a path verified.
 A blank `vulnerabilities` list displays an explicit "not verified" state.
 `play_guide` contains one to four short steps per team. The Organizations page
-shows both guides; My Mission shows only the participant's team guide.
+shows both guides to operators. A player gets only the guide for the side they play now, and only
+while the exercise runs. Never write a password in it that the team should find.
+A changed text reaches installed scenarios when the server restarts. Raise `version` only when the
+machines change: a new version discards the saved Windows machines and builds them again.
 Only attach a CVE after confirming the vulnerable
 software and version in the deployed range image; a simulated weakness or
 misconfiguration may have no CVE.

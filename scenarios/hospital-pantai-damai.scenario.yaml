@@ -59,8 +59,8 @@ spec:
       targets.
     - Exploit the public hospital careers/investors sites and internal chat/NMS/Webmin
       chain; recover the Webmin admin credential and host-only DMZ flag.
-    - Use the Rocket.Chat domain service-account leak (svc_portal / PortalSvc@2026!)
-      to compromise clinical workstation WS01 (10.30.40.21) and read C:\oxblood\clin_user.txt.
+    - Use the domain service account that leaks in Rocket.Chat to compromise clinical
+      workstation WS01 (10.30.40.21) and read C:\oxblood\clin_user.txt.
     - Use the clinical workstation credential to WinRM into DC01 (10.30.40.10), read
       flags under C:\oxblood\flags, then reach the patient records and backup servers.
     blue:

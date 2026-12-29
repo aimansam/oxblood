@@ -1892,6 +1892,216 @@
         "title": "MilestoneCreate",
         "type": "object"
       },
+      "MissionListOut": {
+        "properties": {
+          "ended": {
+            "items": {
+              "$ref": "#/components/schemas/MissionOut"
+            },
+            "title": "Ended",
+            "type": "array"
+          },
+          "open": {
+            "items": {
+              "$ref": "#/components/schemas/MissionOut"
+            },
+            "title": "Open",
+            "type": "array"
+          }
+        },
+        "required": [
+          "open",
+          "ended"
+        ],
+        "title": "MissionListOut",
+        "type": "object"
+      },
+      "MissionOut": {
+        "properties": {
+          "clock": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExerciseClockOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "duration_limit_minutes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration Limit Minutes"
+          },
+          "ended_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ended At"
+          },
+          "guide": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Guide",
+            "type": "array"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "next_round": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NextRoundOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "objectives_done": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Objectives Done"
+          },
+          "objectives_total": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Objectives Total"
+          },
+          "points": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Points"
+          },
+          "scenario": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scenario"
+          },
+          "scheduled_start_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scheduled Start At"
+          },
+          "side": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Side"
+          },
+          "state": {
+            "enum": [
+              "scheduled",
+              "preparing",
+              "ready",
+              "live",
+              "paused",
+              "ended"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "team_play": {
+            "default": false,
+            "title": "Team Play",
+            "type": "boolean"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "vpn": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MissionVpnOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "state"
+        ],
+        "title": "MissionOut",
+        "type": "object"
+      },
+      "MissionVpnOut": {
+        "properties": {
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "problem": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Problem"
+          }
+        },
+        "required": [
+          "key"
+        ],
+        "title": "MissionVpnOut",
+        "type": "object"
+      },
       "MyTeamOut": {
         "additionalProperties": true,
         "properties": {
@@ -2019,6 +2229,30 @@
           "password"
         ],
         "title": "NewPasswordOut",
+        "type": "object"
+      },
+      "NextRoundOut": {
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "side": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Side"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "NextRoundOut",
         "type": "object"
       },
       "NodeOut": {
@@ -10410,6 +10644,56 @@
           }
         },
         "summary": "Get Environment Lock",
+        "tags": [
+          "Drills v2"
+        ]
+      }
+    },
+    "/api/v2/drills/mine": {
+      "get": {
+        "description": "The caller's exercises. The side is the one they play now, whatever their account says.",
+        "operationId": "my_missions_api_v2_drills_mine_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Oxblood-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Oxblood-Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MissionListOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "My Missions",
         "tags": [
           "Drills v2"
         ]

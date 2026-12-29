@@ -65,9 +65,10 @@ async def get_timeline(
                 "kind": e.kind,
                 "title": e.title,
                 "text": event_text(e),
-                "detail": e.detail,
+                # Players: not which operator did it, nor what Proxmox answered.
+                "detail": None if side and e.kind == "lifecycle" else e.detail,
                 "side": e.side,
-                "actor": e.actor,
+                "actor": None if side and (e.side != side or e.kind == "roster") else e.actor,
                 "created_at": e.created_at.isoformat() if e.created_at else None,
             }
             for e in events

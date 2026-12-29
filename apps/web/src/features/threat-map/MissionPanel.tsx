@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { http } from '@/api/http';
 import { cn } from '@/lib/utils';
 import { formatSeconds, useNow } from '@/lib/useNow';
+import { useMyMissions } from '../mission/api';
 import { roundSeconds, useMatchMode, useMyTeam, useScoreboard } from '../competition/api';
 
 interface Objective {
@@ -27,6 +28,8 @@ export function MissionPanel({ drillId, me, role }: { drillId: number; me: strin
     refetchInterval: 15_000,
     queryFn: () => http.get<{ side: string | null; objectives: Objective[] }>(`/api/v2/drills/${drillId}/objectives`),
   });
+  // Without teams there is no scoreboard, so the player's own points go here.
+  const points = useMyMissions().data?.open.find((m) => m.id === drillId)?.points;
   const now = useNow();
   // Open on a wide screen; on a phone the objectives wait behind the header so the map keeps its room.
   const [open, setOpen] = useState(() => typeof window === 'undefined' || window.innerWidth >= 768);
@@ -61,6 +64,11 @@ export function MissionPanel({ drillId, me, role }: { drillId: number; me: strin
               {team.name}
               {matchMode === 'separate' && <> · Match {team.match_number}</>}
               {!round && ' · waiting for the next round'}
+            </p>
+          )}
+          {points != null && (
+            <p>
+              Your points: <b className="tabular-nums">{points}</b>
             </p>
           )}
           {board.data?.frozen && (

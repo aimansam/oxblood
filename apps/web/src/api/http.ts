@@ -6,26 +6,30 @@ import { getToken, setToken } from './token';
  * (see apps/web/README.md). Callers state the shape they expect; prefer the typed
  * `api` client once an endpoint has a `response_model`.
  */
-async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+async function send(method: string, path: string, body?: unknown): Promise<Response> {
   const headers: Record<string, string> = { Accept: 'application/json' };
   const token = getToken();
   if (token) headers['X-Oxblood-Token'] = token;
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   const response = await fetch(path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
-  const text = await response.text();
-  let parsed: unknown = undefined;
-  try {
-    parsed = text ? JSON.parse(text) : undefined;
-  } catch {
-    parsed = text;
-  }
   if (response.status === 401) {
     setToken(null);
     window.dispatchEvent(new Event('oxblood:unauthorized'));
   }
-  if (!response.ok) throw new ApiError(response.status, parsed);
-  return parsed as T;
+  if (!response.ok) throw new ApiError(response.status, await parse(response));
+  return response;
 }
+
+async function parse(response: Response): Promise<unknown> {
+  const text = await response.text();
+  try {
+    return text ? JSON.parse(text) : undefined;
+  } catch {
+    return text;
+  }
+}
+
+const request = async <T>(method: string, path: string, body?: unknown) => (await parse(await send(method, path, body))) as T;
 
 export const http = {
   get: <T>(path: string) => request<T>('GET', path),
@@ -33,4 +37,6 @@ export const http = {
   put: <T>(path: string, body?: unknown) => request<T>('PUT', path, body ?? {}),
   patch: <T>(path: string, body?: unknown) => request<T>('PATCH', path, body ?? {}),
   delete: <T>(path: string) => request<T>('DELETE', path),
+  /** A file instead of JSON. */
+  file: async (path: string): Promise<Blob> => (await send('GET', path)).blob(),
 };

@@ -81,7 +81,7 @@ export function ThreatMap({
     ) : (
       <div>
         <strong className="block text-lg">No machines are assigned to your team</strong>
-        <p className="text-muted-foreground">Use your own computer and connect with your OpenVPN config. Your objectives are in the side panel.</p>
+        <p className="text-muted-foreground">Use your own computer and connect with the VPN file from your mission page. Your objectives are in the side panel.</p>
       </div>
     );
     return (

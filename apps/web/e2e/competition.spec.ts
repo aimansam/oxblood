@@ -136,7 +136,7 @@ test('a player sees their team, side and the standings on the mission screen', a
 
   await signIn(page, red);
   await expect(page.getByText('Alpha').first()).toBeVisible();
-  await expect(page.getByText(/Round 1: you play red/)).toBeVisible();
+  await expect(page.getByText('Round 1: you play Red')).toBeVisible();
   await expect(page.getByRole('row', { name: /Bravo/ })).toBeVisible();
 
   // The other side's flags do not score for a team on the wrong side.
@@ -144,4 +144,11 @@ test('a player sees their team, side and the standings on the mission screen', a
   const wrong = await (await request.post('/api/v2/submissions?user_id=0', { headers: { 'X-Oxblood-Token': blueToken }, data: { drill_id: drill, lab_flag_id: 0, flag_value: RED_FLAG, hints_used: 0 } })).json();
   expect(wrong.is_correct).toBe(false);
   expect(wrong.message).toContain('That is a red flag; your team plays blue this round.');
+
+  // The next round swaps the sides, and the page of the red account follows.
+  await request.post(`/api/v2/drills/${drill}/rounds/1/finish`, { headers });
+  await expect(page.getByText('Waiting for Round 2. Your team plays Blue.')).toBeVisible({ timeout: 15_000 });
+  await request.post(`/api/v2/drills/${drill}/rounds/2/start`, { headers });
+  await expect(page.getByText('Round 2: you play Blue')).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole('banner').getByText('blue', { exact: true })).toBeVisible();
 });

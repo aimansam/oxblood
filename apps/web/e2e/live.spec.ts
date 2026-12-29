@@ -33,7 +33,7 @@ test('run an exercise from the live range: checks, start, pause, a player, stop'
 
     const player = await playerCtx.newPage();
     await signIn(player, red);
-    await player.getByRole('link', { name: 'Enter the map' }).click();
+    await player.getByRole('link', { name: 'Open the map' }).click();
     await player.getByLabel('Flag', { exact: true }).fill('FLAG{bank_web_user}');
     await player.getByRole('button', { name: 'Submit', exact: true }).click();
     await expect(player.getByText('1 of 6 done')).toBeVisible();
@@ -62,6 +62,10 @@ test('run an exercise from the live range: checks, start, pause, a player, stop'
     await expect(player.getByText('This exercise has ended')).toBeVisible({ timeout: 20_000 });
     await player.getByRole('link', { name: 'Back to my mission' }).click();
     await expect(player).toHaveURL(/\/app\/mission$/);
+    // The result stays on the mission page.
+    const result = player.getByRole('region', { name: 'Mission' });
+    await expect(result.getByText('Finished', { exact: true })).toBeVisible();
+    await expect(result.getByText('1 of 6')).toBeVisible();
   } finally {
     await request.post(`/api/v2/drills/${id}/stop`, { headers });
     await playerCtx.close();

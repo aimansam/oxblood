@@ -1625,6 +1625,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v2/drills/mine": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * My Missions
+         * @description The caller's exercises. The side is the one they play now, whatever their account says.
+         */
+        get: operations["my_missions_api_v2_drills_mine_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v2/drills/range-status": {
         parameters: {
             query?: never;
@@ -3688,6 +3708,61 @@ export interface components {
             /** Milestone */
             milestone: string;
         };
+        /** MissionListOut */
+        MissionListOut: {
+            /** Ended */
+            ended: components["schemas"]["MissionOut"][];
+            /** Open */
+            open: components["schemas"]["MissionOut"][];
+        };
+        /** MissionOut */
+        MissionOut: {
+            clock?: components["schemas"]["ExerciseClockOut"] | null;
+            /** Duration Limit Minutes */
+            duration_limit_minutes?: number | null;
+            /** Ended At */
+            ended_at?: string | null;
+            /**
+             * Guide
+             * @default []
+             */
+            guide: string[];
+            /** Id */
+            id: number;
+            next_round?: components["schemas"]["NextRoundOut"] | null;
+            /** Objectives Done */
+            objectives_done?: number | null;
+            /** Objectives Total */
+            objectives_total?: number | null;
+            /** Points */
+            points?: number | null;
+            /** Scenario */
+            scenario?: string | null;
+            /** Scheduled Start At */
+            scheduled_start_at?: string | null;
+            /** Side */
+            side?: string | null;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "scheduled" | "preparing" | "ready" | "live" | "paused" | "ended";
+            /**
+             * Team Play
+             * @default false
+             */
+            team_play: boolean;
+            /** Title */
+            title: string;
+            vpn?: components["schemas"]["MissionVpnOut"] | null;
+        };
+        /** MissionVpnOut */
+        MissionVpnOut: {
+            /** Key */
+            key: string;
+            /** Problem */
+            problem?: string | null;
+        };
         /** MyTeamOut */
         MyTeamOut: {
             round?: components["schemas"]["RoundOut"] | null;
@@ -3721,6 +3796,13 @@ export interface components {
             password: string;
             /** Username */
             username: string;
+        };
+        /** NextRoundOut */
+        NextRoundOut: {
+            /** Name */
+            name: string;
+            /** Side */
+            side?: string | null;
         };
         /** NodeOut */
         NodeOut: {
@@ -7715,6 +7797,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EnvironmentLockOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    my_missions_api_v2_drills_mine_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Oxblood-Token"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MissionListOut"];
                 };
             };
             /** @description Validation Error */

@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.auth import Role, TokenData, current_token, require_role
 from app.db import models as catalog_models
+from app.db.models_drill import DrillObjective
 from app.db.session import get_session
 from app.services.competition_flags import flag_side, objective_progress
 from app.services.drill_service import (
@@ -39,6 +40,24 @@ log = logging.getLogger("app.routers.drills_v2")
 # ============================================================================
 
 
+Progress = dict[int, tuple[int, int]]
+
+
+async def player_objectives(
+    db: AsyncSession, drill_id: int, side: str, sub: str
+) -> tuple[list[DrillObjective], Progress]:
+    """The objectives of a player's own side, and the flags captured of each."""
+    objectives = await list_drill_objectives(db, drill_id)
+    own = [o for o in objectives if not o.side or o.side.lower() == side]
+    return own, await objective_progress(db, drill_id, sub)
+
+
+def objective_done(objective: DrillObjective, progress: Progress) -> bool:
+    """All its flags are captured. One without flags is done when a referee says so."""
+    captured, total = progress.get(objective.id, (0, 0))
+    return captured == total if total else objective.status == "completed"
+
+
 @router.get("/{drill_id}/objectives")
 async def get_objectives(
     drill_id: int,
@@ -50,17 +69,11 @@ async def get_objectives(
     if not drill:
         raise HTTPException(status_code=404, detail="Drill not found")
     await _require_viewer(db, drill_id, token)
-    objectives = await list_drill_objectives(db, drill_id)
     side = await _player_side(db, drill_id, token)
-    progress: dict[int, tuple[int, int]] = {}
     if side is not None and token is not None:
-        objectives = [o for o in objectives if not o.side or o.side.lower() == side]
-        progress = await objective_progress(db, drill_id, token.sub)
-
-    def done(objective) -> bool:
-        """All its flags are captured. One without flags is done when a referee says so."""
-        captured, total = progress.get(objective.id, (0, 0))
-        return captured == total if total else objective.status == "completed"
+        objectives, progress = await player_objectives(db, drill_id, side, token.sub)
+    else:
+        objectives, progress = await list_drill_objectives(db, drill_id), {}
 
     return {
         "side": side,
@@ -75,7 +88,7 @@ async def get_objectives(
                 "sort_order": o.sort_order,
                 "flags_captured": progress.get(o.id, (0, 0))[0],
                 "flags_total": progress.get(o.id, (0, 0))[1],
-                "done": done(o),
+                "done": objective_done(o, progress),
             }
             for o in objectives
         ],

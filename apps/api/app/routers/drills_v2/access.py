@@ -34,6 +34,9 @@ from app.services.drill_service import get_drill
 log = logging.getLogger("app.routers.drills_v2")
 
 
+# Without it the profile names no server, so a player's computer has nothing to connect to.
+NO_VPN_ADDRESS = "The VPN address is not set on this server yet. Tell your referee."
+
 _RED_ROLE_HINTS = ("red", "attacker", "kali", "operator")
 _BLUE_ROLE_HINTS = ("blue", "analyst", "soc", "siem", "log", "defender")
 
@@ -361,6 +364,9 @@ async def get_openvpn_config(
     else:
         raise HTTPException(status_code=403, detail="Not allowed")
 
+    endpoint = settings.openvpn_endpoint.strip()
+    if not endpoint and role in {"red", "blue"}:
+        raise HTTPException(status_code=409, detail=NO_VPN_ADDRESS)
     run_id = provision_run_id(drill)
     if run_id is None:
         raise HTTPException(status_code=409, detail="This drill has no prepared range.")
@@ -376,7 +382,6 @@ async def get_openvpn_config(
     entry = runtime.get("entry") or {}
     red_cidrs, blue_cidrs = resolve_entry_cidrs(entry, runtime.get("networks") or [])
     allowed = red_cidrs if effective == "red" else blue_cidrs
-    endpoint = settings.openvpn_endpoint
     conf = build_openvpn_client_config(
         side=effective,
         server=ovpn,

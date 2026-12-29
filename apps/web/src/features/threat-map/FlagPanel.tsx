@@ -36,7 +36,7 @@ export function FlagPanel({ drillId, paused = false }: { drillId: number; paused
         toast.info(result.message ?? 'Flag already captured');
       } else if (result.is_correct) {
         toast.success(result.first_blood ? `First blood! +${result.points_earned ?? 0} pts` : `Correct! +${result.points_earned ?? 0} pts`);
-        await Promise.all([['objectives', drillId], ['scoreboard', drillId]].map((queryKey) => queryClient.invalidateQueries({ queryKey })));
+        await Promise.all([['objectives', drillId], ['scoreboard', drillId], ['my-missions']].map((queryKey) => queryClient.invalidateQueries({ queryKey })));
       } else {
         toast.error(result.message ?? 'Incorrect flag');
       }

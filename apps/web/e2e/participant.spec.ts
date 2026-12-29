@@ -27,6 +27,15 @@ test('an enrolled player sees the waiting state for a scheduled exercise', async
   expect(enrolled.ok()).toBeTruthy();
 
   await signIn(page, RED);
-  await expect(page.getByRole('heading', { name: /Waiting for operator|Range preparing/ })).toBeVisible();
-  await expect(page.getByText('RED TEAM // ASSIGNED')).toBeVisible();
+  const mission = page.getByRole('region', { name: 'Mission' });
+  await expect(mission.getByText('Scheduled', { exact: true })).toBeVisible();
+  await expect(mission.getByText('Your side')).toBeVisible();
+  // The steps and the VPN file are for a running exercise.
+  await expect(page.getByRole('heading', { name: 'Attack guide' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /VPN file/ })).toHaveCount(0);
+
+  await page.getByRole('link', { name: 'Change password' }).click();
+  await expect(page.getByRole('heading', { name: 'Choose your password' })).toBeVisible();
+  await page.getByRole('button', { name: 'Cancel' }).click();
+  await expect(page).toHaveURL(/\/app\/mission$/);
 });

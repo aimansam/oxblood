@@ -62,8 +62,8 @@ spec:
       expose the HTB-style user.txt flag.
     - Exploit CMDI command injection on network.bankharimau.lab:31443, use the Docker
       socket escape, and read host /root/root.txt.
-    - Use the traversal document pivot credential (svc_app / AppSvc@2024!) to compromise
-      WS01, DC01, FS01, and BAK01.
+    - Use the service account you find in the traversal documents to compromise WS01,
+      DC01, FS01, and BAK01.
     blue:
     - Connect your own machine to the internal OpenVPN range.
     - Sign in to the domain controller with the investigation account.

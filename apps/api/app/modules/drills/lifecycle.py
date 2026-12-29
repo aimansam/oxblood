@@ -6,12 +6,19 @@ from typing import Any
 
 # Server-side secrets kept in ``environment_config``. ``flag_seed`` derives every round's flag values.
 _SECRET_ENV_KEYS = frozenset({"flag_seed"})
+# What a player's screens need. The rest names admins, machines and Proxmox errors. An allow-list, so
+# a key added later stays with the operators until someone decides otherwise.
+_PLAYER_ENV_KEYS = frozenset({"provision_status", "provision_run_id", "cleanup_status"})
 
 
-def public_environment(environment: dict[str, Any] | None) -> dict[str, Any] | None:
+def public_environment(
+    environment: dict[str, Any] | None, *, player: bool = False
+) -> dict[str, Any] | None:
     """``environment_config`` as API responses may show it: without server-side secrets."""
     if environment is None:
         return None
+    if player:
+        return {k: v for k, v in environment.items() if k in _PLAYER_ENV_KEYS}
     return {k: v for k, v in environment.items() if k not in _SECRET_ENV_KEYS}
 
 
@@ -97,8 +104,11 @@ def needs_provision_cleanup(drill: Any) -> bool:
     return env.get("cleanup_status") not in {"stopped", "stopping"}
 
 
-def drill_to_dict(drill: Any) -> dict[str, Any]:
-    """Serialize a drill without exposing ORM-specific behavior to callers."""
+def drill_to_dict(drill: Any, *, player: bool = False) -> dict[str, Any]:
+    """Serialize a drill without exposing ORM-specific behavior to callers.
+
+    ``player``: leave out who runs it and what went wrong on the server.
+    """
     return {
         "id": drill.id,
         "title": drill.title,
@@ -116,10 +126,10 @@ def drill_to_dict(drill: Any) -> dict[str, Any]:
         "duration_limit_minutes": drill.duration_limit_minutes,
         "max_participants": drill.max_participants,
         "rules": drill.rules,
-        "environment_config": public_environment(drill.environment_config),
-        "run_owner": (drill.environment_config or {}).get("run_owner_sub"),
+        "environment_config": public_environment(drill.environment_config, player=player),
+        "run_owner": None if player else (drill.environment_config or {}).get("run_owner_sub"),
         "lifecycle": lifecycle_snapshot(drill),
-        "created_by": drill.created_by,
+        "created_by": None if player else drill.created_by,
         "created_at": drill.created_at.isoformat() if drill.created_at else None,
         "updated_at": drill.updated_at.isoformat() if drill.updated_at else None,
     }

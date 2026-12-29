@@ -16,6 +16,7 @@ from . import (
     crud,
     health,
     lifecycle,
+    missions,
     participants,
     provisioning,
     schemas,
@@ -33,6 +34,7 @@ SUBMODULES = (
     crud,
     health,
     lifecycle,
+    missions,
     participants,
     provisioning,
     schemas,
@@ -40,7 +42,17 @@ SUBMODULES = (
 )
 
 router = APIRouter()
-for _module in (crud, lifecycle, participants, competition, content, timeline, access):
+# ``missions`` first: ``/mine`` would otherwise be read as a drill id.
+for _module in (
+    missions,
+    crud,
+    lifecycle,
+    participants,
+    competition,
+    content,
+    timeline,
+    access,
+):
     router.include_router(_module.router, prefix="/api/v2/drills", tags=["Drills v2"])
 
 __all__ = [

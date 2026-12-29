@@ -130,16 +130,14 @@ def _row_for(row: db_models.Scenario, token: TokenData) -> dict:
     full = _row_to_dict(row)
     if token.role in _OPERATOR_ROLES:
         return full
-    document = row.spec if isinstance(row.spec, dict) else {}
-    inner = document.get("spec")
-    runtime = inner if isinstance(inner, dict) else document
-    guide = runtime.get("play_guide")
-    steps = guide.get(token.role) if isinstance(guide, dict) else None
+    # The summary tells the attack from start to end. The steps for a player's side come with the
+    # running exercise (GET /api/v2/drills/mine), not from here for every scenario there is.
     return {
         **full,
+        "summary": None,
         "vulnerabilities": [],
         "source_path": None,
-        "spec": {"spec": {"play_guide": {token.role: steps or []}}},
+        "spec": {"spec": {}},
     }
 
 
