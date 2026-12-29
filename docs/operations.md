@@ -148,7 +148,7 @@ reverse proxy that already uses them; in that case run the everyday stack behind
 2. With a range up, `python tools/isolation_check.py --pve-host <ip>` tests from inside the red VMs
    that the Proxmox web UI and SSH (and any `--block HOST:PORT` you add) are unreachable.
 3. `python tools/preflight.py` checks the API, the Proxmox connection and permissions, the template and the scenario.
-   Set `OXBLOOD_TOKEN` to an admin or leader token first (`tools/issue_token.py`); the scenario check needs it.
+   Set `OXBLOOD_TOKEN` to an admin or leader token first (`tools/issue_token.py`); the Proxmox and scenario checks need it.
 4. `python tools/watch_drill.py` waits for a run to reach a status, and can cancel it after a delay.
 
 ## Always on

@@ -298,6 +298,12 @@ def _reset_settings_and_cache():
     p.clear_cache()
 
 
+def _leader() -> dict[str, str]:
+    from app.core.auth import sign_token
+
+    return {"X-Oxblood-Token": sign_token("someone", "leader", 600)}
+
+
 def _configure_pve_overlay() -> None:
     from app.services import proxmox as p
 
@@ -325,7 +331,7 @@ class TestRouterSuccess:
         with patch.object(
             r, "get_version", return_value={"version": "8.2.4", "release": "5.15", "repoid": "abc"}
         ):
-            r_proxmox = client.get("/api/v1/proxmox/health")
+            r_proxmox = client.get("/api/v1/proxmox/health", headers=_leader())
         assert r_proxmox.status_code == 200
         body = r_proxmox.json()
         assert body["version"] == "8.2.4"
@@ -338,7 +344,7 @@ class TestRouterSuccess:
         with patch.object(
             r, "list_nodes", return_value=[{"node": "pve", "status": "online", "level": "c"}]
         ):
-            r_proxmox = client.get("/api/v1/proxmox/nodes")
+            r_proxmox = client.get("/api/v1/proxmox/nodes", headers=_leader())
         assert r_proxmox.status_code == 200
         body = r_proxmox.json()
         assert body["total"] == 1
@@ -353,7 +359,7 @@ class TestRouterSuccess:
             "list_storage",
             return_value=[{"storage": "local-lvm", "type": "lvmthin", "free_bytes": 1}],
         ):
-            r_proxmox = client.get("/api/v1/proxmox/storage")
+            r_proxmox = client.get("/api/v1/proxmox/storage", headers=_leader())
         assert r_proxmox.status_code == 200
         assert r_proxmox.json()["total"] == 1
 
@@ -364,7 +370,7 @@ class TestRouterSuccess:
         with patch.object(
             r, "list_templates", return_value=[{"vmid": 9000, "name": "tpl-kali", "node": "pve"}]
         ) as mck:
-            r_proxmox = client.get("/api/v1/proxmox/templates?node=pve")
+            r_proxmox = client.get("/api/v1/proxmox/templates?node=pve", headers=_leader())
         assert r_proxmox.status_code == 200
         assert mck.call_args.kwargs == {"node": "pve"}
 
@@ -373,6 +379,6 @@ class TestRouterSuccess:
         from app.routers import proxmox as r
 
         with patch.object(r, "get_version", side_effect=r.ProxmoxAPIError("Connection refused")):
-            r_proxmox = client.get("/api/v1/proxmox/health")
+            r_proxmox = client.get("/api/v1/proxmox/health", headers=_leader())
         assert r_proxmox.status_code == 502
         assert "Connection refused" in r_proxmox.json()["detail"]

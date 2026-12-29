@@ -31,6 +31,10 @@ import httpx
 
 REPO = Path(__file__).resolve().parents[1]
 DEFAULT_API_BASE = os.environ.get("OXBLOOD_API_BASE", "http://localhost:8000")
+SIGN_IN_HINT = (
+    "Set OXBLOOD_TOKEN, e.g. OXBLOOD_TOKEN=$(python tools/issue_token.py "
+    "--user preflight --role leader)"
+)
 
 
 @dataclass
@@ -121,6 +125,13 @@ def check_prom_env(client, report):
                 "PROXMOX_HOST empty / adapter is MockProxmoxAdapter",
                 "Set PROXMOX_HOST/PORT/USER/TOKEN_ID/TOKEN_SECRET in deploy/.env, "
                 "then: docker compose up -d api",
+            )
+        elif r.status_code in (401, 403):
+            report.add(
+                "PROXMOX_* configured (RealProxmoxAdapter)",
+                False,
+                f"HTTP {r.status_code}: asking about Proxmox needs an admin or leader sign-in",
+                SIGN_IN_HINT,
             )
         else:
             report.add(
@@ -340,8 +351,7 @@ def check_scenario_in_db(client, name, report):
                 f"Scenario {name!r} in DB",
                 False,
                 f"HTTP {r.status_code}: listing scenarios needs a sign-in",
-                "Set OXBLOOD_TOKEN, e.g. OXBLOOD_TOKEN=$(python tools/issue_token.py "
-                "--user preflight --role leader)",
+                SIGN_IN_HINT,
             )
             return
         if r.status_code != 200:
@@ -434,18 +444,18 @@ def main():
             report.add(
                 "PVE nodes reachable",
                 False,
-                "skipped (PROXMOX not configured)",
+                "skipped (the PROXMOX check failed)",
                 "Fix the PROXMOX check first.",
             )
             report.add(
                 "ACL grants PVEVMAdmin on /v2/vm to oxblood@pve@pam",
                 False,
-                "skipped (PROXMOX not configured)",
+                "skipped (the PROXMOX check failed)",
             )
             report.add(
                 f"Template {args.template!r} exists on PVE",
                 False,
-                "skipped (PROXMOX not configured)",
+                "skipped (the PROXMOX check failed)",
             )
         check_scenario_in_db(client, args.scenario, report)
         check_metrics_live(client, report)

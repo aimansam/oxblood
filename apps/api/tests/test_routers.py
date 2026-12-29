@@ -71,14 +71,14 @@ def test_start_drill_returns_422_when_scenario_missing(client, admin_headers):
     assert r.status_code == 404
 
 
-def test_proxmox_health_returns_503_when_unconfigured(client):
-    r = client.get("/api/v1/proxmox/health")
+def test_proxmox_health_returns_503_when_unconfigured(client, admin_headers):
+    r = client.get("/api/v1/proxmox/health", headers=admin_headers)
     assert r.status_code == 503
     assert "not configured" in r.json()["detail"].lower()
 
 
-def test_proxmox_nodes_returns_503_when_unconfigured(client):
-    r = client.get("/api/v1/proxmox/nodes")
+def test_proxmox_nodes_returns_503_when_unconfigured(client, admin_headers):
+    r = client.get("/api/v1/proxmox/nodes", headers=admin_headers)
     assert r.status_code == 503
 
 

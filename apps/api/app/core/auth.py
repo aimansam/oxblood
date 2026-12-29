@@ -43,12 +43,6 @@ What auth does NOT do:
   * Track revocation. Tokens are valid until ``exp``. Future L2 work
     would add a token-bucket rejected list keyed by ``sub``.
   * Validate against an IdP. Self-signed is fine for LAN.
-  * Gate ``/api/v1/proxmox/*``. Those endpoints remain anonymous on
-    purpose in L2 (the setup wizard's step 1 hits ``/proxmox/health``
-    from the operator's browser before any token is in scope). M5
-    in the post-L1 plan owns the full ``/proxmox/*`` hardening pass;
-    until then the router documents this with a one-line comment
-    on each proxmox endpoint.
 """
 
 from __future__ import annotations

@@ -5,39 +5,22 @@ PROXMOX_TOKEN_ID + PROXMOX_TOKEN_SECRET in the environment.
 
 Status codes:
   - 200: data returned
+  - 401 / 403: not signed in, or not an admin or leader
   - 502: PVE reachable but call failed (auth, parse, etc.)
   - 503: Proxmox not configured (env vars missing)
 
-RBAC note (L2 2.9): these endpoints are INTENTIONALLY NOT gated
-on ``require_role``. The setup wizard's step 1 calls
-``GET /api/v1/proxmox/health`` from the operator's browser BEFORE
-any token has been minted, and the wizard UI in ``apps/web/``
-loads the storage / templates / nodes lists before the operator
-gets to step 4 (which is when they issue their admin token).
-Gating these endpoints would break the wizard's load-on-page-load
-pattern.
-
-M5 in the post-L1 plan owns the full ``/api/v1/proxmox/*``
-hardening pass. The intended gating is:
-
-  * GET /proxmox/health       → public (wizard dep; trivially safe)
-  * GET /proxmox/nodes        → admin, leader
-  * GET /proxmox/storage      → admin, leader
-  * GET /proxmox/templates    → admin, leader
-  * GET /proxmox/acl          → admin
-  * GET /proxmox/permissions  → admin
-
-Until M5 lands, treat this whole module as LAN-public. The
-disclosure is limited to: PVE version, node names, storage pool
-inventory, ACL table. None of that constitutes a credential leak.
+Every endpoint needs an admin or leader sign-in: the answers name the host, its storage, its
+templates and what OxBlood's account may do there. The first admin is created before Proxmox is
+connected, so first-time setup needs none of this without signing in.
 """
 
 from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 
+from app.core.auth import Role, require_role
 from app.core.config import settings
 from app.services import proxmox as proxmox_svc
 from app.services.proxmox import (
@@ -53,7 +36,7 @@ from app.services.proxmox import (
 
 # The Proxmox client blocks until it times out when the host is silent. These are plain ``def``
 # endpoints on purpose: FastAPI runs those in worker threads, so nobody else has to wait.
-router = APIRouter()
+router = APIRouter(dependencies=[Depends(require_role(Role.ADMIN, Role.LEADER))])
 
 
 def _is_configured() -> bool:

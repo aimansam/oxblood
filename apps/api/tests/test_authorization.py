@@ -26,11 +26,6 @@ cells we exercise the helper directly rather than going through
 the HTTP router, because we'd need to seed a Run row first; the
 own-only filter is covered by both this matrix (the 403 cells
 above) and the dedicated tests in this same file.
-
-Note: proxmox endpoints are NOT gated yet (see
-``routers/proxmox.py`` module docstring + M5 in the post-L1
-plan). Once M5 lands, this file should be extended with the
-proxmox matrix; for now it's intentionally absent.
 """
 
 from __future__ import annotations
@@ -84,6 +79,19 @@ MATRIX: list = [
     _Cell("GET", "/api/v2/infrastructure", None, 401),
     _Cell("GET", "/api/v2/infrastructure", Role.RED, 403),
     _Cell("GET", "/api/v2/infrastructure", Role.BLUE, 403),
+    # --- /api/v1/proxmox/* (admin, leader) --------------------------------
+    *(
+        _Cell("GET", f"/api/v1/proxmox/{name}", role, expected)
+        for name in ("health", "nodes", "storage", "templates", "acl", "permissions")
+        for role, expected in (
+            (None, 401),
+            (Role.RED, 403),
+            (Role.BLUE, 403),
+            # Allowed in: 503 is the endpoint itself saying Proxmox is not set up.
+            (Role.LEADER, 503),
+            (Role.ADMIN, 503),
+        )
+    ),
     # --- POST /api/v1/drills (admin, leader, red) ------------------------
     _Cell("POST", "/api/v1/drills", None, 401),
     _Cell("POST", "/api/v1/drills", Role.BLUE, 403),

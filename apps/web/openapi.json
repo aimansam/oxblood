@@ -8308,6 +8308,22 @@
               "description": "Filter by ugid (e.g. 'oxblood@pam'). Default: all entries.",
               "title": "User"
             }
+          },
+          {
+            "in": "header",
+            "name": "X-Oxblood-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Oxblood-Token"
+            }
           }
         ],
         "responses": {
@@ -8344,6 +8360,24 @@
       "get": {
         "description": "Return PVE version/release/repoid. Verifies the token works.",
         "operationId": "proxmox_health_api_v1_proxmox_health_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Oxblood-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Oxblood-Token"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -8356,6 +8390,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
           }
         },
         "summary": "Proxmox reachability + version",
@@ -8367,6 +8411,24 @@
     "/api/v1/proxmox/nodes": {
       "get": {
         "operationId": "list_proxmox_nodes_api_v1_proxmox_nodes_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Oxblood-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Oxblood-Token"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -8379,6 +8441,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
           }
         },
         "summary": "List Proxmox cluster nodes",
@@ -8391,6 +8463,24 @@
       "get": {
         "description": "Return the privileges the current token has, grouped by path.\n\nCalls ``GET /access/permissions`` on PVE, which every authenticated\nprincipal can read (no special privilege required). The response\nshape is::\n\n    {\n        \"items\": {\n            \"/\":        {\"VM.Allocate\": 1, \"VM.Clone\": 1, ...},\n            \"/vms\":     {...},\n            \"/access\":  {...},\n            ...\n        },\n        \"total_paths\": N,\n        \"write_paths\": [\"/\", \"/vms\", ...]   # paths with at least one VM.* perm\n    }\n\nUse this to verify a token has the privileges needed for a drill\n(e.g. ``VM.Clone`` + ``VM.Allocate`` + ``VM.PowerMgmt`` on ``/``\nwith propagate=1) without exposing the cluster-wide ACL table.",
         "operationId": "get_proxmox_permissions_api_v1_proxmox_permissions_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Oxblood-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Oxblood-Token"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -8403,6 +8493,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
           }
         },
         "summary": "List privileges the current Proxmox token inherits, by path",
@@ -8414,6 +8514,24 @@
     "/api/v1/proxmox/storage": {
       "get": {
         "operationId": "list_proxmox_storage_api_v1_proxmox_storage_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Oxblood-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Oxblood-Token"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -8426,6 +8544,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
           }
         },
         "summary": "List Proxmox storage pools",
@@ -8454,6 +8582,22 @@
               ],
               "description": "Restrict to this node (default: all nodes)",
               "title": "Node"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Oxblood-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Oxblood-Token"
             }
           }
         ],

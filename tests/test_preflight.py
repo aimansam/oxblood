@@ -181,6 +181,23 @@ def test_promox_not_configured_skips_pve_checks(monkeypatch, capsys):
     assert "skipped" in out
 
 
+def test_missing_sign_in_is_not_blamed_on_proxmox(monkeypatch, capsys):
+    def refused(r):
+        return httpx.Response(401, json={"detail": "sign in"})
+
+    handlers = {
+        "http://localhost:8000/healthz": _ok_health,
+        "http://localhost:8000/api/v1/proxmox/": refused,
+        "http://localhost:8000/api/v1/scenarios": refused,
+        "http://localhost:8000/metrics": _metrics,
+    }
+    assert _run_with_handlers(handlers, monkeypatch) == 1
+    out = capsys.readouterr().out
+    assert "needs an admin or leader sign-in" in out
+    assert "OXBLOOD_TOKEN" in out
+    assert "MockProxmoxAdapter" not in out
+
+
 # --- arg parsing -------------------------------------------------------
 
 

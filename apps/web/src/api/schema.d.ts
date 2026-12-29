@@ -6996,7 +6996,9 @@ export interface operations {
                 /** @description Filter by ugid (e.g. 'oxblood@pam'). Default: all entries. */
                 user?: string | null;
             };
-            header?: never;
+            header?: {
+                "X-Oxblood-Token"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -7027,7 +7029,9 @@ export interface operations {
     proxmox_health_api_v1_proxmox_health_get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Oxblood-Token"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -7042,6 +7046,15 @@ export interface operations {
                     "application/json": {
                         [key: string]: unknown;
                     };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -7049,7 +7062,9 @@ export interface operations {
     list_proxmox_nodes_api_v1_proxmox_nodes_get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Oxblood-Token"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -7064,6 +7079,15 @@ export interface operations {
                     "application/json": {
                         [key: string]: unknown;
                     };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -7071,7 +7095,9 @@ export interface operations {
     get_proxmox_permissions_api_v1_proxmox_permissions_get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Oxblood-Token"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -7088,12 +7114,23 @@ export interface operations {
                     };
                 };
             };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
         };
     };
     list_proxmox_storage_api_v1_proxmox_storage_get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Oxblood-Token"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -7108,6 +7145,15 @@ export interface operations {
                     "application/json": {
                         [key: string]: unknown;
                     };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -7118,7 +7164,9 @@ export interface operations {
                 /** @description Restrict to this node (default: all nodes) */
                 node?: string | null;
             };
-            header?: never;
+            header?: {
+                "X-Oxblood-Token"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
