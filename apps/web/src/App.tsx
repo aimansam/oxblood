@@ -9,6 +9,7 @@ import { InfrastructurePage } from '@/features/infrastructure/InfrastructurePage
 import { MissionControlPage } from '@/features/mission/MissionControlPage';
 import { ReportDetail, ReportsPage } from '@/features/reports/ReportsPage';
 import { ScoreboardPage } from '@/features/scoreboard/ScoreboardPage';
+import { ScoreboardScreen } from '@/features/scoreboard/ScoreboardScreen';
 import { SettingsPage } from '@/features/settings/SettingsPage';
 import { LoginPage } from '@/features/login/LoginPage';
 import { PlayersPage } from '@/features/players/PlayersPage';
@@ -32,6 +33,7 @@ export function App() {
           </Route>
         </Route>
         <Route element={<RequireOperator />}>
+          <Route path="scoreboard/screen" element={<ScoreboardScreen />} />
           <Route
             element={
               <WizardProvider>

@@ -1,19 +1,36 @@
 import { describe, expect, it } from 'vitest';
-import { scoreboardSummary } from './summary';
+import type { Drill } from '@/api/types';
+import { boardDrill, progress, sideTotals } from './summary';
 
-describe('scoreboardSummary', () => {
-  it('counts teams and their players in a team competition', () => {
-    expect(scoreboardSummary([{ members: 3 }, { members: 3 }], 0)).toBe('2 teams · 6 players');
+const drill = (id: number, status: string, actual_end_at: string | null = null) => ({ id, status, actual_end_at }) as unknown as Drill;
+
+describe('boardDrill', () => {
+  const list = [drill(6, 'scheduled'), drill(5, 'completed', '2026-12-01T10:00:00Z'), drill(4, 'completed', '2026-12-20T10:00:00Z'), drill(3, 'paused'), drill(2, 'active')];
+  it('prefers what runs, then the last result, then the next exercise', () => {
+    expect(boardDrill(list)?.id).toBe(2);
+    expect(boardDrill(list.slice(0, 4))?.id).toBe(3);
+    expect(boardDrill(list.slice(0, 3))?.id).toBe(4);
+    expect(boardDrill(list.slice(0, 1))?.id).toBe(6);
+    expect(boardDrill([])).toBeUndefined();
   });
-  it('uses singular forms', () => {
-    expect(scoreboardSummary([{ members: 1 }], 0)).toBe('1 team · 1 player');
+});
+
+describe('progress', () => {
+  const rounds = (...status: string[]) => status.map((s, i) => ({ name: `Round ${i + 1}`, status: s }));
+  it.each([
+    ['active', rounds('active', 'pending'), 'Round 1 of 2'],
+    ['active', rounds('pending', 'pending'), 'Round 1 has not started'],
+    ['paused', rounds('finished', 'pending'), 'Round 2 of 2 is next'],
+    ['active', rounds('finished', 'finished'), 'All rounds are played'],
+    ['active', [], ''],
+    ['scheduled', rounds('pending'), 'Not started yet'],
+    ['completed', rounds('finished'), 'Final result'],
+  ])('%s %j', (status, list, words) => {
+    expect(progress(status, list)).toBe(words);
   });
-  it('treats a missing member count as no players', () => {
-    expect(scoreboardSummary([{}, { members: null }], 0)).toBe('2 teams · 0 players');
-  });
-  it('falls back to scored participants without teams', () => {
-    expect(scoreboardSummary([], 0)).toBe('0 participants');
-    expect(scoreboardSummary([], 1)).toBe('1 participant');
-    expect(scoreboardSummary([], 4)).toBe('4 participants');
-  });
+});
+
+it('adds up the sides', () => {
+  const rows = [{ side: 'red', total_points: 100 }, { side: 'blue', total_points: 25 }, { side: 'red', total_points: 0 }, { side: null, total_points: 7 }];
+  expect(sideTotals(rows)).toEqual([{ side: 'red', players: 2, points: 100 }, { side: 'blue', players: 1, points: 25 }]);
 });

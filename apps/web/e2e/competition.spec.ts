@@ -97,6 +97,18 @@ test('a referee runs a two-team round and the scoreboard follows', async ({ page
   const alpha = (b: { teams: { name: string; total: number }[] }) => b.teams.find((t) => t.name === 'Alpha')?.total ?? 0;
   expect(alpha(player)).toBe(alpha(referee) - 40);
 
+  // The Scoreboard page and the big screen hold back the same points, until the referee asks for them.
+  const competition = page.url();
+  await page.goto(`/app/scoreboard/screen?drill=${drill}`);
+  await expect(page.getByRole('list', { name: 'Standings' }).getByRole('listitem').filter({ hasText: 'Alpha' })).toContainText(String(alpha(player)));
+  await expect(page.getByText(/The scoreboard is frozen/)).toBeVisible();
+  await page.getByRole('link', { name: 'Close the big screen' }).click();
+  const row = page.getByRole('row').filter({ hasText: 'Alpha' });
+  await expect(row).toContainText(String(alpha(player)));
+  await page.getByRole('button', { name: 'Show live points' }).click();
+  await expect(row).toContainText(String(alpha(referee)));
+  await page.goto(competition);
+
   // --- the exercise ends during the freeze: its round ends too, and everyone sees the final points
   await stopDrill(request, drill);
   live = 0;

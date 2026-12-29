@@ -35,7 +35,7 @@ export interface LiveAsset {
 export interface ExerciseClock {
   /** Time played when the server answered. Pauses do not count. */
   played_seconds: number;
-  limit_seconds: number | null;
+  limit_seconds?: number | null;
   running: boolean;
 }
 

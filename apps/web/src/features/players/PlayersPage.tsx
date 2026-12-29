@@ -8,12 +8,12 @@ import type { Drill } from '@/api/types';
 import { EmptyState } from '@/components/EmptyState';
 import { ErrorNote } from '@/components/ErrorNote';
 import { PageHeader } from '@/components/PageHeader';
-import { drillStatusTone } from '@/components/StatusChip';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Select } from '@/components/ui/field';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { ExerciseSelect } from '../exercises/ExerciseSelect';
 import { competitionApi, teamSides, useRounds, useTeams } from '../competition/api';
 import { useRoster } from '../teams/api';
 import { AccountsNotice, FinalRoster, finalRoster } from './AccountsNotice';
@@ -74,15 +74,8 @@ function ExercisePlayers() {
 
   return (
     <>
-      <div className="mb-6 max-w-md">
-        <Select aria-label="Exercise" value={selected?.id ?? ''} onChange={(e) => open(e.target.value)}>
-          {!selected && <option value="">Choose an exercise…</option>}
-          {list.map((d) => (
-            <option key={d.id} value={d.id}>
-              {d.title} #{d.id} · {drillStatusTone(d.status).label.toLowerCase()}
-            </option>
-          ))}
-        </Select>
+      <div className="mb-6">
+        <ExerciseSelect list={list} selected={selected} onPick={open} />
       </div>
       {elsewhere.map((e) => (
         <p key={e.id} role="status" className="mb-4 rounded-md border border-warning bg-warning/10 px-3 py-2">

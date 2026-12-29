@@ -1196,6 +1196,35 @@
         "title": "EnvironmentLockOut",
         "type": "object"
       },
+      "ExerciseClockOut": {
+        "properties": {
+          "limit_seconds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Limit Seconds"
+          },
+          "played_seconds": {
+            "title": "Played Seconds",
+            "type": "integer"
+          },
+          "running": {
+            "title": "Running",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "played_seconds",
+          "running"
+        ],
+        "title": "ExerciseClockOut",
+        "type": "object"
+      },
       "ExpectedBridge": {
         "properties": {
           "cidr": {
@@ -1630,6 +1659,17 @@
               }
             ],
             "title": "Rank"
+          },
+          "side": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Side"
           },
           "total_points": {
             "title": "Total Points",
@@ -3766,6 +3806,16 @@
       "ScoreboardOut": {
         "additionalProperties": true,
         "properties": {
+          "clock": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExerciseClockOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "frozen": {
             "title": "Frozen",
             "type": "boolean"
@@ -12878,7 +12928,7 @@
     },
     "/api/v2/drills/{drill_id}/scoreboard": {
       "get": {
-        "description": "Team standings. Players see the frozen view during a freeze; referees see everything.",
+        "description": "Team standings. Players see the frozen view during a freeze; referees see everything,\nor with ``as_player`` what the players see, for a screen in the room.",
         "operationId": "get_scoreboard_api_v2_drills__drill_id__scoreboard_get",
         "parameters": [
           {
@@ -12888,6 +12938,16 @@
             "schema": {
               "title": "Drill Id",
               "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "as_player",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "As Player",
+              "type": "boolean"
             }
           },
           {
@@ -14046,8 +14106,8 @@
     },
     "/api/v2/leaderboard": {
       "get": {
-        "description": "Get global leaderboard.",
-        "operationId": "get_global_leaderboard_api_v2_leaderboard_get",
+        "description": "Points over all exercises. Not for players: it covers exercises they were not in.",
+        "operationId": "get_global_leaderboard_endpoint_api_v2_leaderboard_get",
         "parameters": [
           {
             "in": "query",
@@ -14098,7 +14158,7 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Get Global Leaderboard",
+        "summary": "Get Global Leaderboard Endpoint",
         "tags": [
           "Submissions & Scoring v2"
         ]
@@ -14106,8 +14166,8 @@
     },
     "/api/v2/leaderboard/drill/{drill_id}": {
       "get": {
-        "description": "Get drill-specific leaderboard.",
-        "operationId": "get_drill_leaderboard_api_v2_leaderboard_drill__drill_id__get",
+        "description": "The players of one exercise by points. Referees also get names, sides and who has none yet.",
+        "operationId": "get_drill_leaderboard_endpoint_api_v2_leaderboard_drill__drill_id__get",
         "parameters": [
           {
             "in": "path",
@@ -14169,7 +14229,7 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Get Drill Leaderboard",
+        "summary": "Get Drill Leaderboard Endpoint",
         "tags": [
           "Submissions & Scoring v2"
         ]

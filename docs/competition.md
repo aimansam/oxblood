@@ -49,6 +49,10 @@ team attacks once and defends once; points from all rounds are added up.
 - After a round's **freeze time** (or **Freeze now**), players see the scoreboard as it was at that moment.
   Referees always see live points. Finishing the round reveals everything, and so does the end of the
   exercise, which finishes the running round.
+- **Scoreboard** in the menu shows the standings *as the players see them*, so during a freeze it shows the frozen
+  points to referees too. **Show live points** reveals the real ones until the next freeze. Use it on your own
+  screen only. **Big screen** opens the same standings in large type for a projector and never shows points
+  that are frozen. The Competition page always shows referees the live points.
 - Ties are broken by whichever team reached its score first. Teams without points share a place.
 - Starting and finishing a round is recorded in the exercise's timeline.
 

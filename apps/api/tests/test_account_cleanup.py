@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from datetime import UTC, datetime
 
 import pytest
 from app.core.auth import sign_token
@@ -18,13 +19,14 @@ from app.db.models_drill import (
     DrillTeam,
     FirstBlood,
     Score,
+    ScoreHistory,
     Submission,
 )
 from app.db.session import get_session
 from app.routers.drills_v2.participants import router
 from app.services.account_cleanup import final_roster, purge_exercise_accounts
 from app.services.drill_quality import build_quality_report
-from app.services.submission_service import get_leaderboard
+from app.services.submission_service import get_drill_leaderboard
 from app.services.teams import scoreboard
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -137,6 +139,7 @@ def test_finished_exercise_destroys_only_its_own_accounts_and_keeps_a_final_rost
             "username": "temp.red",
             "side": "red",
             "team": "Alpha",
+            "reached_at": None,  # points a team earned have no moment of their own
             "points": 120,
             "score": 0,
             "flags": 1,
@@ -224,7 +227,7 @@ async def _results(db, drill):
                 e["total_points"],
                 e["flags_captured"],
             )
-            for e in await get_leaderboard(db, drill.id)
+            for e in await get_drill_leaderboard(db, drill.id)
         ],
         "players": quality["players"],
         "teams": quality["team_scorecards"],
@@ -323,6 +326,44 @@ def test_a_later_pass_adds_to_the_final_roster(world):
             return [r["username"] for r in final_roster(drill)]
 
     assert run(go()) == ["first", "busy"]
+
+
+def test_a_destroyed_player_keeps_the_place_of_reaching_the_score_first(world):
+    _, maker = world
+
+    async def go():
+        async with maker() as db:
+            late = await _add_user(db, "late", role="blue", enrolled_in=[1])
+            early = await _add_user(db, "early", drill=1, enrolled_in=[1])
+            for user, minute in ((late, 30), (early, 5)):
+                db.add(Score(user_id=user.id, drill_id=1, total_points=100, flags_captured=1))
+                db.add(
+                    ScoreHistory(
+                        user_id=user.id,
+                        drill_id=1,
+                        action="flag_capture",
+                        points_change=100,
+                        previous_total=0,
+                        new_total=100,
+                        recorded_at=datetime(2026, 12, 1, 9, minute, tzinfo=UTC),
+                    )
+                )
+            drill = await db.get(Drill, 1)
+            drill.status = DrillStatus.COMPLETED
+            await db.commit()
+
+            async def board():
+                rows = await get_drill_leaderboard(db, 1, everyone=True)
+                return [(r["rank"], r["username"], r["side"]) for r in rows]
+
+            before = await board()
+            assert await purge_exercise_accounts(db, drill) == 1
+            db.expire_all()
+            return before, await board()
+
+    before, after = run(go())
+    assert before == [(1, "early", "red"), (2, "late", "blue")]
+    assert after == before
 
 
 def test_a_roster_saved_before_attempts_were_recorded_still_reads():

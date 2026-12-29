@@ -4,11 +4,10 @@ import type { Drill } from '@/api/types';
 import { EmptyState } from '@/components/EmptyState';
 import { ErrorNote } from '@/components/ErrorNote';
 import { PageHeader } from '@/components/PageHeader';
-import { drillStatusTone } from '@/components/StatusChip';
 import { Button } from '@/components/ui/button';
-import { Select } from '@/components/ui/field';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { ExerciseSelect } from '../exercises/ExerciseSelect';
 import { RefereeTab } from './RefereeTab';
 import { RoundsTab } from './RoundsTab';
 import { useTeams } from './api';
@@ -47,15 +46,7 @@ function Exercises() {
   return (
     <>
       <div className="mb-6 flex flex-wrap items-center gap-3">
-        <Select aria-label="Exercise" className="max-w-md" value={selected?.id ?? ''} onChange={(e) => open(e.target.value, tab)}>
-          {!selected && <option value="">Choose an exercise…</option>}
-          {list.map((d) => (
-            <option key={d.id} value={d.id}>
-              {d.title} #{d.id} · {drillStatusTone(d.status).label.toLowerCase()}
-              {team(d) ? '' : ' · no teams'}
-            </option>
-          ))}
-        </Select>
+        <ExerciseSelect list={list} selected={selected} onPick={(id) => open(id, tab)} note={(d) => (team(d) ? '' : ' · no teams')} />
         {selected && team(selected) && (
           <Button variant="outline" asChild>
             <Link to={`/players?drill=${selected.id}`}>Teams and players</Link>

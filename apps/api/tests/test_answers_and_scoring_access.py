@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+from datetime import UTC, datetime
 
 import pytest
 from app.core.auth import sign_token
@@ -17,6 +18,7 @@ from app.db.models_drill import (
     DrillParticipant,
     DrillStatus,
     Score,
+    ScoreHistory,
     Submission,
 )
 from app.db.session import get_sessionmaker
@@ -372,7 +374,53 @@ def test_players_read_their_own_results_and_their_drills_standings(world):
         for h in ({}, ben, lead)
     ]
     assert codes == [401, 403, 200]
-    assert client.get("/api/v2/leaderboard").status_code == 401
+    # Points over all exercises, also ones the player was not in: referees only.
+    codes = [client.get("/api/v2/leaderboard", headers=h).status_code for h in ({}, ben, lead)]
+    assert codes == [401, 403, 200]
+
+
+def test_referees_see_every_player_with_a_side_and_players_see_only_the_scores(world):
+    client, ids = world
+    submit(client, ids, auth("ana", "red"))
+    path = f"/api/v2/leaderboard/drill/{ids['drill']}"
+    rows = client.get(path, headers=auth("lead", "leader")).json()["leaderboard"]
+    assert [(r["rank"], r["username"], r["side"], r["flags_captured"]) for r in rows] == [
+        (1, "ana", "red", 1),
+        (2, "ben", "blue", 0),
+        (2, "cat", "red", 0),
+    ]
+    (row,) = client.get(path, headers=auth("ben", "blue")).json()["leaderboard"]
+    assert row["user_id"] == ids["ana"]
+    assert "username" not in row and "side" not in row
+
+
+def test_equal_points_go_to_whoever_reached_them_first(world):
+    client, ids = world
+
+    async def scores():
+        async with get_sessionmaker()() as db:
+            # ana gained her last points after cat; what gives no points does not count.
+            for name, minute, points in (("ana", 20, 100), ("cat", 10, 100), ("cat", 40, 0)):
+                db.add(
+                    ScoreHistory(
+                        user_id=ids[name],
+                        drill_id=ids["drill"],
+                        action="flag_capture",
+                        points_change=points,
+                        previous_total=0,
+                        new_total=100,
+                        recorded_at=datetime(2026, 12, 1, 9, minute, tzinfo=UTC),
+                    )
+                )
+            for name in ("ana", "cat"):
+                db.add(Score(user_id=ids[name], drill_id=ids["drill"], total_points=100))
+            await db.commit()
+
+    run(scores())
+    rows = client.get(
+        f"/api/v2/leaderboard/drill/{ids['drill']}", headers=auth("lead", "leader")
+    ).json()["leaderboard"]
+    assert [(r["rank"], r["username"]) for r in rows] == [(1, "cat"), (2, "ana"), (3, "ben")]
 
 
 def test_wrong_guesses_are_still_recorded(world):

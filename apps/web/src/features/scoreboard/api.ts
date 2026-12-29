@@ -1,26 +1,44 @@
 import { useQuery } from '@tanstack/react-query';
 import type { components } from '@/api/schema';
 import { api, unwrap } from '@/api/client';
+import { useScoreboard } from '../competition/api';
 
 export type Entry = components['schemas']['LeaderboardEntryOut'];
+export type PlayerRow = ReturnType<typeof rankEntries>[number];
 
-export const useLeaderboard = (drillId: number | null) =>
+/** Every player of an exercise by points, also the ones without any. */
+export const useLeaderboard = (drillId: number | null, enabled = true) =>
   useQuery({
     queryKey: ['leaderboard', drillId],
-    enabled: drillId !== null,
-    refetchInterval: 15_000,
-    queryFn: async () => {
-      const path = { params: { path: { drill_id: drillId as number } } };
-      const [board, roster] = await Promise.all([
-        api.GET('/api/v2/leaderboard/drill/{drill_id}', path).then(unwrap),
-        api.GET('/api/v2/drills/{drill_id}/participants', path).then(unwrap).catch(() => null),
-      ]);
-      const names = new Map((roster?.participants ?? []).map((p) => [Number(p.user_id), p.username || p.sub || ''] as [number, string]));
-      return rankEntries(board.leaderboard, names);
-    },
+    enabled: drillId !== null && enabled,
+    refetchInterval: 10_000,
+    queryFn: async () => rankEntries((await api.GET('/api/v2/leaderboard/drill/{drill_id}', { params: { path: { drill_id: drillId as number }, query: { limit: 500 } } }).then(unwrap)).leaderboard),
   });
 
-/** Entries in rank order with a display name (sent along when the account is gone); ties share the order the API returned. */
-export function rankEntries(entries: Entry[], names: Map<number, string>) {
-  return entries.map((e, i) => ({ ...e, rank: Number(e.rank || i + 1), name: e.username || names.get(Number(e.user_id)) || `User ${e.user_id}` }));
+export function rankEntries(entries: Entry[]) {
+  return entries.map((e, i) => ({ ...e, rank: Number(e.rank || i + 1), name: e.username || `User ${e.user_id}` }));
+}
+
+/** A place says nothing about a player without points or flags. */
+export const hasResult = (row: Pick<Entry, 'total_points' | 'flags_captured'>) => row.total_points !== 0 || row.flags_captured > 0;
+
+/** The standings as the players see them: per team in a competition, else per player. */
+export function useStandings(drillId: number) {
+  const board = useScoreboard(drillId, { asPlayer: true });
+  const free = board.data?.teams.length === 0;
+  const players = useLeaderboard(drillId, free);
+  const failed = board.isError ? board : free && players.isError ? players : null;
+  return {
+    board: board.data,
+    players: free ? players.data : undefined,
+    ready: Boolean(board.data && (!free || players.data)),
+    /** When the clock in `board` was read. */
+    readAt: board.dataUpdatedAt,
+    updatedAt: free ? Math.min(board.dataUpdatedAt, players.dataUpdatedAt) : board.dataUpdatedAt,
+    error: failed?.error ?? null,
+    retry: () => {
+      void board.refetch();
+      if (free) void players.refetch();
+    },
+  };
 }

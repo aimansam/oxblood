@@ -11,6 +11,7 @@ from datetime import UTC, datetime
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.db.models import User
 from app.db.models_drill import (
     Drill,
     DrillFlag,
@@ -23,7 +24,7 @@ from app.db.models_drill import (
     Submission,
     SubmissionStatus,
 )
-from app.services.account_cleanup import final_roster
+from app.services.account_cleanup import final_roster, score_reached_at
 
 # ============================================================================
 # Flag Submission & Validation
@@ -383,67 +384,104 @@ async def get_user_scores(db: AsyncSession, user_id: int) -> list[Score]:
     return list(result.scalars().all())
 
 
-async def get_leaderboard(
-    db: AsyncSession,
-    drill_id: int | None = None,
-    limit: int = 100,
+async def get_drill_leaderboard(
+    db: AsyncSession, drill_id: int, limit: int = 100, *, everyone: bool = False
 ) -> list[dict]:
-    """Get leaderboard with user details."""
-    if drill_id:
-        # Drill-specific leaderboard
-        result = await db.execute(
-            select(Score)
-            .where(Score.drill_id == drill_id)
-            .order_by(Score.total_points.desc())
-            .limit(limit)
-        )
-        leaderboard: list[dict] = [
-            {
-                "user_id": score.user_id,
-                "total_points": score.total_points,
-                "flags_captured": score.flags_captured,
-                "completion_time_seconds": score.completion_time_seconds,
-            }
-            for score in result.scalars().all()
-        ]
-        # Players whose accounts were destroyed after the exercise keep their place.
-        leaderboard += [
-            {
-                "user_id": row["user_id"],
-                "username": row["username"],
-                "total_points": row["score"],
-                "flags_captured": row["flags"],
-            }
-            for row in final_roster(await db.get(Drill, drill_id))
-            if row["score"] or row["flags"]
-        ]
-        leaderboard.sort(key=lambda entry: -entry["total_points"])
-        return [{"rank": rank, **entry} for rank, entry in enumerate(leaderboard[:limit], 1)]
-    else:
-        # Global leaderboard - aggregate all scores
-        result = await db.execute(
-            select(
-                Score.user_id,
-                func.sum(Score.total_points).label("total_points"),
-                func.sum(Score.flags_captured).label("total_flags"),
-            )
-            .group_by(Score.user_id)
-            .order_by(func.sum(Score.total_points).desc())
-            .limit(limit)
-        )
-        rows = result.all()
+    """The players of one exercise by points. Equal points: whoever reached them first is ahead.
 
-        leaderboard = []
-        for rank, row in enumerate(rows, 1):
-            leaderboard.append(
-                {
-                    "rank": rank,
-                    "user_id": row.user_id,
-                    "total_points": int(row.total_points or 0),
-                    "flags_captured": int(row.total_flags or 0),
-                }
+    ``everyone`` is for referees: it names the players, says which side they are on and adds the
+    enrolled ones without a result.
+    """
+    reached = await score_reached_at(db, drill_id)
+    scores = (await db.execute(select(Score).where(Score.drill_id == drill_id))).scalars().all()
+    rows: list[dict] = [
+        {
+            "user_id": score.user_id,
+            "total_points": score.total_points,
+            "flags_captured": score.flags_captured,
+            "completion_time_seconds": score.completion_time_seconds,
+        }
+        for score in scores
+    ]
+    # Players whose accounts were destroyed after the exercise keep their place.
+    for gone in final_roster(await db.get(Drill, drill_id)):
+        if not (everyone or gone["score"] or gone["flags"]):
+            continue
+        if gone["reached_at"]:
+            reached[gone["user_id"]] = gone["reached_at"]
+        rows.append(
+            {
+                "user_id": gone["user_id"],
+                "username": gone["username"],
+                "total_points": gone["score"],
+                "flags_captured": gone["flags"],
+                **({"side": _side(gone["side"])} if everyone else {}),
+            }
+        )
+    if everyone:
+        enrolled = {
+            user_id: (role, str(status or "").lower())
+            for user_id, role, status in await db.execute(
+                select(
+                    DrillParticipant.user_id, DrillParticipant.role, DrillParticipant.status
+                ).where(DrillParticipant.drill_id == drill_id)
             )
-        return leaderboard
+        }
+        known = {row["user_id"] for row in rows}
+        rows += [
+            {"user_id": user_id, "total_points": 0, "flags_captured": 0}
+            for user_id, (_, status) in enrolled.items()
+            if user_id not in known and status not in {"removed", "left"}
+        ]
+        unnamed = [row for row in rows if "username" not in row]
+        ids = {row["user_id"] for row in unnamed}
+        names = {
+            user_id: sub
+            for user_id, sub in await db.execute(select(User.id, User.sub).where(User.id.in_(ids)))
+        }
+        for row in unnamed:
+            row["username"] = names.get(row["user_id"])
+            row["side"] = _side(enrolled.get(row["user_id"], (None, ""))[0])
+
+    never = datetime.max.replace(tzinfo=UTC)
+
+    def result(row: dict) -> tuple:
+        return (-row["total_points"], reached.get(row["user_id"], never), -row["flags_captured"])
+
+    rows.sort(key=lambda row: (*result(row), row.get("username") or ""))
+    for place, row in enumerate(rows, 1):
+        # The same result shares a place, such as everyone without points.
+        before = rows[place - 2] if place > 1 else None
+        row["rank"] = before["rank"] if before and result(before) == result(row) else place
+    return rows[:limit]
+
+
+def _side(role: str | None) -> str | None:
+    side = str(role or "").lower()
+    return side if side in {"red", "blue"} else None
+
+
+async def get_global_leaderboard(db: AsyncSession, limit: int = 100) -> list[dict]:
+    """Everyone's points over all exercises."""
+    result = await db.execute(
+        select(
+            Score.user_id,
+            func.sum(Score.total_points).label("total_points"),
+            func.sum(Score.flags_captured).label("total_flags"),
+        )
+        .group_by(Score.user_id)
+        .order_by(func.sum(Score.total_points).desc())
+        .limit(limit)
+    )
+    return [
+        {
+            "rank": rank,
+            "user_id": row.user_id,
+            "total_points": int(row.total_points or 0),
+            "flags_captured": int(row.total_flags or 0),
+        }
+        for rank, row in enumerate(result.all(), 1)
+    ]
 
 
 async def get_score_history(

@@ -154,7 +154,7 @@ it('shows points from outside the rounds, and no place for a team without points
   show('/competition?drill=3&tab=referee');
   expect(await screen.findByRole('columnheader', { name: 'Other' })).toBeInTheDocument();
   const cells = (name: RegExp) => within(screen.getByRole('row', { name })).getAllByRole('cell').map((c) => c.textContent);
-  expect(cells(/Alpha/)).toEqual(['1', 'Alpha1 player', '30', '0', '10', '40']);
+  expect(cells(/Alpha/)).toEqual(['1', 'Alpha1 playerR1 30 · R2 0 · Other 10', '30', '0', '10', '40']);
   expect(cells(/Bravo/)[0]).toBe('–');
 });
 

@@ -1,19 +1,14 @@
-import { describe, expect, it } from 'vitest';
-import { rankEntries } from './api';
+import { expect, it } from 'vitest';
+import { hasResult, rankEntries } from './api';
 
-describe('rankEntries', () => {
-  it('names participants from the roster and falls back to the id', () => {
-    const rows = rankEntries(
-      [{ user_id: 1, total_points: 50, flags_captured: 2 }, { user_id: 9, total_points: 10, flags_captured: 1 }],
-      new Map([[1, 'ana']]),
-    );
-    expect(rows.map((r) => r.name)).toEqual(['ana', 'User 9']);
-  });
-  it('keeps the name of a player whose account was destroyed', () => {
-    expect(rankEntries([{ user_id: 4, username: 'omar', total_points: 100, flags_captured: 1 }], new Map())[0].name).toBe('omar');
-  });
-  it('uses the API rank when given, else the position', () => {
-    const rows = rankEntries([{ rank: 3, user_id: 1, total_points: 1, flags_captured: 0 }, { user_id: 2, total_points: 0, flags_captured: 0 }], new Map());
-    expect(rows.map((r) => r.rank)).toEqual([3, 2]);
-  });
+it('uses the rank and name of the server, else the position and the id', () => {
+  const rows = rankEntries([
+    { rank: 3, user_id: 1, username: 'ana', side: 'red', total_points: 1, flags_captured: 0 },
+    { user_id: 2, total_points: 0, flags_captured: 0 },
+  ]);
+  expect(rows.map((r) => [r.rank, r.name])).toEqual([[3, 'ana'], [2, 'User 2']]);
+});
+
+it('counts a flag without points as a result', () => {
+  expect([{ total_points: 0, flags_captured: 1 }, { total_points: 5, flags_captured: 0 }, { total_points: 0, flags_captured: 0 }].map(hasResult)).toEqual([true, true, false]);
 });

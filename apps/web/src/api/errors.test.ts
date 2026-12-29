@@ -29,6 +29,11 @@ describe('errorText', () => {
   });
 });
 
+it('says plainly that there was no answer at all', () => {
+  expect(errorText(new TypeError('Failed to fetch'))).toBe('The server could not be reached.');
+  expect(errorText(new TypeError('x is not a function'))).toBe('x is not a function');
+});
+
 describe('busyDrillId', () => {
   it('names the exercise that holds the range, and nothing else', () => {
     expect(busyDrillId(new ApiError(409, { detail: { code: 'environment_busy', message: 'x', drill_id: 7 } }))).toBe(7);

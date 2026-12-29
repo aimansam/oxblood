@@ -25,7 +25,7 @@ from app.services import matches
 from app.services import teams as svc
 from app.services.drill_quality import build_quality_report
 from app.services.drill_service import get_drill
-from app.services.exercise_clock import seconds_between, time_is_up
+from app.services.exercise_clock import exercise_clock, seconds_between, time_is_up
 from app.services.flag_rotation import rotate_round_flags
 
 from .access import _get_runner, _is_operator, _require_viewer
@@ -569,13 +569,16 @@ async def freeze_round(
 )
 async def get_scoreboard(
     drill_id: int,
+    as_player: bool = False,
     db: AsyncSession = Depends(get_session),
     token: TokenData | None = Depends(current_token),
 ):
-    """Team standings. Players see the frozen view during a freeze; referees see everything."""
-    await _drill_or_404(db, drill_id)
+    """Team standings. Players see the frozen view during a freeze; referees see everything,
+    or with ``as_player`` what the players see, for a screen in the room."""
+    drill = await _drill_or_404(db, drill_id)
     await _require_viewer(db, drill_id, token)
-    return await svc.scoreboard(db, drill_id, privileged=_is_operator(token))
+    board = await svc.scoreboard(db, drill_id, privileged=_is_operator(token) and not as_player)
+    return {**board, "clock": await exercise_clock(db, drill)}
 
 
 @router.get("/{drill_id}/score-events")

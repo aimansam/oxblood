@@ -23,10 +23,11 @@ from app.services.drill_service import get_drill, record_drill_event
 from app.services.exercise_clock import require_live
 from app.services.submission_service import (
     get_drill_first_bloods,
+    get_drill_leaderboard,
     get_drill_scores,
     get_drill_stats,
     get_flag_submission,
-    get_leaderboard,
+    get_global_leaderboard,
     get_score_history,
     get_submission,
     get_user_first_bloods,
@@ -388,13 +389,13 @@ async def get_user_scores_endpoint(
     }
 
 
-@router.get("/leaderboard", dependencies=[Depends(_any_role)])
-async def get_global_leaderboard(
+@router.get("/leaderboard", dependencies=[Depends(_operator)])
+async def get_global_leaderboard_endpoint(
     limit: int = Query(100, ge=1, le=500),
     session: AsyncSession = Depends(get_session),
 ):
-    """Get global leaderboard."""
-    leaderboard = await get_leaderboard(session, drill_id=None, limit=limit)
+    """Points over all exercises. Not for players: it covers exercises they were not in."""
+    leaderboard = await get_global_leaderboard(session, limit)
     return {
         "leaderboard": leaderboard,
         "count": len(leaderboard),
@@ -406,8 +407,10 @@ class LeaderboardEntryOut(BaseModel):
 
     rank: int | None = None
     user_id: int
-    # Only for a player whose account was destroyed after the exercise.
+    # For referees, and for a player whose account was destroyed after the exercise.
     username: str | None = None
+    # For referees: "red" or "blue".
+    side: str | None = None
     total_points: int
     flags_captured: int
     completion_time_seconds: int | None = None
@@ -424,13 +427,16 @@ class LeaderboardOut(BaseModel):
     response_model=LeaderboardOut,
     response_model_exclude_unset=True,
 )
-async def get_drill_leaderboard(
+async def get_drill_leaderboard_endpoint(
     drill_id: int,
     limit: int = Query(100, ge=1, le=500),
     session: AsyncSession = Depends(get_session),
+    token: TokenData | None = Depends(current_token),
 ):
-    """Get drill-specific leaderboard."""
-    leaderboard = await get_leaderboard(session, drill_id=drill_id, limit=limit)
+    """The players of one exercise by points. Referees also get names, sides and who has none yet."""
+    leaderboard = await get_drill_leaderboard(
+        session, drill_id, limit, everyone=_is_operator(token)
+    )
     return {
         "leaderboard": leaderboard,
         "count": len(leaderboard),

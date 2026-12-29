@@ -339,10 +339,17 @@ class ScoreboardPlayerOut(BaseModel):
     total: int
 
 
+class ExerciseClockOut(BaseModel):
+    played_seconds: int  # without the pauses
+    limit_seconds: int | None = None
+    running: bool
+
+
 class ScoreboardOut(BaseModel):
     model_config = ConfigDict(extra="allow")
 
     frozen: bool
+    clock: ExerciseClockOut | None = None  # None: not started
     rounds: list[dict[str, Any]] = []
     teams: list[ScoreboardTeamOut]
     players: list[ScoreboardPlayerOut] = []

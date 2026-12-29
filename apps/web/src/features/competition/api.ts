@@ -92,13 +92,16 @@ export const useRangeReset = (drillId: number | null) =>
     select: (data) => (data.range_reset ?? null) as RangeReset | null,
   });
 
-/** Polled: the board is the thing everyone watches during a round. */
-export const useScoreboard = (drillId: number | null) =>
+/**
+ * Polled: the board is the thing everyone watches during a round.
+ * `asPlayer`: what the players see, so a freeze also holds for a referee.
+ */
+export const useScoreboard = (drillId: number | null, { asPlayer = false, enabled = true } = {}) =>
   useQuery({
-    queryKey: ['scoreboard', drillId],
-    enabled: drillId !== null,
+    queryKey: ['scoreboard', drillId, ...(asPlayer ? ['as-player'] : [])],
+    enabled: drillId !== null && enabled,
     refetchInterval: 5_000,
-    queryFn: async () => api.GET('/api/v2/drills/{drill_id}/scoreboard', { params: { path: { drill_id: drillId as number } } }).then(unwrap),
+    queryFn: async () => api.GET('/api/v2/drills/{drill_id}/scoreboard', { params: { path: { drill_id: drillId as number }, query: asPlayer ? { as_player: true } : {} } }).then(unwrap),
   });
 
 export const useMyTeam = (drillId: number | null) =>

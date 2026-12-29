@@ -419,3 +419,37 @@ def test_a_planting_that_breaks_off_is_reported(flags, monkeypatch):
         return (await db.get(Drill, 1)).environment_config["flag_rotation"]
 
     assert "bad scenario" in in_db(saved)["detail"]
+
+
+def test_a_referee_can_ask_for_the_board_as_the_players_see_it(world):
+    client, in_db = world
+    drill_is(in_db, DrillStatus.ACTIVE)
+    assert client.get(f"{BASE}/scoreboard").json()["clock"] is None  # never started
+
+    async def started(db):
+        (await db.get(Drill, 1)).actual_start_at = datetime.now(UTC) - timedelta(minutes=10)
+
+    in_db(started)
+    assert client.post(f"{BASE}/rounds/1/start").status_code == 200
+    team = client.get(f"{BASE}/teams").json()["teams"][0]["id"]
+
+    def award(points):
+        body = {"team_id": team, "points": points, "reason": "report", "kind": "award"}
+        assert client.post(f"{BASE}/score-events", json=body).status_code == 201
+
+    def board(headers=None, **params):
+        got = client.get(f"{BASE}/scoreboard", params=params, headers=headers).json()
+        return got["frozen"], next(t["total"] for t in got["teams"] if t["team_id"] == team)
+
+    award(40)
+    freeze = {"freeze_at": datetime.now(UTC).isoformat()}
+    assert client.put(f"{BASE}/rounds/1/freeze", json=freeze).status_code == 200
+    award(100)
+    assert board() == (False, 140)
+    assert board(as_player=True) == (True, 40) == board(ana())
+    assert board(ana(), as_player=False) == (True, 40)  # a player cannot ask for more
+    clock = client.get(f"{BASE}/scoreboard").json()["clock"]
+    assert clock["running"] is True and 600 <= clock["played_seconds"] < 660
+
+    assert client.post(f"{BASE}/rounds/1/finish").status_code == 200
+    assert board(as_player=True) == (False, 140)

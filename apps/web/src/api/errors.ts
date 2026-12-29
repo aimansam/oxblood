@@ -42,6 +42,8 @@ export class ApiError extends Error {
 /** The reason alone, without the "API error: 409" in front, for messages people read. */
 export function errorText(err: unknown, fallback = 'Request failed'): string {
   if (!(err instanceof Error)) return fallback;
+  // What Chrome, Firefox and Safari say when there was no answer at all.
+  if (/^(Failed to fetch|NetworkError when|Load failed)/.test(err.message)) return 'The server could not be reached.';
   const reason = err.message.replace(/^API error: \d+ ?/, '');
   if (reason) return reason;
   return err instanceof ApiError && err.status >= 500 ? 'The server had a problem. Try again in a moment.' : fallback;

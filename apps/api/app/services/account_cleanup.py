@@ -14,6 +14,7 @@ the exercise first. The leaderboard, the scoreboard and the report read it, so r
 from __future__ import annotations
 
 import logging
+from datetime import datetime
 from typing import Any
 
 from sqlalchemy import delete, func, select, update
@@ -30,6 +31,7 @@ from app.db.models_drill import (
     DrillTeam,
     FirstBlood,
     Score,
+    ScoreHistory,
     Submission,
 )
 
@@ -65,9 +67,20 @@ def final_roster(drill: Drill | None) -> list[dict[str, Any]]:
             "wrong": int(row.get("wrong") or 0),
             # Older rosters did not record attempts, so silence cannot be told from them.
             "attempts_known": "correct" in row,
+            "reached_at": datetime.fromisoformat(at) if (at := row.get("reached_at")) else None,
         }
         for number, row in enumerate(saved, start=1)
     ]
+
+
+async def score_reached_at(db: AsyncSession, drill_id: int) -> dict[int, datetime]:
+    """When each player last gained points of their own, which decides between equal scores."""
+    rows = await db.execute(
+        select(ScoreHistory.user_id, func.max(ScoreHistory.recorded_at))
+        .where(ScoreHistory.drill_id == drill_id, ScoreHistory.points_change > 0)
+        .group_by(ScoreHistory.user_id)
+    )
+    return {user_id: at for user_id, at in rows}
 
 
 async def player_results(db: AsyncSession, drill_id: int) -> dict[int, dict[str, int]]:
@@ -173,6 +186,7 @@ async def _save_results(db: AsyncSession, drill: Drill, users: list[User]) -> No
         ).all()
     }
     results = await player_results(db, drill.id)
+    reached = await score_reached_at(db, drill.id)
     env = dict(drill.environment_config or {})
     # Added to what is there: an account that was busy elsewhere is destroyed in a later pass.
     env["final_roster"] = [
@@ -183,6 +197,7 @@ async def _save_results(db: AsyncSession, drill: Drill, users: list[User]) -> No
                 "username": u.sub,
                 "side": places[u.id][0] if u.id in places else u.role,
                 "team": places[u.id][1] if u.id in places else None,
+                "reached_at": reached[u.id].isoformat() if u.id in reached else None,
                 **results.get(u.id, NO_RESULT),
             }
             for u in users

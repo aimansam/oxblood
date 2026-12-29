@@ -12,7 +12,7 @@ import { formatWhen } from '@/lib/utils';
 import { ScoreboardView } from '../competition/ScoreboardView';
 import { useScoreboard } from '../competition/api';
 import { filterDrills } from '../exercises/filter';
-import { useLeaderboard } from '../scoreboard/api';
+import { hasResult, useLeaderboard } from '../scoreboard/api';
 import { useQuality, useTimeline } from './api';
 import { durationText, keyEvents, playedSeconds } from './summary';
 
@@ -62,7 +62,7 @@ export function ReportDetail() {
 
   const events = keyEvents(timeline.data ?? []);
   const competing = (teams.data?.teams.length ?? 0) > 0;
-  const rows = players.data ?? [];
+  const rows = (players.data ?? []).filter(hasResult);
   const played = quality.data?.drill?.duration_s ?? playedSeconds(drill.actual_start_at, drill.actual_end_at);
   const notes = quality.data?.observations ?? [];
 

@@ -2641,7 +2641,8 @@ export interface paths {
         };
         /**
          * Get Scoreboard
-         * @description Team standings. Players see the frozen view during a freeze; referees see everything.
+         * @description Team standings. Players see the frozen view during a freeze; referees see everything,
+         *     or with ``as_player`` what the players see, for a screen in the room.
          */
         get: operations["get_scoreboard_api_v2_drills__drill_id__scoreboard_get"];
         put?: never;
@@ -2918,10 +2919,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get Global Leaderboard
-         * @description Get global leaderboard.
+         * Get Global Leaderboard Endpoint
+         * @description Points over all exercises. Not for players: it covers exercises they were not in.
          */
-        get: operations["get_global_leaderboard_api_v2_leaderboard_get"];
+        get: operations["get_global_leaderboard_endpoint_api_v2_leaderboard_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2938,10 +2939,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get Drill Leaderboard
-         * @description Get drill-specific leaderboard.
+         * Get Drill Leaderboard Endpoint
+         * @description The players of one exercise by points. Referees also get names, sides and who has none yet.
          */
-        get: operations["get_drill_leaderboard_api_v2_leaderboard_drill__drill_id__get"];
+        get: operations["get_drill_leaderboard_endpoint_api_v2_leaderboard_drill__drill_id__get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3587,6 +3588,15 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
+        /** ExerciseClockOut */
+        ExerciseClockOut: {
+            /** Limit Seconds */
+            limit_seconds?: number | null;
+            /** Played Seconds */
+            played_seconds: number;
+            /** Running */
+            running: boolean;
+        };
         /** ExpectedBridge */
         ExpectedBridge: {
             /** Cidr */
@@ -3782,6 +3792,8 @@ export interface components {
             flags_captured: number;
             /** Rank */
             rank?: number | null;
+            /** Side */
+            side?: string | null;
             /** Total Points */
             total_points: number;
             /** User Id */
@@ -4507,6 +4519,7 @@ export interface components {
         };
         /** ScoreboardOut */
         ScoreboardOut: {
+            clock?: components["schemas"]["ExerciseClockOut"] | null;
             /** Frozen */
             frozen: boolean;
             /**
@@ -9532,7 +9545,9 @@ export interface operations {
     };
     get_scoreboard_api_v2_drills__drill_id__scoreboard_get: {
         parameters: {
-            query?: never;
+            query?: {
+                as_player?: boolean;
+            };
             header?: {
                 "X-Oxblood-Token"?: string | null;
             };
@@ -10154,7 +10169,7 @@ export interface operations {
             };
         };
     };
-    get_global_leaderboard_api_v2_leaderboard_get: {
+    get_global_leaderboard_endpoint_api_v2_leaderboard_get: {
         parameters: {
             query?: {
                 limit?: number;
@@ -10187,7 +10202,7 @@ export interface operations {
             };
         };
     };
-    get_drill_leaderboard_api_v2_leaderboard_drill__drill_id__get: {
+    get_drill_leaderboard_endpoint_api_v2_leaderboard_drill__drill_id__get: {
         parameters: {
             query?: {
                 limit?: number;
