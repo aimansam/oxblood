@@ -3,7 +3,8 @@
 A pasted list of names or a test-player button creates an account *for* an
 exercise and marks it (``users.created_for_drill_id``). When the exercise ends and its VMs are gone,
 those accounts have no further use, so they are deleted. Accounts that existed before (picked from the
-list) are never touched, and neither is any account enrolled in another live exercise.
+list) are never touched. An account made for one exercise and also playing in another live one waits:
+it goes with that other exercise, and its results are saved on every exercise it played in.
 
 Deleting a user cascades to their submissions and per-player scores. The team ledger survives (its
 player link is set to null), and a final roster (who, side, team, points, flags, attempts) is saved on
@@ -130,11 +131,90 @@ async def exercise_accounts(db: AsyncSession, drill_id: int) -> list[User]:
     return list(rows.scalars().all())
 
 
+def _is_over(drill: Drill) -> bool:
+    """Ended with no machines left, so its own cleanup has already passed over its accounts."""
+    env = drill.environment_config or {}
+    cleaned = not env.get("provision_run_id") or env.get("cleanup_status") == "stopped"
+    return drill.status not in _LIVE and cleaned
+
+
+async def _accounts_left_behind(db: AsyncSession, drill: Drill) -> list[User]:
+    """Players here whose own exercise ended earlier and spared them because this one still ran."""
+    rows = await db.execute(
+        select(User, Drill)
+        .join(DrillParticipant, DrillParticipant.user_id == User.id)
+        .join(Drill, Drill.id == User.created_for_drill_id)
+        .where(
+            DrillParticipant.drill_id == drill.id,
+            Drill.id != drill.id,
+            User.role.in_(["red", "blue"]),
+        )
+    )
+    return [
+        user
+        for user, origin in rows.all()
+        if _is_over(origin) and not exercise_accounts_are_kept(origin)
+    ]
+
+
+async def _save_results(db: AsyncSession, drill: Drill, users: list[User]) -> None:
+    """Write what these players did into the exercise's final roster, before their rows go."""
+    places = {
+        user_id: (side, team)
+        for user_id, side, team in (
+            await db.execute(
+                select(DrillParticipant.user_id, DrillParticipant.role, DrillTeam.name)
+                .outerjoin(DrillTeam, DrillTeam.id == DrillParticipant.drill_team_id)
+                .where(
+                    DrillParticipant.drill_id == drill.id,
+                    DrillParticipant.user_id.in_([u.id for u in users]),
+                )
+            )
+        ).all()
+    }
+    results = await player_results(db, drill.id)
+    env = dict(drill.environment_config or {})
+    # Added to what is there: an account that was busy elsewhere is destroyed in a later pass.
+    env["final_roster"] = [
+        *(env.get("final_roster") or []),
+        *(
+            {
+                "user_id": u.id,
+                "username": u.sub,
+                "side": places[u.id][0] if u.id in places else u.role,
+                "team": places[u.id][1] if u.id in places else None,
+                **results.get(u.id, NO_RESULT),
+            }
+            for u in users
+        ),
+    ]
+    drill.environment_config = env
+
+
+async def _other_exercises(
+    db: AsyncSession, drill_id: int, user_ids: list[int]
+) -> dict[int, set[int]]:
+    """Every other exercise these players took part in or scored in: exercise id -> player ids."""
+    found: dict[int, set[int]] = {}
+    for table in (DrillParticipant, Score, DrillScoreEvent, Submission):
+        for other, user_id in await db.execute(
+            select(table.drill_id, table.user_id)
+            .where(
+                table.user_id.in_(user_ids),
+                table.drill_id != drill_id,
+            )
+            .distinct()
+        ):
+            if other is not None and user_id is not None:
+                found.setdefault(other, set()).add(user_id)
+    return found
+
+
 async def purge_exercise_accounts(db: AsyncSession, drill: Drill) -> int:
     """Delete this exercise's temporary accounts. Returns how many were destroyed."""
     if exercise_accounts_are_kept(drill):
         return 0
-    users = await exercise_accounts(db, drill.id)
+    users = [*await exercise_accounts(db, drill.id), *await _accounts_left_behind(db, drill)]
     if not users:
         return 0
     ids = [u.id for u in users]
@@ -160,35 +240,11 @@ async def purge_exercise_accounts(db: AsyncSession, drill: Drill) -> int:
         return 0
     doomed_ids = [u.id for u in doomed]
 
-    team_of = {
-        user_id: name
-        for user_id, name in (
-            await db.execute(
-                select(DrillParticipant.user_id, DrillTeam.name)
-                .join(DrillTeam, DrillTeam.id == DrillParticipant.drill_team_id)
-                .where(
-                    DrillParticipant.drill_id == drill.id, DrillParticipant.user_id.in_(doomed_ids)
-                )
-            )
-        ).all()
-    }
-    results = await player_results(db, drill.id)
-    env = dict(drill.environment_config or {})
-    # Added to what is there: an account that was busy elsewhere is destroyed in a later pass.
-    env["final_roster"] = [
-        *(env.get("final_roster") or []),
-        *(
-            {
-                "user_id": u.id,
-                "username": u.sub,
-                "side": u.role,
-                "team": team_of.get(u.id),
-                **results.get(u.id, NO_RESULT),
-            }
-            for u in doomed
-        ),
-    ]
-    drill.environment_config = env
+    await _save_results(db, drill, doomed)
+    for other_id, players in (await _other_exercises(db, drill.id, doomed_ids)).items():
+        other = await db.get(Drill, other_id)
+        if other is not None:
+            await _save_results(db, other, [u for u in doomed if u.id in players])
 
     # Be explicit about what hangs off the account, so it does not depend on the database cascading.
     await db.execute(

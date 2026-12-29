@@ -444,8 +444,9 @@ async def add_participant(
     current_count = await db.scalar(
         select(func.count(DrillParticipant.id)).where(DrillParticipant.drill_id == drill_id)
     )
-    if int(current_count or 0) >= (drill.max_participants or 10):
-        raise ValueError("This drill has reached its 10-participant limit")
+    seats = drill.max_participants or 10
+    if int(current_count or 0) >= seats:
+        raise ValueError(f"All {seats} seats are taken.")
     # Check if already a participant
     existing = await db.execute(
         select(DrillParticipant).where(

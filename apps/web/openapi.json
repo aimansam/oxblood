@@ -310,6 +310,11 @@
           "sub": {
             "title": "Sub",
             "type": "string"
+          },
+          "temporary": {
+            "default": false,
+            "title": "Temporary",
+            "type": "boolean"
           }
         },
         "required": [
@@ -1770,6 +1775,24 @@
           }
         },
         "title": "MyTeamOut",
+        "type": "object"
+      },
+      "NewPasswordOut": {
+        "properties": {
+          "password": {
+            "title": "Password",
+            "type": "string"
+          },
+          "username": {
+            "title": "Username",
+            "type": "string"
+          }
+        },
+        "required": [
+          "username",
+          "password"
+        ],
+        "title": "NewPasswordOut",
         "type": "object"
       },
       "ObjectiveCreate": {
@@ -12564,6 +12587,61 @@
       }
     },
     "/api/v2/drills/{drill_id}/teams": {
+      "delete": {
+        "description": "Go back to plain Red against Blue. Only before the exercise starts; players stay enrolled.",
+        "operationId": "delete_teams_api_v2_drills__drill_id__teams_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "drill_id",
+            "required": true,
+            "schema": {
+              "title": "Drill Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Oxblood-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Oxblood-Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Teams",
+        "tags": [
+          "Drills v2"
+        ]
+      },
       "get": {
         "operationId": "get_teams_api_v2_drills__drill_id__teams_get",
         "parameters": [
@@ -13365,6 +13443,65 @@
           }
         },
         "summary": "Every Red and Blue account with its exercises (operators and admins)",
+        "tags": [
+          "Players"
+        ]
+      }
+    },
+    "/api/v2/players/{user_id}/password": {
+      "post": {
+        "description": "For a player who forgot theirs. Red and Blue accounts only: operators and admins ask an admin.\n\nThe player has to choose their own password at the next sign-in.",
+        "operationId": "new_password_api_v2_players__user_id__password_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "title": "User Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Oxblood-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Oxblood-Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NewPasswordOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Give a player a new password, shown once",
         "tags": [
           "Players"
         ]

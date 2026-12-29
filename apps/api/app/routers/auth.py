@@ -143,6 +143,11 @@ async def _increment_login_limit(sub: str) -> None:
     memory_store.counters.incr(_login_bucket_key(sub), _LOGIN_WINDOW_SECONDS)
 
 
+def forget_failed_logins(sub: str) -> None:
+    """A new password was handed out: the attempts with the forgotten one no longer count."""
+    memory_store.counters.forget(_login_bucket_key(sub))
+
+
 # --- token TTL --------------------------------------------------------------
 
 

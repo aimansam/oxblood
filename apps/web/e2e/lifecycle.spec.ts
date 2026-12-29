@@ -236,7 +236,7 @@ test('a team competition is set up in the wizard, players join while the range b
   await expect(dialog.getByText('About 2 players each')).toBeVisible(); // 4 teams is the default; 8 seats
   await expect(dialog.locator('option:disabled')).toContainText('not possible for this scenario');
   await expect(dialog.getByText(/OPNsense/)).toBeVisible();
-  await expect(dialog.getByText(/Destroy the accounts made for this exercise/)).toBeVisible();
+  await expect(dialog.getByText(/Delete the accounts made for this exercise/)).toBeVisible();
   await dialog.getByRole('button', { name: 'Next' }).click();
   await dialog.getByRole('button', { name: 'Next' }).click(); // Setup -> Snapshots
   await dialog.getByRole('button', { name: 'Prepare range' }).click();

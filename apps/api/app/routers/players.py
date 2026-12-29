@@ -5,15 +5,17 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.auth import Role, TokenData, require_role
-from app.db.models import User
+from app.db.models import AuditAction, AuditLog, User
 from app.db.models_drill import Drill, DrillParticipant, DrillTeam
 from app.db.session import get_session
+from app.routers.auth import forget_failed_logins
+from app.services.users import generate_password, set_password
 
 router = APIRouter()
 
@@ -89,3 +91,42 @@ async def list_players(
             for u in users
         ]
     )
+
+
+class NewPasswordOut(BaseModel):
+    username: str
+    password: str
+
+
+@router.post("/{user_id}/password", summary="Give a player a new password, shown once")
+async def new_password(
+    user_id: int,
+    db: AsyncSession = Depends(get_session),
+    token: TokenData = Depends(require_role(Role.ADMIN, Role.LEADER)),
+) -> NewPasswordOut:
+    """For a player who forgot theirs. Red and Blue accounts only: operators and admins ask an admin.
+
+    The player has to choose their own password at the next sign-in.
+    """
+    user = await db.get(User, user_id)
+    if user is None or user.role not in {Role.RED.value, Role.BLUE.value}:
+        raise HTTPException(status_code=404, detail="Player not found")
+    if user.disabled:
+        raise HTTPException(
+            status_code=409, detail="This account is disabled. An admin can enable it in Settings."
+        )
+    password = generate_password()
+    await set_password(db, user=user, new_password=password)
+    user.must_change_password = True
+    user.reset_token = None
+    user.reset_token_expires_at = None
+    db.add(
+        AuditLog(
+            action=AuditAction.PASSWORD_RESET_ISSUED,
+            actor=token.sub,
+            details={"target_sub": user.sub},
+        )
+    )
+    await db.commit()
+    forget_failed_logins(user.sub)
+    return NewPasswordOut(username=user.sub, password=password)

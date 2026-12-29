@@ -10,7 +10,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import User
@@ -33,6 +33,7 @@ TEAM_PALETTE = [
     ("Foxtrot", "#12a594"),
 ]
 MAX_TEAMS = len(TEAM_PALETTE)
+MAX_TEAM_NAME = 40
 SIDES = ("red", "blue")
 KINDS = {"flag", "first_blood", "objective", "detection", "report", "award", "penalty"}
 
@@ -84,20 +85,32 @@ async def get_team(db: AsyncSession, drill_id: int, team_id: int) -> DrillTeam:
     return team
 
 
+async def remove_teams(db: AsyncSession, drill_id: int) -> None:
+    """Undo a team competition before it starts: players stay enrolled, on the side they had."""
+    if any(r.status != "pending" for r in await list_rounds(db, drill_id)):
+        raise TeamError("Teams cannot be removed once a round has started.")
+    await db.execute(
+        update(DrillParticipant)
+        .where(DrillParticipant.drill_id == drill_id)
+        .values(drill_team_id=None)
+    )
+    await db.execute(delete(DrillRound).where(DrillRound.drill_id == drill_id))
+    await db.execute(delete(DrillTeam).where(DrillTeam.drill_id == drill_id))
+
+
 async def update_team(
     db: AsyncSession, drill_id: int, team_id: int, *, name: str | None, color: str | None
 ) -> DrillTeam:
     team = await get_team(db, drill_id, team_id)
     if name is not None:
-        cleaned = name.strip()
+        cleaned = " ".join(name.split())
         if not cleaned:
             raise TeamError("A team needs a name.")
-        clash = await db.execute(
-            select(DrillTeam.id).where(
-                DrillTeam.drill_id == drill_id, DrillTeam.name == cleaned, DrillTeam.id != team_id
-            )
-        )
-        if clash.first() is not None:
+        if len(cleaned) > MAX_TEAM_NAME:
+            raise TeamError(f"A team name can have at most {MAX_TEAM_NAME} characters.")
+        # Pasted names find their team whatever the capitals, so two such names would be mixed up.
+        others = [t.name for t in await list_teams(db, drill_id) if t.id != team_id]
+        if cleaned.casefold() in {other.casefold() for other in others}:
             raise TeamError("Another team already has that name.")
         team.name = cleaned
     if color is not None:
@@ -233,6 +246,47 @@ async def plan_rounds(db: AsyncSession, drill_id: int, rounds: int = 2) -> list[
         )
     await db.commit()
     return await list_rounds(db, drill_id)
+
+
+async def ensure_rounds(db: AsyncSession, drill_id: int) -> None:
+    """Give a new set of teams its schedule (two rounds, a swap), so they can score once it starts."""
+    teams = await list_teams(db, drill_id)
+    rounds = await list_rounds(db, drill_id)
+    if len(teams) % 2 or any(r.status != "pending" for r in rounds):
+        return
+    playing = {str(t.id) for t in teams}
+    if not rounds or any(set(r.assignments or {}) != playing for r in rounds):
+        await plan_rounds(db, drill_id, len(rounds) or 2)
+
+
+async def sides_now(db: AsyncSession, drill_id: int) -> dict[int, str]:
+    """The side each team plays in the running round, else in the next one."""
+    teams = await list_teams(db, drill_id)
+    rounds = await list_rounds(db, drill_id)
+    reference = next(
+        (r for status in ("active", "pending") for r in rounds if r.status == status),
+        rounds[-1] if rounds else None,
+    )
+    return {
+        t.id: side_for_team(reference, t.id) or ("red" if i < len(teams) / 2 else "blue")
+        for i, t in enumerate(teams)
+    }
+
+
+async def smallest_opponents(db: AsyncSession, drill_id: int) -> dict[str, DrillTeam]:
+    """The Red team with the fewest players and the Blue team it plays, or nothing without teams."""
+    teams = await list_teams(db, drill_id)
+    sides = await sides_now(db, drill_id)
+    members = await members_by_team(db, drill_id)
+
+    def fewest(side: str, match: int | None = None) -> DrillTeam | None:
+        pool = [t for t in teams if sides[t.id] == side]
+        pool = [t for t in pool if t.match_number == match] or pool
+        return min(pool, key=lambda t: len(members.get(t.id, [])), default=None)
+
+    red = fewest("red")
+    blue = fewest("blue", red.match_number if red else None)
+    return {side: team for side, team in (("red", red), ("blue", blue)) if team is not None}
 
 
 async def active_round(db: AsyncSession, drill_id: int) -> DrillRound | None:

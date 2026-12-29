@@ -10,6 +10,10 @@ export function getToken(): string {
   }
 }
 
+const goneListeners: (() => void)[] = [];
+/** Called when the user is signed out, for anything in memory the next person must not see. */
+export const onTokenGone = (listener: () => void) => void goneListeners.push(listener);
+
 export function setToken(token: string | null): void {
   try {
     if (token) localStorage.setItem(TOKEN_KEY, token);
@@ -17,4 +21,5 @@ export function setToken(token: string | null): void {
   } catch {
     /* storage unavailable (private mode): the session just won't persist */
   }
+  if (!token) goneListeners.forEach((listener) => listener());
 }

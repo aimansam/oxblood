@@ -56,3 +56,34 @@ export function groupRoster(rows: RosterRow[]): { side: 'red' | 'blue'; teamId?:
   }
   return [...groups.values()];
 }
+
+/** The username the server would give this name, so a second account for one person can be pointed out. */
+export function usernameBase(name: string): string {
+  return name
+    .normalize('NFKD')
+    .toLowerCase()
+    .replace(/[\u0300-\u036f]/g, '')
+    .normalize('NFC')
+    .replace(/[^\p{L}\p{M}\p{N}]+/gu, '.')
+    .replace(/^\.+/, '')
+    .slice(0, 24)
+    .replace(/\.+$/, '');
+}
+
+/** People who are on the list twice or already have an account. Both are allowed (names repeat), so this only warns. */
+export function sameNameWarnings(rows: RosterRow[], accounts: { sub: string; enrolled?: boolean }[]): string[] {
+  const count = new Map<string, { name: string; times: number }>();
+  for (const { name } of rows) {
+    const base = usernameBase(name);
+    if (base) count.set(base, { name: count.get(base)?.name ?? name, times: (count.get(base)?.times ?? 0) + 1 });
+  }
+  const warnings: string[] = [];
+  for (const [base, { name, times }] of count) {
+    if (times > 1) warnings.push(`${name} is on the list ${times} times and gets ${times} accounts.`);
+    const existing = accounts.filter(({ sub }) => sub.toLowerCase().startsWith(base) && /^\d*$/.test(sub.slice(base.length)));
+    const here = existing.filter((a) => a.enrolled);
+    if (here.length > 0) warnings.push(`${name} may already be in this exercise, as ${here.map((a) => a.sub).join(', ')}.`);
+    else if (existing.length > 0) warnings.push(`${name} may already have an account: ${existing.map((a) => a.sub).join(', ')}. To use it, take the name off this list and pick the account from the player list instead.`);
+  }
+  return warnings;
+}

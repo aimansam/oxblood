@@ -36,6 +36,9 @@ class ExpiringCounters:
             return 0
         return count
 
+    def forget(self, key: str) -> None:
+        self._values.pop(key, None)
+
     def clear(self) -> None:
         self._values.clear()
 

@@ -15,7 +15,7 @@ export function StartBlockers({ drillId, blockers }: { drillId: number; blockers
       </ul>
       {blockers.some((c) => c.id === ROSTER_CHECK) && (
         <Button size="sm" variant="outline" asChild>
-          <Link to={`/players?drill=${drillId}`}>Add players</Link>
+          <Link to={`/players?drill=${drillId}&add=1`}>Add players</Link>
         </Button>
       )}
     </div>

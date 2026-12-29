@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import logging
-import re
 import secrets
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -30,7 +29,7 @@ from app.services.drill_service import (
     list_drill_participants,
     remove_participant,
 )
-from app.services.users import create_user
+from app.services.users import create_user, generate_password, username_base
 
 from .access import _require_viewer
 from .schemas import AnnouncementCreate, CandidateListOut, ParticipantAdd, ParticipantListOut
@@ -140,6 +139,7 @@ async def get_roster_candidates(
                 "sub": user.sub,
                 "role": user.role,
                 "last_login_at": user.last_login_at.isoformat() if user.last_login_at else None,
+                "temporary": user.created_for_drill_id not in {None, drill_id},
             }
             for user in users
             if user.id not in enrolled
@@ -221,17 +221,23 @@ class BulkPlayers(BaseModel):
     rows: list[BulkPlayerRow] | None = None
 
 
-_PASSWORD_ALPHABET = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789"
-
-
 def _username(name: str, taken: set[str]) -> str:
-    base = re.sub(r"[^a-z0-9]+", ".", name.lower()).strip(".")[:24] or "player"
+    base = username_base(name)
     candidate, n = base, 1
     while candidate in taken:
         n += 1
         candidate = f"{base}{n}"
     taken.add(candidate)
     return candidate
+
+
+async def _taken_usernames(db: AsyncSession, names: list[str]) -> set[str]:
+    """Existing usernames that start like the ones these names would get."""
+    taken: set[str] = set()
+    for base in {username_base(name) for name in names}:
+        rows = await db.execute(select(User.sub).where(func.lower(User.sub).like(f"{base}%")))
+        taken.update(sub.lower() for sub in rows.scalars())
+    return taken
 
 
 async def _enroll_new(
@@ -246,7 +252,7 @@ async def _enroll_new(
 ) -> dict:
     """Create one account for this exercise (marked, so it is destroyed after cleanup) and enroll it."""
     username = _username(name, taken)
-    password = "".join(secrets.choice(_PASSWORD_ALPHABET) for _ in range(12))
+    password = generate_password()
     user = await create_user(db, sub=username, password=password, role=side)
     user.created_for_drill_id = drill_id
     user.must_change_password = must_change_password
@@ -298,16 +304,24 @@ async def post_test_players(
         or 0
     )
     if enrolled + 2 > (drill.max_participants or 10):
-        raise HTTPException(status_code=409, detail="Two more players do not fit in this roster.")
+        raise HTTPException(
+            status_code=409,
+            detail=f"Two more players do not fit: {enrolled} of {drill.max_participants or 10} "
+            "seats are taken.",
+        )
     tag = secrets.token_hex(2)
-    taken: set[str] = set()
-    for base in (f"test-red-{tag}", f"test-blue-{tag}"):
-        rows = await db.execute(select(User.sub).where(User.sub.like(f"{base}%")))
-        taken.update(sub.lower() for sub in rows.scalars())
+    names = {side: f"test {side} {tag}" for side in ("red", "blue")}
+    taken = await _taken_usernames(db, list(names.values()))
+    # In a team competition only a player in a team can score for it.
+    teams = await team_service.smallest_opponents(db, drill_id)
     created = [
-        await _enroll_new(db, drill_id, f"test red {tag}", "red", None, taken, token.sub, False),
-        await _enroll_new(db, drill_id, f"test blue {tag}", "blue", None, taken, token.sub, False),
+        await _enroll_new(db, drill_id, name, side, teams.get(side), taken, token.sub, False)
+        for side, name in names.items()
     ]
+    await db.flush()
+    for team in teams.values():
+        if await team_service.team_captain(db, team) is None:
+            await team_service.elect_captain(db, team)
     await db.commit()
     return {"players": created}
 
@@ -415,13 +429,7 @@ async def post_participants_bulk(
             status_code=409,
             detail=f"{len(entries)} players do not fit: {enrolled} of {limit} seats are taken.",
         )
-    taken: set[str] = set()
-    for base in {
-        re.sub(r"[^a-z0-9]+", ".", name.lower()).strip(".")[:24] or "player"
-        for name, _, _ in entries
-    }:
-        user_rows = await db.execute(select(User.sub).where(User.sub.like(f"{base}%")))
-        taken.update(sub.lower() for sub in user_rows.scalars())
+    taken = await _taken_usernames(db, [name for name, _, _ in entries])
     created = [
         await _enroll_new(
             db,
@@ -466,12 +474,17 @@ async def delete_participant(
     removed = await remove_participant(db, drill_id, user_id)
     if not removed:
         raise HTTPException(status_code=404, detail="Participant not found")
+    if participant is not None and participant.drill_team_id is not None:
+        team = await db.get(DrillTeam, participant.drill_team_id)
+        if team is not None and await team_service.team_captain(db, team) is None:
+            await team_service.elect_captain(db, team)
+    user = await db.get(User, user_id)
     db.add(
         DrillEvent(
             drill_id=drill_id,
             kind="roster",
             title="Participant removed from roster",
-            detail=str(user_id),
+            detail=user.sub if user else str(user_id),
             side=participant.role if participant else None,
             actor=token.sub,
         )

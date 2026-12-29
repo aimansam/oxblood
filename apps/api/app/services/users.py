@@ -41,7 +41,9 @@ What this module does NOT do:
 
 from __future__ import annotations
 
+import re
 import secrets
+import unicodedata
 from datetime import UTC, datetime, timedelta
 
 from argon2 import PasswordHasher
@@ -476,6 +478,27 @@ async def consume_reset_token(
     return user
 
 
+# No 0/O, 1/l/i: these passwords are read aloud and typed from paper.
+_PASSWORD_ALPHABET = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+# Letters that have no accent to take off, spelled the usual way.
+_LATIN = str.maketrans(
+    {"ß": "ss", "æ": "ae", "œ": "oe", "ø": "o", "đ": "d", "ð": "d", "ł": "l", "þ": "th", "ı": "i"}
+)
+
+
+def generate_password() -> str:
+    return "".join(secrets.choice(_PASSWORD_ALPHABET) for _ in range(12))
+
+
+def username_base(name: str) -> str:
+    """A username from a person's name: "José Núñez" is jose.nunez; other alphabets stay readable."""
+    plain = unicodedata.normalize("NFKD", name.lower()).translate(_LATIN)
+    plain = "".join(c for c in plain if not "\u0300" <= c <= "\u036f")  # Latin accents only
+    plain = unicodedata.normalize("NFC", plain)
+    kept = "".join(c if unicodedata.category(c)[0] in "LMN" else "." for c in plain)
+    return re.sub(r"\.+", ".", kept).strip(".")[:24].strip(".") or "player"
+
+
 async def set_password(
     session: AsyncSession,
     *,
@@ -501,6 +524,7 @@ __all__ = [
     "authenticate",
     "consume_reset_token",
     "create_user",
+    "generate_password",
     "get_by_sub",
     "hash_password",
     "issue_reset_token",
@@ -511,5 +535,6 @@ __all__ = [
     "set_user_disabled",
     "touch_last_login",
     "update_user",
+    "username_base",
     "verify_password",
 ]

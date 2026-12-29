@@ -1,13 +1,16 @@
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { toast } from 'sonner';
+import { errorText } from '@/api/errors';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Select, Textarea } from '@/components/ui/field';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { type CreatedPlayer, teamsApi } from '../teams/api';
-import { Credentials } from './Credentials';
-import { parseRoster } from './parseRoster';
+import { teamsApi } from '../teams/api';
+import { playersQuery } from './allPlayers';
+import { Credentials, signInAddress } from './Credentials';
+import { newPasswords, useNewPasswordsOf } from './newPasswords';
+import { parseRoster, sameNameWarnings } from './parseRoster';
 import { addTestPlayers } from './testPlayers';
 
 export interface TeamTarget {
@@ -17,43 +20,37 @@ export interface TeamTarget {
   side: 'red' | 'blue';
 }
 
-const errText = (e: unknown) => (e instanceof Error ? e.message : 'Request failed');
-
 interface Props {
   drillId: number;
+  /** The exercise's title, for the list handed to players. */
+  title: string;
   teams: TeamTarget[];
   maxParticipants: number;
   enrolled: number;
-  /** The exercise keeps its accounts after cleanup instead of destroying them. */
+  /** The exercise keeps its accounts after cleanup instead of deleting them. */
   accountsKept: boolean;
-  /** How many new accounts have a password that was not copied or downloaded yet. */
-  onUnsavedPasswords?: (count: number) => void;
+  onClose?: () => void;
 }
 
 /** Getting people in: a pasted list of names (accounts with generated passwords), or test accounts for a dry run. */
-export function AddPlayers({ drillId, teams, maxParticipants, enrolled, accountsKept, onUnsavedPasswords }: Props) {
+export function AddPlayers({ drillId, title, teams, maxParticipants, enrolled, accountsKept, onClose }: Props) {
   const qc = useQueryClient();
   const [busy, setBusy] = useState(false);
   const [chosen, setTarget] = useState<string | null>(null);
   // Until the operator picks one, the first team (or Red when there are no teams). Teams may load after this mounts.
   const target = chosen ?? (teams.length ? `team:${teams[0].id}` : 'side:red');
   const [names, setNames] = useState('');
-  const [created, setCreated] = useState<CreatedPlayer[]>([]);
-  // Passwords are shown once, so a second batch joins the first instead of replacing it.
-  const show = (made: CreatedPlayer[]) => {
-    const all = [...created, ...made];
-    setCreated(all);
-    onUnsavedPasswords?.(all.length);
-  };
+  const created = useNewPasswordsOf(drillId).players;
+  const everyone = useQuery(playersQuery).data ?? [];
 
-  const refresh = () => Promise.all([qc.invalidateQueries({ queryKey: ['roster', drillId] }), qc.invalidateQueries({ queryKey: ['teams', drillId] }), qc.invalidateQueries({ queryKey: ['range-health', drillId] })]);
+  const refresh = () => Promise.all([qc.invalidateQueries({ queryKey: ['roster', drillId] }), qc.invalidateQueries({ queryKey: ['teams', drillId] }), qc.invalidateQueries({ queryKey: ['range-health', drillId] }), qc.invalidateQueries({ queryKey: ['players'] })]);
   const act = async (fn: () => Promise<void>) => {
     setBusy(true);
     try {
       await fn();
       await refresh();
     } catch (e) {
-      toast.error(errText(e));
+      toast.error(errorText(e));
     } finally {
       setBusy(false);
     }
@@ -69,6 +66,7 @@ export function AddPlayers({ drillId, teams, maxParticipants, enrolled, accounts
   const parsed = parseRoster(names, teams, fallback);
   const free = Math.max(0, maxParticipants - enrolled);
   const tooMany = parsed.rows.length > free;
+  const warnings = sameNameWarnings(parsed.rows, everyone.map((p) => ({ sub: p.sub, enrolled: p.exercises.some((e) => e.drill_id === drillId) })));
   const perTeam = teams.map((t) => ({ name: t.name, count: parsed.rows.filter((r) => r.teamId === t.id).length })).filter((t) => t.count > 0);
 
   const create = () =>
@@ -78,7 +76,7 @@ export function AddPlayers({ drillId, teams, maxParticipants, enrolled, accounts
           rows: parsed.rows.map((r) => ({ name: r.name, side: r.side, team_id: r.teamId ?? null })),
         })
       ).players;
-      show(made);
+      newPasswords.add(drillId, made);
       setNames('');
     });
 
@@ -86,8 +84,18 @@ export function AddPlayers({ drillId, teams, maxParticipants, enrolled, accounts
     <Card className="mb-4">
       <CardHeader>
         <CardTitle>Add players</CardTitle>
+        {onClose && (
+          <Button size="sm" variant="ghost" onClick={onClose}>
+            Close
+          </Button>
+        )}
       </CardHeader>
       <CardContent>
+        {free === 0 && (
+          <p role="status" className="mb-4 rounded-md border border-warning bg-warning/10 px-3 py-2">
+            {maxParticipants === 1 ? 'The only seat is' : `All ${maxParticipants} seats are`} taken. To add more people, give the exercise more seats on the Exercises page.
+          </p>
+        )}
         <Tabs defaultValue="names">
           <TabsList className="mb-4">
             <TabsTrigger value="names">Paste names</TabsTrigger>
@@ -96,11 +104,11 @@ export function AddPlayers({ drillId, teams, maxParticipants, enrolled, accounts
 
           <TabsContent value="names" className="space-y-3">
             <p className="text-muted-foreground">
-              One name per line. Each person gets an account with a generated password, enrolled right away. You hand them the username and password; <b className="font-medium">they must choose their own password the first time they sign in</b>.
+              One name per line. Each person gets an account and a password for you to hand over. <b className="font-medium">They choose their own password the first time they sign in</b>.
               {teams.length > 0 ? ' Put a team after a comma to place people, like "Ana Smith, Bravo".' : ' Put red or blue after a comma to choose a side, like "Ana Smith, blue".'}
             </p>
             <label className="block space-y-1">
-              <span className="block text-xs text-muted-foreground">Lines without a place go to</span>
+              <span className="block text-xs text-muted-foreground">{teams.length > 0 ? 'Names without a team go to' : 'Names without a side go to'}</span>
               <Select aria-label="Add to" value={target} onChange={(e) => setTarget(e.target.value)} className="w-60">
                 {teams.length > 0 ? (
                   teams.map((t) => (
@@ -131,18 +139,25 @@ export function AddPlayers({ drillId, teams, maxParticipants, enrolled, accounts
                 {tooMany ? `. Only ${free} seat${free === 1 ? '' : 's'} left.` : ''}
               </p>
             )}
+            {warnings.length > 0 && (
+              <ul aria-label="Check these names" className="space-y-1 rounded-md border border-warning bg-warning/10 px-3 py-2 text-xs">
+                {warnings.map((w) => (
+                  <li key={w}>{w}</li>
+                ))}
+              </ul>
+            )}
             <Button disabled={busy || parsed.rows.length === 0 || parsed.errors.length > 0 || tooMany} onClick={create}>
               Create {parsed.rows.length || ''} account{parsed.rows.length === 1 ? '' : 's'}
             </Button>
           </TabsContent>
 
           <TabsContent value="test" className="space-y-3">
-            <p className="text-muted-foreground">For a dry run: one Red and one Blue test account, enrolled now. Each click adds another pair. They keep the password shown, and {accountsKept ? 'stay after the range is cleaned up; disable them under Settings when you are done.' : 'are removed when the range is cleaned up.'}</p>
+            <p className="text-muted-foreground">For a dry run: one Red and one Blue test account, enrolled now{teams.length > 0 ? ' in the two teams with the fewest players that play each other' : ''}. Each click adds another pair. They keep the password shown, and {accountsKept ? 'stay after the range is cleaned up; an admin can disable them in Settings.' : 'are deleted when the range is cleaned up.'}</p>
             <Button
-              disabled={busy}
+              disabled={busy || free < 2}
               onClick={() =>
                 act(async () => {
-                  show(await addTestPlayers(drillId));
+                  newPasswords.add(drillId, await addTestPlayers(drillId));
                 })
               }
             >
@@ -154,11 +169,9 @@ export function AddPlayers({ drillId, teams, maxParticipants, enrolled, accounts
           <div className="mt-4">
             <Credentials
               players={created}
-              onSaved={() => onUnsavedPasswords?.(0)}
-              onDone={() => {
-                setCreated([]);
-                onUnsavedPasswords?.(0);
-              }}
+              handout={{ exercise: title, address: signInAddress(), teamName: (id) => teams.find((t) => t.id === id)?.name ?? '' }}
+              onSaved={() => newPasswords.markSaved(drillId)}
+              onDone={() => newPasswords.done(drillId)}
             />
           </div>
         )}

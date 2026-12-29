@@ -12,6 +12,8 @@ const base = (drillId: number) => `/api/v2/drills/${drillId}`;
 
 export const competitionApi = {
   createTeams: (drillId: number, count = 4) => http.post<{ teams: Team[] }>(`${base(drillId)}/teams`, { count }),
+  /** Back to plain Red against Blue; only before the exercise starts. */
+  removeTeams: (drillId: number) => http.delete<unknown>(`${base(drillId)}/teams`),
   renameTeam: (drillId: number, teamId: number, name: string) => http.put<unknown>(`${base(drillId)}/teams/${teamId}`, { name }),
   assign: (drillId: number, teamId: number, userId: number) => http.put<unknown>(`${base(drillId)}/teams/${teamId}/members/${userId}`),
   unassign: (drillId: number, teamId: number, userId: number) => http.delete<unknown>(`${base(drillId)}/teams/${teamId}/members/${userId}`),
@@ -31,6 +33,7 @@ export const useTeams = (drillId: number | null) =>
   useQuery({
     queryKey: ['teams', drillId],
     enabled: drillId !== null,
+    refetchInterval: 10_000,
     queryFn: async () => api.GET('/api/v2/drills/{drill_id}/teams', { params: { path: { drill_id: drillId as number } } }).then(unwrap),
     select: (data) => data.teams,
   });

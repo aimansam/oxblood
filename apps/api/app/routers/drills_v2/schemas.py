@@ -141,6 +141,8 @@ class CandidateOut(BaseModel):
     sub: str
     role: str
     last_login_at: str | None = None
+    # Made for another exercise, so it is deleted when that one is cleaned up.
+    temporary: bool = False
 
 
 class CandidateListOut(BaseModel):

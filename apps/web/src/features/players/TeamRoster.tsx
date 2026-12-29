@@ -1,27 +1,34 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { toast } from 'sonner';
+import { errorText } from '@/api/errors';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Select } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
-import { teamsApi, useRoster } from '../teams/api';
 import { competitionApi, useMatchMode, useTeams } from '../competition/api';
+import { participantName, teamsApi, useRoster } from '../teams/api';
+import { ROW_BUTTON } from './NewPassword';
+import { PlayerRow } from './PlayerRow';
+import { candidateLabel } from './SideRoster';
 
-const errText = (e: unknown) => (e instanceof Error ? e.message : 'Request failed');
+/** The server's limit. */
+const MAX_TEAM_NAME = 40;
 
 /** The teams of a competition: members, captains, renaming, and the shared/separate range choice. */
-export function TeamRoster({ drillId, scheduled, rosterEditable }: { drillId: number; scheduled: boolean; rosterEditable: boolean }) {
+export function TeamRoster({ drillId, scheduled, rosterEditable, live, full }: { drillId: number; scheduled: boolean; rosterEditable: boolean; live: boolean; full: boolean }) {
   const qc = useQueryClient();
   const teams = useTeams(drillId);
   const matchMode = useMatchMode(drillId).data ?? 'shared';
   const roster = useRoster(drillId);
   const [pick, setPick] = useState<Record<number, string>>({});
   const [busy, setBusy] = useState(false);
+  const [removingTeams, setRemovingTeams] = useState(false);
 
   const refresh = async () => {
-    await Promise.all([qc.invalidateQueries({ queryKey: ['teams', drillId] }), qc.invalidateQueries({ queryKey: ['roster', drillId] })]);
+    await Promise.all(['teams', 'roster', 'rounds', 'range-health'].map((key) => qc.invalidateQueries({ queryKey: [key, drillId] })));
   };
   const act = async (fn: () => Promise<unknown>, ok?: string) => {
     setBusy(true);
@@ -30,7 +37,7 @@ export function TeamRoster({ drillId, scheduled, rosterEditable }: { drillId: nu
       if (ok) toast.success(ok);
       await refresh();
     } catch (e) {
-      toast.error(errText(e));
+      toast.error(errorText(e));
       await refresh().catch(() => undefined);
     } finally {
       setBusy(false);
@@ -43,7 +50,8 @@ export function TeamRoster({ drillId, scheduled, rosterEditable }: { drillId: nu
 
   const inTeam = new Set(list.flatMap((t) => t.members.map((m) => m.user_id)));
   const enrolledFree = (roster.data?.participants ?? []).filter((p) => !inTeam.has(p.user_id));
-  const candidates = roster.data?.candidates ?? [];
+  const candidates = full ? [] : (roster.data?.candidates ?? []);
+  const signedInAt = new Map((roster.data?.participants ?? []).map((p) => [p.user_id, p.last_login_at]));
 
   const addPlayer = (teamId: number) =>
     act(async () => {
@@ -88,6 +96,7 @@ export function TeamRoster({ drillId, scheduled, rosterEditable }: { drillId: nu
       )}
       <p className="text-muted-foreground">
         {inTeam.size} of {list.reduce((n, t) => n + t.member_count, 0) + enrolledFree.length} enrolled players are in a team.
+        {enrolledFree.length > 0 && ` Not in a team, so they cannot score: ${enrolledFree.map(participantName).join(', ')}.`}
       </p>
       <div className="grid gap-4 md:grid-cols-2">
         {list.map((team) => (
@@ -99,7 +108,7 @@ export function TeamRoster({ drillId, scheduled, rosterEditable }: { drillId: nu
               </CardTitle>
               <span className="text-xs text-muted-foreground">
                 {matchMode === 'separate' && <>Match {team.match_number} · </>}
-                {team.member_count} players
+                {team.member_count} player{team.member_count === 1 ? '' : 's'}
               </span>
             </CardHeader>
             <CardContent className="space-y-3">
@@ -108,42 +117,40 @@ export function TeamRoster({ drillId, scheduled, rosterEditable }: { drillId: nu
               ) : (
                 <ul className="divide-y divide-border">
                   {team.members.map((m) => (
-                    <li key={m.user_id} className="flex items-center justify-between py-1.5">
-                      <span className="flex items-center gap-2">
-                        {m.sub}
-                        {team.captain_user_id === m.user_id && <span className="rounded border border-border px-1.5 text-xs uppercase text-muted-foreground">Captain</span>}
-                      </span>
-                      <span className="flex gap-1">
-                        {rosterEditable && team.captain_user_id !== m.user_id && (
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            aria-label={`Make ${m.sub} captain of ${team.name}`}
-                            disabled={busy}
-                            onClick={() => act(() => competitionApi.setCaptain(drillId, team.id, m.user_id), `${m.sub} is captain`)}
-                          >
-                            Make captain
-                          </Button>
-                        )}
-                        {rosterEditable && (
-                          <Button size="sm" variant="ghost" disabled={busy} onClick={() => act(() => competitionApi.unassign(drillId, team.id, m.user_id), 'Player removed from team')}>
-                            Remove from team
-                          </Button>
-                        )}
-                        {rosterEditable && (
-                          <Button size="sm" variant="ghost" disabled={busy} onClick={() => act(() => teamsApi.remove(drillId, m.user_id), 'Player removed from exercise')}>
-                            Remove from exercise
-                          </Button>
-                        )}
-                      </span>
-                    </li>
+                    <PlayerRow
+                      key={m.user_id}
+                      userId={m.user_id}
+                      username={m.sub ?? `User ${m.user_id}`}
+                      lastLoginAt={signedInAt.get(m.user_id)}
+                      editable={rosterEditable}
+                      live={live}
+                      busy={busy}
+                      badge={team.captain_user_id === m.user_id && <span className="rounded border border-border px-1.5 text-xs uppercase text-muted-foreground">Captain</span>}
+                      onRemove={() => void act(() => teamsApi.remove(drillId, m.user_id), 'Player removed from exercise')}
+                    >
+                      {team.captain_user_id !== m.user_id && (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          className={ROW_BUTTON}
+                          aria-label={`Make ${m.sub} captain of ${team.name}`}
+                          disabled={busy}
+                          onClick={() => act(() => competitionApi.setCaptain(drillId, team.id, m.user_id), `${m.sub} is captain`)}
+                        >
+                          Make captain
+                        </Button>
+                      )}
+                      <Button size="sm" variant="ghost" className={ROW_BUTTON} aria-label={`Take ${m.sub} out of ${team.name}`} disabled={busy} onClick={() => act(() => competitionApi.unassign(drillId, team.id, m.user_id), 'Player removed from team')}>
+                        Remove from team
+                      </Button>
+                    </PlayerRow>
                   ))}
                 </ul>
               )}
               {rosterEditable && (
                 <div className="flex gap-2">
                   <Select aria-label={`Add a player to ${team.name}`} value={pick[team.id] ?? ''} onChange={(e) => setPick((s) => ({ ...s, [team.id]: e.target.value }))}>
-                    <option value="">Add a player…</option>
+                    <option value="">{enrolledFree.length + candidates.length > 0 ? 'Add a player…' : full ? 'All seats are taken' : 'No other players'}</option>
                     {enrolledFree.map((p) => (
                       <option key={`e${p.user_id}`} value={`enrolled:${p.user_id}`}>
                         {p.username ?? p.sub ?? `User ${p.user_id}`}
@@ -151,7 +158,7 @@ export function TeamRoster({ drillId, scheduled, rosterEditable }: { drillId: nu
                     ))}
                     {candidates.map((c) => (
                       <option key={`n${c.id}`} value={`new:${c.id}`}>
-                        {c.sub} (enroll)
+                        {candidateLabel(c)}, not enrolled yet
                       </option>
                     ))}
                   </Select>
@@ -164,6 +171,26 @@ export function TeamRoster({ drillId, scheduled, rosterEditable }: { drillId: nu
           </Card>
         ))}
       </div>
+      {scheduled && (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <Button size="sm" variant="outline" disabled={busy} onClick={() => setRemovingTeams(true)}>
+            Remove the teams
+          </Button>
+          <span className="text-xs text-muted-foreground">Goes back to plain Red against Blue.</span>
+        </div>
+      )}
+      <ConfirmDialog
+        open={removingTeams}
+        title="Remove the teams?"
+        description="The teams, their names and the round schedule are deleted. The players stay in the exercise, on Red or Blue."
+        confirmLabel="Remove the teams"
+        destructive
+        onConfirm={() => {
+          setRemovingTeams(false);
+          void act(() => competitionApi.removeTeams(drillId), 'Teams removed');
+        }}
+        onCancel={() => setRemovingTeams(false)}
+      />
     </div>
   );
 }
@@ -188,6 +215,7 @@ function TeamName({ name, disabled, onSave }: { name: string; disabled: boolean;
       aria-label="Team name"
       value={value}
       disabled={disabled}
+      maxLength={MAX_TEAM_NAME}
       className="h-7 w-36"
       onChange={(e) => setValue(e.target.value)}
       onBlur={() => finish(true)}

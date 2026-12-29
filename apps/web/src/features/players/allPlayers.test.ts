@@ -18,7 +18,7 @@ describe('all players', () => {
   });
 
   it('separates current exercises from finished ones', () => {
-    expect(splitExercises(zed)).toEqual({ current: [zed.exercises[0]], past: 1 });
-    expect(splitExercises(amy)).toEqual({ current: [], past: 0 });
+    expect(splitExercises(zed)).toEqual({ current: [zed.exercises[0]], past: [zed.exercises[1]] });
+    expect(splitExercises(amy)).toEqual({ current: [], past: [] });
   });
 });

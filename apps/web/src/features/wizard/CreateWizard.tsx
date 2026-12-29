@@ -18,6 +18,7 @@ import { defaultDrillTitle, initials, organization, scenarioName, summary } from
 import { DEFAULT_FORMAT, type Format, copiesOf, memoryEstimate, useScenarioPreflight } from './format';
 import { MAX_PARTICIPANTS, validateDetails } from './readiness';
 import { ROSTER_CHECK, startBlockers, useStartChecks } from '../exercises/startChecks';
+import { useNewPasswordsOf } from '../players/newPasswords';
 import { ProvisionPlayers } from './ProvisionPlayers';
 import { ProvisionStep } from './ProvisionStep';
 import { provisionPhase } from './provision';
@@ -47,12 +48,12 @@ export function CreateWizard({ open, initialScenarioId, onOpenChange }: Props) {
   const [titleOverride, setTitleOverride] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [createdId, setCreatedId] = useState<number | null>(null);
+  const unsavedPasswords = useNewPasswordsOf(createdId ?? 0).unsaved;
   const [startedAt, setStartedAt] = useState<number | null>(null);
   const [confirming, setConfirming] = useState<null | 'schedule' | 'prepare'>(null);
   // Why the server would not start the build; without this the page would wait for a build that never began.
   const [refused, setRefused] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
-  const [unsavedPasswords, setUnsavedPasswords] = useState(0);
   // Where the operator was going when unsaved passwords held them back.
   const [leaving, setLeaving] = useState<null | (() => void)>(null);
 
@@ -285,10 +286,10 @@ export function CreateWizard({ open, initialScenarioId, onOpenChange }: Props) {
                 {createdId && (!phase.stopped || unsavedPasswords > 0) && (
                   <ProvisionPlayers
                     drillId={createdId}
+                    title={fields.title.trim()}
                     maxParticipants={Number(rest.maxParticipants) || 10}
                     destroyAccounts={format.destroyAccounts}
                     building={building}
-                    onUnsavedPasswords={setUnsavedPasswords}
                   />
                 )}
               </>
@@ -368,7 +369,7 @@ export function CreateWizard({ open, initialScenarioId, onOpenChange }: Props) {
       <ConfirmDialog
         open={leaving !== null}
         title="Leave without saving the passwords?"
-        description={`You have not copied or downloaded the passwords of ${unsavedPasswords === 1 ? 'the new account' : `the ${unsavedPasswords} new accounts`}. They cannot be shown again.`}
+        description={`You have not copied or downloaded the passwords of ${unsavedPasswords === 1 ? 'the new account' : `the ${unsavedPasswords} new accounts`}. You can still find them on the Players page, under this exercise, until you reload the page or sign out.`}
         confirmLabel="Leave anyway"
         destructive
         onConfirm={() => {
@@ -525,8 +526,8 @@ function FormatStep({
       <label className="flex items-start gap-2 text-sm">
         <input type="checkbox" className="mt-1" checked={format.destroyAccounts} onChange={(e) => onChange({ destroyAccounts: e.target.checked })} />
         <span>
-          <b className="font-medium">Destroy the accounts made for this exercise</b> when its range is cleaned up
-          <span className="block text-xs text-muted-foreground">Applies to invite links, pasted names and test players. A final roster with each player's points is kept; accounts you pick from the existing list are never removed.</span>
+          <b className="font-medium">Delete the accounts made for this exercise</b> when its range is cleaned up
+          <span className="block text-xs text-muted-foreground">This covers pasted names and test players. Their results are kept. Accounts you add from the existing list stay.</span>
         </span>
       </label>
     </div>

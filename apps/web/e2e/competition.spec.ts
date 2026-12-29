@@ -45,9 +45,8 @@ test('a referee runs a two-team round and the scoreboard follows', async ({ page
   await expect(page.getByText('2 of 2 enrolled players are in a team.')).toBeVisible();
 
   await start(request, drill);
-  await page.getByRole('link', { name: 'Competition', exact: true }).click(); // teams are set; rounds are next
+  await page.getByRole('link', { name: 'Competition', exact: true }).click(); // the teams came with two rounds
   await page.getByRole('tab', { name: 'Rounds' }).click();
-  await page.getByRole('button', { name: 'Plan 2 rounds (swap sides)' }).click();
   await expect(page.getByText('Round 2')).toBeVisible();
   await page.getByRole('button', { name: 'Start round' }).click();
   await expect(page.getByText('Round 1 started')).toBeVisible();

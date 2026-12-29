@@ -143,12 +143,42 @@ async def create_teams(
         )
     try:
         teams = await svc.ensure_teams(db, drill_id, body.count)
+        await svc.ensure_rounds(db, drill_id)
     except svc.TeamError as exc:
         raise _fail(exc) from exc
     drill.drill_type = "team"
     await db.commit()
     members = await svc.members_by_team(db, drill_id)
     return {"teams": [_team_out(t, members.get(t.id, []), True) for t in teams]}
+
+
+@router.delete("/{drill_id}/teams")
+async def delete_teams(
+    drill_id: int,
+    db: AsyncSession = Depends(get_session),
+    token: TokenData = Depends(require_role(*_OPERATORS)),
+):
+    """Go back to plain Red against Blue. Only before the exercise starts; players stay enrolled."""
+    drill = await _drill_or_404(db, drill_id)
+    if drill.status != DrillStatus.SCHEDULED:
+        raise HTTPException(
+            status_code=409, detail="Teams can only be removed before the exercise starts."
+        )
+    if matches.is_separate(drill) and matches.run_ids(drill):
+        raise HTTPException(
+            status_code=409,
+            detail="A range is already prepared for each match, so the teams have to stay.",
+        )
+    try:
+        await svc.remove_teams(db, drill_id)
+    except svc.TeamError as exc:
+        raise _fail(exc) from exc
+    env = dict(drill.environment_config or {})
+    env.pop(matches.MODE_KEY, None)
+    drill.environment_config = env
+    drill.drill_type = "individual"
+    await db.commit()
+    return {"ok": True}
 
 
 @router.put("/{drill_id}/teams/{team_id}")

@@ -1,32 +1,36 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { toast } from 'sonner';
+import { errorText } from '@/api/errors';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Select } from '@/components/ui/field';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
-import { participantName, teamsApi, useRoster } from '../teams/api';
+import { type Candidate, participantName, teamsApi, useRoster } from '../teams/api';
+import { PlayerRow } from './PlayerRow';
 
 const SIDES = ['red', 'blue'] as const;
 
+/** An account made for another exercise is deleted with it, so it is marked in the list. */
+export const candidateLabel = (c: Candidate) => (c.temporary ? `${c.sub} (temporary, from another exercise)` : c.sub);
+
 /** Red and Blue columns for an exercise without teams: who is enrolled, and adding existing accounts. */
-export function SideRoster({ drillId, rosterEditable }: { drillId: number; rosterEditable: boolean }) {
+export function SideRoster({ drillId, rosterEditable, live, full }: { drillId: number; rosterEditable: boolean; live: boolean; full: boolean }) {
   const queryClient = useQueryClient();
   const roster = useRoster(drillId);
   const [pick, setPick] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
 
-  const act = async (fn: () => Promise<unknown>, ok?: string) => {
+  const act = async (fn: () => Promise<unknown>, ok: string) => {
     setBusy(true);
     try {
       await fn();
-      if (ok) toast.success(ok);
-      await queryClient.invalidateQueries({ queryKey: ['roster', drillId] });
-      await queryClient.invalidateQueries({ queryKey: ['range-health', drillId] });
+      toast.success(ok);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Request failed');
+      toast.error(errorText(err));
     } finally {
+      await Promise.all([queryClient.invalidateQueries({ queryKey: ['roster', drillId] }), queryClient.invalidateQueries({ queryKey: ['range-health', drillId] })]).catch(() => undefined);
       setBusy(false);
     }
   };
@@ -41,42 +45,43 @@ export function SideRoster({ drillId, rosterEditable }: { drillId: number; roste
           <Card key={side}>
             <CardHeader>
               <CardTitle className={cn(side === 'red' ? 'text-danger' : 'text-info')}>{side === 'red' ? 'Red team' : 'Blue team'}</CardTitle>
-              <span className="text-xs text-muted-foreground">{members.length} assigned</span>
+              <span className="text-xs text-muted-foreground">
+                {members.length} player{members.length === 1 ? '' : 's'}
+              </span>
             </CardHeader>
             <CardContent className="space-y-3">
               {members.length === 0 ? (
-                <p className="text-muted-foreground">No player assigned</p>
+                <p className="text-muted-foreground">No players yet.</p>
               ) : (
                 <ul className="divide-y divide-border">
                   {members.map((p) => (
-                    <li key={p.user_id} className="flex items-center justify-between gap-2 py-2">
-                      <span>
-                        <b className="font-medium">{participantName(p)}</b>
-                        <span className="ml-2 text-xs text-muted-foreground">{p.last_login_at ? 'signed in' : 'not signed in'}</span>
-                      </span>
-                      {rosterEditable && (
-                        <Button size="sm" variant="ghost" disabled={busy} onClick={() => act(() => teamsApi.remove(drillId, p.user_id), 'Player removed')}>
-                          Remove
-                        </Button>
-                      )}
-                    </li>
+                    <PlayerRow
+                      key={p.user_id}
+                      userId={p.user_id}
+                      username={participantName(p)}
+                      lastLoginAt={p.last_login_at}
+                      editable={rosterEditable}
+                      live={live}
+                      busy={busy}
+                      onRemove={() => void act(() => teamsApi.remove(drillId, p.user_id), 'Player removed')}
+                    />
                   ))}
                 </ul>
               )}
-              {rosterEditable && (
+              {rosterEditable && !full && (
                 <div className="flex gap-2">
                   <Select aria-label={`Choose ${side} player`} value={pick[side] ?? ''} onChange={(e) => setPick((s) => ({ ...s, [side]: e.target.value }))}>
-                    <option value="">Add existing {side} account</option>
+                    <option value="">{roster.data?.candidatesFailed ? 'Other accounts could not be loaded' : available.length > 0 ? `Add an existing ${side} account…` : `No other ${side} accounts`}</option>
                     {available.map((c) => (
                       <option key={c.id} value={c.id}>
-                        {c.sub}
+                        {candidateLabel(c)}
                       </option>
                     ))}
                   </Select>
                   <Button
                     variant="outline"
                     disabled={busy || !pick[side]}
-                    onClick={() => act(() => teamsApi.assign(drillId, Number(pick[side]), side), 'Player added').then(() => setPick((s) => ({ ...s, [side]: '' })))}
+                    onClick={() => void act(() => teamsApi.assign(drillId, Number(pick[side]), side), 'Player added').then(() => setPick((s) => ({ ...s, [side]: '' })))}
                   >
                     Add
                   </Button>

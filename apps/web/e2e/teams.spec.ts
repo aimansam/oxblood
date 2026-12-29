@@ -106,7 +106,7 @@ test('the Players page lists every player and leads to their exercise', async ({
   const redRow = list.getByRole('row').filter({ hasText: red.sub });
   await expect(redRow).toContainText('Scheduled');
   await expect(redRow).toContainText('never');
-  await expect(list.getByRole('row').filter({ hasText: blue.sub })).toContainText('none');
+  await expect(list.getByRole('row').filter({ hasText: blue.sub })).toContainText('Not in an exercise');
   if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
 
   await list.getByLabel('Find a player').fill(red.sub);
@@ -126,4 +126,67 @@ test('the Players page lists every player and leads to their exercise', async ({
   await page.goBack(); // tabs add no steps to the history
   await expect(page).toHaveURL(/\/players$/);
   await expect(list).toBeVisible();
+});
+
+test('an operator gives a player a new password, and unsaved passwords survive another page', async ({ page, request }) => {
+  const id = await createDrill(request, uniqueName('E2E new password'), await firstScenarioId(request));
+  await signInAsAdmin(page);
+  await page.goto(`/app/players?drill=${id}`);
+  const stamp = Date.now().toString(36);
+  const username = `jose.${stamp}`;
+  await page.getByLabel('Player names').fill(`José ${stamp}\nJosé ${stamp}`);
+  await expect(page.getByRole('list', { name: 'Check these names' })).toContainText('2 times');
+  await page.getByLabel('Player names').fill(`José ${stamp}`);
+  await page.getByRole('button', { name: 'Create 1 account' }).click();
+  const sheet = page.getByRole('status', { name: 'New player accounts' });
+  const first = await sheet.locator('td').nth(2).innerText();
+  await expect(sheet.getByRole('cell', { name: username, exact: true })).toBeVisible();
+
+  // Another page and back: the password is still there.
+  await page.getByRole('link', { name: 'Exercises', exact: true }).click();
+  await page.goBack();
+  await expect(sheet.getByText(first)).toBeVisible();
+
+  // The list shows the new password, not the one that stopped working.
+  await page.getByRole('button', { name: `New password for ${username}` }).click();
+  await page.getByRole('button', { name: 'Give a new password' }).click();
+  const second = await page.getByRole('dialog').locator('p.font-mono').innerText();
+  expect(second).not.toBe(first);
+  await page.getByRole('dialog').getByRole('button', { name: 'Done' }).click();
+  await expect(sheet.getByText(second)).toBeVisible();
+  await expect(sheet.getByText(first)).toHaveCount(0);
+  const signIn = (password: string) => request.post('/api/v1/auth/login', { data: { sub: username, password } });
+  expect((await signIn(first)).status()).toBe(401);
+  expect((await signIn(second)).status()).toBe(200);
+
+  // Done puts them away; removing the player asks first.
+  await sheet.getByRole('button', { name: 'Done' }).click();
+  await expect(sheet).toHaveCount(0);
+  await page.getByRole('button', { name: `Remove ${username} from the exercise` }).click();
+  const ask = page.getByRole('dialog', { name: `Remove ${username} from this exercise?` });
+  await ask.getByRole('button', { name: 'Cancel' }).click();
+  await expect(page.getByText('1 / 10 enrolled')).toBeVisible();
+  await page.getByRole('button', { name: `Remove ${username} from the exercise` }).click();
+  await ask.getByRole('button', { name: 'Remove', exact: true }).click();
+  await expect(page.getByText('0 / 10 enrolled')).toBeVisible();
+});
+
+test('teams come with a schedule, take test players, and can be undone', async ({ page, request }) => {
+  const id = await createDrill(request, uniqueName('E2E undo teams'), await firstScenarioId(request));
+  const headers = { 'X-Oxblood-Token': await adminToken(request) };
+  await signInAsAdmin(page);
+  await page.goto(`/app/players?drill=${id}`);
+  await page.getByLabel('Number of teams').selectOption('4');
+  await page.getByRole('button', { name: 'Create teams' }).click();
+  await page.getByRole('tab', { name: 'Test players' }).click();
+  await page.getByRole('button', { name: 'Add test players' }).click();
+  await expect(page.getByText('2 of 2 enrolled players are in a team.')).toBeVisible();
+  await expect(page.getByRole('status', { name: 'New player accounts' }).getByRole('cell', { name: 'Charlie' })).toBeVisible(); // Alpha plays Charlie
+  expect((await (await request.get(`/api/v2/drills/${id}/rounds`, { headers })).json()).rounds).toHaveLength(2);
+
+  await page.getByRole('button', { name: 'Remove the teams' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Remove the teams' }).click();
+  await expect(page.getByRole('button', { name: 'Create teams' })).toBeVisible();
+  await expect(page.getByText('2 / 10 enrolled')).toBeVisible();
+  await expect(page.getByText('Both sides have players.')).toBeVisible();
 });

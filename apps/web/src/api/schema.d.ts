@@ -2761,7 +2761,11 @@ export interface paths {
         put?: never;
         /** Create Teams */
         post: operations["create_teams_api_v2_drills__drill_id__teams_post"];
-        delete?: never;
+        /**
+         * Delete Teams
+         * @description Go back to plain Red against Blue. Only before the exercise starts; players stay enrolled.
+         */
+        delete: operations["delete_teams_api_v2_drills__drill_id__teams_delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -2914,6 +2918,28 @@ export interface paths {
         get: operations["list_players_api_v2_players_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/players/{user_id}/password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Give a player a new password, shown once
+         * @description For a player who forgot theirs. Red and Blue accounts only: operators and admins ask an admin.
+         *
+         *     The player has to choose their own password at the next sign-in.
+         */
+        post: operations["new_password_api_v2_players__user_id__password_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3231,6 +3257,11 @@ export interface components {
             role: string;
             /** Sub */
             sub: string;
+            /**
+             * Temporary
+             * @default false
+             */
+            temporary: boolean;
         } & {
             [key: string]: unknown;
         };
@@ -3763,6 +3794,13 @@ export interface components {
             team?: components["schemas"]["TeamOut"] | null;
         } & {
             [key: string]: unknown;
+        };
+        /** NewPasswordOut */
+        NewPasswordOut: {
+            /** Password */
+            password: string;
+            /** Username */
+            username: string;
         };
         /** ObjectiveCreate */
         ObjectiveCreate: {
@@ -9548,6 +9586,39 @@ export interface operations {
             };
         };
     };
+    delete_teams_api_v2_drills__drill_id__teams_delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Oxblood-Token"?: string | null;
+            };
+            path: {
+                drill_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     update_team_api_v2_drills__drill_id__teams__team_id__put: {
         parameters: {
             query?: never;
@@ -9888,6 +9959,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PlayerListOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    new_password_api_v2_players__user_id__password_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Oxblood-Token"?: string | null;
+            };
+            path: {
+                user_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NewPasswordOut"];
                 };
             };
             /** @description Validation Error */

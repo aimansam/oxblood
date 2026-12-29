@@ -20,11 +20,15 @@ team attacks once and defends once; points from all rounds are added up.
      go to the team picked above the box. Each person gets an account with a generated password and is
      enrolled at once. A mistyped team is named before anything is created, and a list longer than the
      free seats is refused. Copy the credentials sheet or download the CSV before leaving the page,
-     because the passwords are not shown again (the window asks before it closes with unsaved ones). Hand each player their username and password. **The
+     because the passwords are not shown again. They stay on the Players page until you press Done, sign out or
+     reload, and it reminds you about unsaved ones when you open another exercise. Hand each player their username and password. **The
      first time they sign in they must choose their own password** (at least 10 characters, not their
      username); until they do, nothing else in the app is available to them.
-   - **Test players** (admins and leaders): one Red and one Blue test account for a dry run; each click adds another pair.
+   - **Test players** (admins and leaders): one Red and one Blue test account for a dry run; each click adds another pair. In
+     a team exercise they join the smallest attacking team and a team it plays.
    Existing accounts can still be added from the team cards.
+   On a plain Red against Blue exercise, **Create teams** on the Players page makes the teams and plans both
+   rounds; **Remove the teams** undoes it until the exercise starts.
 3. **Competition → Rounds**: *Plan 2 rounds*. Round 1 has the first half of the teams as red and the
    second half as blue; round 2 swaps them. Optionally set a **freeze time** for each round.
 4. When the range is ready, press **Start exercise** in the same window, or later from Exercises
@@ -77,18 +81,21 @@ password stops working. Test players keep the password you were shown, since the
 A wrong current password answers 400
 (not 401, which the app reads as an expired session).
 
-## Accounts are destroyed after cleanup
+A player who forgot their password gets another one from an admin or a leader: **New password** next to their
+name on the Players page. It works the same way: shown once, and changed at the next sign-in.
+
+## Accounts are deleted after cleanup
 Accounts created *for an exercise* (pasted names, test players) are marked with it. When the
-exercise is stopped or cancelled and its range is cleaned up, they are **destroyed**, unless you untick
-*Destroy the accounts made for this exercise* (in the wizard's Format step, or on the Players page).
+exercise is stopped or cancelled and its range is cleaned up, they are **deleted**, unless you untick
+*Delete the accounts made for this exercise* (in the wizard's Format step, or on the Players page).
 
 - Accounts picked from the existing list are never removed, nor any account enrolled in another live
-  exercise.
+  exercise. An account made for one exercise that still plays in another is deleted when that one is cleaned up.
 - Deleting an account also deletes that player's own submissions and scores. The team ledger keeps its
   points (only the link to the player is cleared), and a **final roster** (username, side, team, points)
-  is saved on the exercise first and shown on the Players page.
+  is saved first, on every exercise the player was in, and shown on the Players page.
 - A failed prepare that is retried does not remove anything: the exercise goes on.
-- An admin can destroy the accounts of a finished exercise by hand (*Destroy the accounts now*).
+- An admin can delete the accounts of a finished exercise by hand (*Delete the accounts now*).
 - Sessions already issued stay valid until they expire (8 hours) but lose access to the exercise, since
   the enrolment is gone.
 

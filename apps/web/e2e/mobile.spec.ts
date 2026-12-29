@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { RED, createDrill, signIn, signInAsAdmin, uniqueName } from './support';
+import { RED, createDrill, createPlayer, enroll, signIn, signInAsAdmin, uniqueName } from './support';
 
 test.use({ viewport: { width: 390, height: 844 }, isMobile: true });
 
@@ -41,4 +41,21 @@ test('on a phone an exercise opens in place of the list, and Back returns to it'
   await expect(row).toBeHidden();
   await page.goBack();
   await expect(row).toBeVisible();
+});
+
+test('on a phone the player lists show everything without sideways scrolling', async ({ page, request }) => {
+  const title = uniqueName('Phone players');
+  const id = await createDrill(request, title);
+  const red = await createPlayer(request, 'red');
+  await enroll(request, id, red.id, 'red');
+  await signInAsAdmin(page);
+  await page.goto('/app/players');
+  await page.getByLabel('Find a player').fill(red.sub);
+  await expect(page.getByRole('link', { name: title })).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole('button', { name: `New password for ${red.sub}` })).toBeInViewport({ ratio: 1 });
+  await page.getByRole('link', { name: title }).click();
+  const remove = page.getByRole('button', { name: `Remove ${red.sub} from the exercise` });
+  await remove.scrollIntoViewIfNeeded();
+  await expect(remove).toBeInViewport({ ratio: 1 });
+  expect(await noHorizontalScroll(page)).toBeLessThanOrEqual(1);
 });
