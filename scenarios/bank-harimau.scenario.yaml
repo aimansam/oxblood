@@ -198,7 +198,7 @@ spec:
         - New-NetIPAddress -InterfaceAlias 'Ethernet' -IPAddress 10.30.40.21 -PrefixLength
           24 -DefaultGateway 10.30.40.1
         - Set-DnsClientServerAddress -InterfaceAlias 'Ethernet' -ServerAddresses 10.30.40.10
-        - Add-Computer -DomainName oxblood.lab -Credential (New-Object PSCredential('oxblood\Administrator',
+        - Add-Computer -DomainName oxblood.lab -NewName WS01 -Credential (New-Object PSCredential('oxblood\Administrator',
           (ConvertTo-SecureString '{{domain_password}}' -AsPlainText -Force))) -Restart
         reboot: true
       - name: stored-credential
@@ -206,6 +206,15 @@ spec:
         - New-Item -ItemType Directory -Force -Path 'C:\oxblood' | Out-Null
         - Set-Content -Path 'C:\oxblood\ws_user.txt' -Value 'ws_user / WsUser!2026
           (Remote Management Users)' -Force
+      - name: enable-remote-access
+        commands:
+        - Enable-PSRemoting -Force -SkipNetworkProfileCheck
+        - Set-Service -Name WinRM -StartupType Automatic
+        - Start-Service WinRM
+        - Enable-NetFirewallRule -DisplayGroup 'Windows Remote Management'
+        - Enable-NetFirewallRule -DisplayGroup 'File and Printer Sharing'
+        - Add-LocalGroupMember -Group 'Administrators' -Member 'oxblood\svc_app' -ErrorAction SilentlyContinue
+        - Add-LocalGroupMember -Group 'Remote Management Users' -Member 'oxblood\svc_app' -ErrorAction SilentlyContinue
     resources:
       ram_mb: 4096
   - role: dc01
@@ -327,6 +336,7 @@ spec:
           Stop }
         - Add-ADGroupMember -Identity 'Remote Management Users' -Members svc_app,
           ws_user, it_admin -ErrorAction SilentlyContinue
+        - Add-ADGroupMember -Identity 'Event Log Readers' -Members it_admin -ErrorAction SilentlyContinue
     resources:
       ram_mb: 4096
   - role: file_server
@@ -394,7 +404,7 @@ spec:
     base_points: 100
   - id: blue-initial-source
     side: blue
-    value: FLAG{source_10.30.10.40}
+    value: FLAG{source_10.30.40.40}
     planted_on_role: dc01
     objective: Identify the attacker's source IP from internal logs.
     decay_window_seconds: 3600

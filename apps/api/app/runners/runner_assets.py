@@ -574,6 +574,23 @@ class AssetSeedingMixin(RunnerBase):
             )
             runcmd.append(f"logger -t oxblood-{base_role} scenario_asset_ready || true")
 
+        # Blue's read-only investigation login on the Linux servers. Blue reaches
+        # the internal VLAN over the VPN and signs in to read the service logs by
+        # hand: the Samba connection logs on the file server, the rsync daemon log
+        # on the backup server, and the web access log inside the edge container on
+        # the DMZ host. 'adm' grants /var/log read; 'docker' (DMZ only) lets Blue
+        # read the container's log. Same name and fixed password as the Windows
+        # it_admin so Blue has one investigation credential across the range.
+        if base_role in {"file_server", "backup_server", "dmz_gateway"} and "win" not in template:
+            blue_groups = "adm,docker" if base_role == "dmz_gateway" else "adm"
+            runcmd.extend(
+                [
+                    "id it_admin >/dev/null 2>&1 || useradd -m -s /bin/bash it_admin",
+                    f"usermod -aG {blue_groups} it_admin || true",
+                    "echo 'it_admin:ItAdmin!2026' | chpasswd",
+                ]
+            )
+
         # BYOM entry: VPN01 runs the OpenVPN server. Red clients land on the
         # red overlay and route into the red entry VLAN; blue clients land on
         # the blue overlay and route into the blue entry VLAN. PKI is generated
