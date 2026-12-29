@@ -123,6 +123,32 @@ an empty team has none. While a team plays **Blue**, only its captain can submit
 see who the captain is. **Red** submissions are open to every member (the per-minute limit still
 applies). A team without a valid captain has no restriction.
 
+## Positions and skills
+**Positions.** On the Players page each team member can get one position for Red (external or internal
+tester) and one for Blue (log analyst or responder). The captain is also the *incident lead*; that is read from
+the captain and cannot be chosen. *Fill in positions* spreads them over the team, only where one is missing. After
+an earlier exercise it starts with what the player should try next. Positions are a guide: they block nothing
+and never change points. Players see theirs on the mission page.
+
+**Who worked on this?** After a correct team flag the submitter is asked who worked on it. The ticks are a suggestion
+(for Red the submitter, and whoever's position leads that step) and count once saved. Skipped, only the
+submitter is credited, or for Blue only the team. The submitter can change it until the round ends, a referee at any
+time in the exercise's report. Without teams nobody is asked, and the submitter is credited.
+
+**Skills.** Flags carry the tasks and skills they train, from the NICE Framework by NIST. Each skill is *shown by
+you*, *shown by your team* or, once the exercise is over, *not yet*. Players find theirs under **My skills**,
+referees under *Skills* on the Players page and in the report, which also names the skills nobody showed and
+the position to try next, with a CSV file. Skills are never named before the step is done, because that would give
+it away. Blue's flags carry none yet, so Blue's two jobs say "not measured yet".
+
+Exercises created before this was added have no skills. When accounts are deleted, the report keeps their
+positions and skills, but the player's own **My skills** page is gone. Keep the accounts to follow a class over
+several exercises.
+
+**Labels for a new scenario.** Add `nice: [T1118, S0656]` and `position: external_tester` to a flag. The codes and
+positions the app knows are in [schemas/nice.json](../schemas/nice.json); a test fails on any other. The labels are
+copied to the exercise when it is created. Why it works this way: [NICE skills plan](nice-skills-plan.md).
+
 ## Between rounds
 Finish the round, then press **Reset range** on the Rounds tab (or `POST /api/v2/drills/{id}/range/reset`).
 Every machine rolls back to its `clean-baseline` snapshot, boots, and is checked; the drill stays as it

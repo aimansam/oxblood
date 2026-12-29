@@ -4,13 +4,14 @@ import { Link } from 'react-router-dom';
 import { EmptyState } from '@/components/EmptyState';
 import { ErrorNote } from '@/components/ErrorNote';
 import { StatusChip } from '@/components/StatusChip';
+import { Button } from '@/components/ui/button';
 import { Select } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn, formatWhen } from '@/lib/utils';
 import { lastSignIn } from '../teams/api';
 import { filterPlayers, type Player, playersQuery, splitExercises, type SideFilter } from './allPlayers';
-import { NewPassword } from './NewPassword';
+import { NewPassword, ROW_BUTTON } from './NewPassword';
 
 /** Every Red and Blue account: side, last sign-in, and the exercises they are in. */
 export function AllPlayers() {
@@ -84,7 +85,14 @@ export function AllPlayers() {
                       {past.length > 0 && <Finished exercises={past} />}
                       {p.exercises.length === 0 && <span className="text-muted-foreground">Not in an exercise</span>}
                     </td>
-                    <td className="-ml-2 sm:ml-0 sm:whitespace-nowrap sm:py-1.5 sm:pr-2 sm:text-right">{!p.disabled && <NewPassword userId={p.id} username={p.sub} />}</td>
+                    <td className="-ml-2 sm:ml-0 sm:whitespace-nowrap sm:py-1.5 sm:pr-2 sm:text-right">
+                      <Button size="sm" variant="ghost" className={ROW_BUTTON} asChild>
+                        <Link to={`/players/${p.id}/skills`} aria-label={`Skills of ${p.sub}`}>
+                          Skills
+                        </Link>
+                      </Button>
+                      {!p.disabled && <NewPassword userId={p.id} username={p.sub} />}
+                    </td>
                   </tr>
                 );
               })}

@@ -32,6 +32,7 @@ from app.routers import (
     proxmox,
     reports,
     scenarios,
+    skills,
     submissions_v2,
     templates,
     web,
@@ -628,6 +629,7 @@ def create_app() -> FastAPI:
     app.include_router(submissions_v2.router)
     app.include_router(players.router, prefix="/api/v2/players", tags=["Players"])
     app.include_router(reports.router, prefix="/api/v2/reports", tags=["Reports"])
+    app.include_router(skills.router, prefix="/api/v2/skills", tags=["Skills"])
     app.include_router(
         infrastructure.router, prefix="/api/v2/infrastructure", tags=["Infrastructure"]
     )

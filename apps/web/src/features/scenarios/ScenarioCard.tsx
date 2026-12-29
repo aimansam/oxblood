@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom';
 import type { Scenario } from '@/api/types';
 import { Chip, type Tone } from '@/components/StatusChip';
 import { cn } from '@/lib/utils';
+import { trainsText } from '../skills/words';
 import { difficultyLabel, durationLabel, initials, organization, scenarioBrief, scenarioName, summaryStats } from './helpers';
 
 /** One scenario card: identity, brief, and resource counts; selectable in the wizard or linked from Organizations. */
@@ -26,6 +27,7 @@ export function ScenarioCard({
   const subtitle = title === org ? '' : title;
   const brief = scenarioBrief(scenario);
   const stats = summaryStats(scenario);
+  const trains = trainsText(scenario.trains);
   const classes = cn(
     'group flex w-full flex-col gap-3 rounded-xl border p-4 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background',
     href
@@ -79,6 +81,7 @@ export function ScenarioCard({
         {scenario.difficulty && <ScenarioStat icon={<Gauge className="h-3.5 w-3.5" aria-hidden />} value={difficultyLabel(scenario.difficulty)} />}
         {scenario.duration_min && <ScenarioStat icon={<Clock className="h-3.5 w-3.5" aria-hidden />} value={durationLabel(scenario.duration_min)} />}
       </span>
+      {trains && <span className="text-xs text-muted-foreground">{trains}</span>}
     </>
   );
 

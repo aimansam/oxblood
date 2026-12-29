@@ -91,6 +91,7 @@ GROUPS: tuple[Group, ...] = (
             "drill_score_events": (2, 2),
             "drill_flags": (3, 2),
             "drill_environment_locks": (0, 3),
+            "drill_skill_credits": (3, 3),
             "drill_flag_submissions": (2, 3),
         },
         stubs={"submissions": (1, 3)},

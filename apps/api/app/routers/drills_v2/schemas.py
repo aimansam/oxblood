@@ -275,6 +275,8 @@ class ActivityOut(BaseModel):
 class TeamMemberOut(BaseModel):
     user_id: int
     sub: str | None = None
+    #: Chosen position ids, for both sides. The incident lead is the captain and not listed.
+    positions: list[str] = []
 
 
 class TeamOut(BaseModel):
@@ -486,6 +488,52 @@ class QualityRoundOut(BaseModel):
     never_captured: list[str]
 
 
+class TrainedOut(BaseModel):
+    code: str
+    label: str
+    kind: Literal["skill", "task"]
+
+
+class NextPositionOut(BaseModel):
+    side: Literal["red", "blue"]
+    position: str
+    reason: str
+
+
+class PlayerSkillsRowOut(BaseModel):
+    user_id: int | None = None  # None: the account is gone
+    user: str
+    team: str | None = None
+    positions: list[str]
+    skills: dict[str, Literal["shown", "team", "open"]]
+    next: list[NextPositionOut]
+
+
+class WorkerOut(BaseModel):
+    user_id: int
+    name: str
+    ticked: bool
+
+
+class SkillCaptureOut(BaseModel):
+    flag_id: int
+    flag: str
+    round_id: int
+    round: int
+    team_id: int
+    team: str
+    set_by: str | None = None  # None: nobody said, so the submitter is assumed
+    members: list[WorkerOut]
+
+
+class ExerciseSkillsOut(BaseModel):
+    version: str
+    trained: list[TrainedOut]
+    players: list[PlayerSkillsRowOut]
+    missing: list[str]
+    captures: list[SkillCaptureOut]
+
+
 class QualityOut(BaseModel):
     """The report of one exercise."""
 
@@ -502,6 +550,7 @@ class QualityOut(BaseModel):
     range_resets: int
     objectives: dict[str, dict[str, int]]
     observations: list[str]
+    skills: ExerciseSkillsOut | None = None  # None: made before skills were recorded, or no labels
 
 
 class MyTeamOut(BaseModel):
@@ -514,6 +563,17 @@ class MyTeamOut(BaseModel):
 
 class MatchModeUpdate(BaseModel):
     mode: str  # "shared" (one range for all teams) or "separate" (one range copy per match)
+
+
+class PositionsUpdate(BaseModel):
+    positions: list[str] = Field(max_length=8)
+
+
+class WorkersUpdate(BaseModel):
+    flag_id: int
+    team_id: int
+    round_id: int
+    user_ids: list[int] = Field(max_length=200)
 
 
 class CaptainUpdate(BaseModel):

@@ -30,6 +30,7 @@ from app.db.models_drill import (
     SubmissionStatus,
 )
 from app.services import matches as match_svc
+from app.services import skills
 from app.services import teams as team_service
 from app.services.exercise_clock import seconds_between
 from app.services.flag_rotation import earlier_round_values
@@ -289,7 +290,16 @@ async def submit_team_flag(
 
     first_blood = False
     bonus = 0
+    learned = None
     if scoring is not None and already is None and points > 0:
+        learned = await skills.record_capture(
+            db,
+            scoring,
+            user_id=ctx.user_id,
+            side=ctx.side,
+            team_id=ctx.team_id,
+            round_id=ctx.round.id,
+        )
         await team_service.add_score_event(
             db,
             ctx.drill_id,
@@ -343,4 +353,5 @@ async def submit_team_flag(
         "round": ctx.round.number,
         "message": message
         or ("Your team already captured this flag." if already is not None else None),
+        "learned": learned,
     }

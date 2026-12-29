@@ -10,7 +10,7 @@ import { describeMission } from './describe';
 const mission = (extra: Partial<Mission> = {}): Mission => ({
   id: 1, title: 'Friday Cup', state: 'live', scenario: 'Bank', scheduled_start_at: null, ended_at: null, duration_limit_minutes: 60, team_play: false,
   side: 'red', next_round: null, clock: { played_seconds: 600, limit_seconds: 3600, running: false }, points: 120, objectives_done: 1, objectives_total: 4,
-  guide: ['First step'], vpn: { key: '7-red', problem: null }, ...extra,
+  guide: ['First step'], vpn: { key: '7-red', problem: null }, positions: [], skills: [], ...extra,
 });
 const team = { id: 5, name: 'Alpha', color: null, captain_user_id: 2, member_count: 2, match_number: 1, members: [{ user_id: 1, sub: 'ana' }, { user_id: 2, sub: 'cat' }] };
 
@@ -156,4 +156,19 @@ it('describes every state in its own words', () => {
   expect(says({})).toMatch(/Connect with your VPN file/);
   expect(says({ vpn: null })).toBe('Live: The exercise is running. Open the map to play.');
   expect(says({ team_play: true, side: null })).toMatch(/No round is running/);
+});
+
+it('says what the player leads and has practised, once there is something to say', async () => {
+  const positions = [{ side: 'red', name: 'External tester', about: 'Gets in from outside.' }, { side: 'blue', name: 'Log analyst', about: 'Reads the logs.' }];
+  const view = show([mission({ positions, skills: [{ label: 'Assessing application vulnerabilities', state: 'team' }] })]);
+  const work = within(await screen.findByRole('region', { name: 'Your work' }));
+  expect(work.getByRole('heading', { name: 'Your positions' })).toBeInTheDocument();
+  expect(work.getByText('Reads the logs.').closest('li')).toHaveTextContent('Blue: Log analyst. Reads the logs.');
+  expect(work.getByText('Assessing application vulnerabilities').closest('li')).toHaveTextContent('Shown by your team');
+  expect(work.getByRole('link', { name: 'See all my skills' })).toHaveAttribute('href', '/skills');
+  view.unmount();
+  show([mission()]);
+  await screen.findByRole('heading', { name: 'Friday Cup' });
+  expect(screen.queryByRole('region', { name: 'Your work' })).toBeNull();
+  expect(screen.getByRole('link', { name: 'My skills' })).toHaveAttribute('href', '/skills');
 });

@@ -98,7 +98,7 @@ async def remove_teams(db: AsyncSession, drill_id: int) -> None:
     await db.execute(
         update(DrillParticipant)
         .where(DrillParticipant.drill_id == drill_id)
-        .values(drill_team_id=None)
+        .values(drill_team_id=None, positions=[])
     )
     await db.execute(delete(DrillRound).where(DrillRound.drill_id == drill_id))
     await db.execute(delete(DrillTeam).where(DrillTeam.drill_id == drill_id))
@@ -204,7 +204,11 @@ async def members_by_team(db: AsyncSession, drill_id: int) -> dict[int, list[dic
         if participant.drill_team_id is None:
             continue
         out.setdefault(participant.drill_team_id, []).append(
-            {"user_id": participant.user_id, "sub": sub}
+            {
+                "user_id": participant.user_id,
+                "sub": sub,
+                "positions": participant.positions or [],
+            }
         )
     return out
 

@@ -135,3 +135,31 @@ it('gives a player a new password from the full list, once it is confirmed', asy
   expect(calls).toEqual(['POST /api/v2/players/11/password']);
   expect(await screen.findByText('Fresh1234567')).toBeVisible();
 });
+
+const teamsOf = (over = {}) => [200, { match_mode: 'shared', teams: [{ id: 5, name: 'Alpha', color: null, captain_user_id: 11, member_count: 1, match_number: 1, members: [{ user_id: 11, sub: 'hana', positions: ['log_analyst'], ...over }] }] }] as [number, unknown];
+const positions = [200, { positions: [['external_tester', 'red', 'External tester'], ['internal_tester', 'red', 'Internal tester'], ['log_analyst', 'blue', 'Log analyst'], ['responder', 'blue', 'Responder'], ['incident_lead', 'blue', 'Incident lead']].map(([id, side, name]) => ({ id, side, name, about: '', skills: [], captain: id === 'incident_lead' })) }] as [number, unknown];
+
+it('chooses positions per side, and fills in the missing ones', async () => {
+  show('/players?drill=3', { '/api/v2/drills/3/teams': teamsOf(), '/api/v2/skills/positions': positions, '/api/v2/drills/3/positions/fill': [200, { changed: 1 }] });
+  const red = await screen.findByLabelText('Red position of hana');
+  await within(red).findByRole('option', { name: 'External tester and Internal tester' });
+  expect(screen.getByLabelText('Blue position of hana')).toHaveValue('log_analyst');
+  expect(screen.getByLabelText('Blue position of hana').querySelector('option')).toHaveTextContent('Incident lead');
+  fireEvent.change(red, { target: { value: 'external_tester' } });
+  await vi.waitFor(() => expect(calls).toContain('PUT /api/v2/drills/3/teams/5/members/11/positions'));
+  await vi.waitFor(() => expect(screen.getByRole('button', { name: 'Fill in positions' })).toBeEnabled());
+  fireEvent.click(screen.getByRole('button', { name: 'Fill in positions' }));
+  await vi.waitFor(() => expect(calls).toContain('POST /api/v2/drills/3/positions/fill'));
+});
+
+it('only reads the positions of a finished exercise', async () => {
+  show('/players?drill=1', { '/api/v2/drills/1/teams': teamsOf(), '/api/v2/skills/positions': positions });
+  expect(await screen.findByText('Log analyst, Incident lead')).toBeInTheDocument();
+  expect(screen.queryByLabelText('Blue position of hana')).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Fill in positions' })).toBeNull();
+});
+
+it('links every player to their skills', async () => {
+  show('/players');
+  expect(await screen.findByRole('link', { name: 'Skills of hana' })).toHaveAttribute('href', '/players/11/skills');
+});

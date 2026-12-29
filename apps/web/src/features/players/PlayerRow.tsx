@@ -13,13 +13,15 @@ interface Props {
   live: boolean;
   busy: boolean;
   badge?: ReactNode;
+  /** Under the name, for example the positions in a team. */
+  detail?: ReactNode;
   /** Buttons that only a team has. */
   children?: ReactNode;
   onRemove: () => void;
 }
 
 /** One enrolled player: who, when they last signed in, and what an operator can do for them. */
-export function PlayerRow({ userId, username, lastLoginAt, editable, live, busy, badge, children, onRemove }: Props) {
+export function PlayerRow({ userId, username, lastLoginAt, editable, live, busy, badge, detail, children, onRemove }: Props) {
   const [removing, setRemoving] = useState(false);
   return (
     <li className="py-2">
@@ -28,6 +30,7 @@ export function PlayerRow({ userId, username, lastLoginAt, editable, live, busy,
         {badge}
         <span className="text-xs text-muted-foreground">{lastSignIn(lastLoginAt)}</span>
       </div>
+      {detail}
       {editable && (
         <div className="-ml-2 flex flex-wrap">
           {children}

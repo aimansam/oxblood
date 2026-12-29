@@ -1,0 +1,554 @@
+"""Which work skills a player showed. The proof is a flag their team, or they alone, captured.
+
+A capture writes one credit per player of the team at that moment: the ones who worked on it and the
+ones who were only in the team. There are no levels or grades, because NICE has none here: a skill is
+shown by the player, shown by the team, or still open.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterable, Sequence
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from typing import Any
+
+from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.db.models import User
+from app.db.models_drill import (
+    Drill,
+    DrillFlag,
+    DrillObjective,
+    DrillParticipant,
+    DrillRound,
+    DrillScoreEvent,
+    DrillSkillCredit,
+    DrillStatus,
+    DrillTeam,
+)
+from app.services import positions as position_service
+from app.services.nice import Position, nice
+from app.services.teams import SIDES, _active_member_ids, side_for_team, team_captain
+
+SHOWN, TEAM, OPEN = "shown", "team", "open"
+_RANK = {SHOWN: 0, TEAM: 1, OPEN: 2}
+_ENDED = {DrillStatus.COMPLETED, DrillStatus.CANCELLED}
+
+
+class SkillError(Exception):
+    def __init__(self, status: int, detail: str) -> None:
+        super().__init__(detail)
+        self.status, self.detail = status, detail
+
+
+# --- writing ----------------------------------------------------------------
+
+
+async def record_capture(
+    db: AsyncSession,
+    flag: DrillFlag,
+    *,
+    user_id: int,
+    side: str | None = None,
+    team_id: int | None = None,
+    round_id: int | None = None,
+) -> dict[str, Any] | None:
+    """Write who has this capture to show. The caller commits.
+
+    Returns the skills in plain words, and for a team also the question who worked on it: its members,
+    with the submitter (only for Red: Blue's captain often just passes the answer on) and the players
+    whose position leads this step ticked. The ticks count once somebody saves them.
+    """
+    if not nice().known(flag.nice):
+        return None
+    out: dict[str, Any] = {"skills": nice().labels(flag.nice)}
+    members, worked = [user_id], {user_id}
+    if team_id is not None:
+        team = await db.get(DrillTeam, team_id)
+        if team is None:
+            return None
+        members = await _active_member_ids(db, team)
+        worked = {user_id} if side == "red" else set()
+        if len(members) > 1:
+            captain = await team_captain(db, team)
+            rows = await db.execute(
+                select(DrillParticipant.user_id, DrillParticipant.positions, User.sub)
+                .join(User, User.id == DrillParticipant.user_id)
+                .where(
+                    DrillParticipant.drill_id == flag.drill_id,
+                    DrillParticipant.user_id.in_(members),
+                )
+                .order_by(User.sub)
+            )
+            out["ask"] = {
+                "flag_id": flag.id,
+                "round_id": round_id,
+                "team_id": team_id,
+                "members": [
+                    {
+                        "user_id": uid,
+                        "name": name,
+                        "ticked": uid in worked
+                        or any(
+                            p.id == flag.position
+                            for p in position_service.held(stored, captain=uid == captain)
+                        ),
+                    }
+                    for uid, stored, name in rows
+                ],
+            }
+    await db.execute(
+        insert(DrillSkillCredit)
+        .values(
+            [
+                {
+                    "drill_id": flag.drill_id,
+                    "flag_id": flag.id,
+                    "round_id": round_id,
+                    "team_id": team_id,
+                    "user_id": uid,
+                    "worked": uid in worked,
+                }
+                for uid in members
+            ]
+        )
+        .on_conflict_do_nothing()
+    )
+    return out
+
+
+async def set_workers(
+    db: AsyncSession,
+    drill_id: int,
+    *,
+    flag_id: int,
+    team_id: int,
+    round_id: int,
+    user_ids: Iterable[int],
+    by: str,
+    referee: bool,
+) -> None:
+    """Say who worked on a capture: its submitter until the round ends, a referee at any time."""
+    rows = list(
+        (
+            await db.execute(
+                select(DrillSkillCredit)
+                .where(
+                    DrillSkillCredit.drill_id == drill_id,
+                    DrillSkillCredit.flag_id == flag_id,
+                    DrillSkillCredit.team_id == team_id,
+                    DrillSkillCredit.round_id == round_id,
+                )
+                .order_by(DrillSkillCredit.id)
+                .with_for_update()
+            )
+        ).scalars()
+    )
+    if not referee:
+        submitter = await db.execute(
+            select(User.sub)
+            .join(DrillScoreEvent, DrillScoreEvent.user_id == User.id)
+            .where(
+                DrillScoreEvent.drill_id == drill_id,
+                DrillScoreEvent.flag_id == flag_id,
+                DrillScoreEvent.team_id == team_id,
+                DrillScoreEvent.round_id == round_id,
+                DrillScoreEvent.kind == "flag",
+            )
+        )
+        # The same answer for "not yours" and "not there", so nothing leaks about other teams.
+        if by not in set(submitter.scalars()):
+            raise SkillError(403, "Only the player who sent this flag can say who worked on it.")
+        round_ = await db.get(DrillRound, round_id)
+        if round_ is None or round_.status != "active":
+            raise SkillError(409, "The round is over. Ask the referee to change this.")
+    if not rows:
+        raise SkillError(404, "Capture not found.")
+    chosen = set(user_ids)
+    if not chosen <= {row.user_id for row in rows}:
+        raise SkillError(422, "Choose only players who were in the team at that moment.")
+    now = datetime.now(UTC)
+    for row in rows:
+        row.worked, row.set_by, row.set_at = row.user_id in chosen, by, now
+    await db.commit()
+
+
+# --- reading ----------------------------------------------------------------
+
+
+@dataclass
+class Proof:
+    step: str
+    at: datetime | None
+    worked: bool
+    codes: list[str]
+    round: int | None = None
+
+
+@dataclass
+class Record:
+    """One player in one exercise."""
+
+    user_id: int
+    name: str
+    drill: Drill
+    team: str | None
+    #: The sides they really played.
+    sides: set[str]
+    positions: list[Position]
+    #: What the exercise trains, on the sides they played.
+    offered: list[str]
+    proofs: list[Proof] = field(default_factory=list)
+
+    @property
+    def ended(self) -> bool:
+        return self.drill.status in _ENDED
+
+    def states(self) -> dict[str, str]:
+        """Skill code -> state. Open ones only once the exercise is over: before that they still can."""
+        found = dict.fromkeys(self.offered, OPEN) if self.ended else {}
+        for proof in self.proofs:
+            state = SHOWN if proof.worked else TEAM
+            for code in proof.codes:
+                found[code] = _best(found.get(code), state)
+        return found
+
+
+def _best(a: str | None, b: str) -> str:
+    return b if a is None or _RANK[b] < _RANK[a] else a
+
+
+def _flag_side(flag: DrillFlag) -> str | None:
+    codes = nice().known(flag.nice)
+    job = nice().statements[codes[0]].job if codes else None
+    return next((j.side for j in nice().jobs if j.code == job), None)
+
+
+async def records(
+    db: AsyncSession, *, drill_id: int | None = None, user_ids: Sequence[int] | None = None
+) -> list[Record]:
+    """Players with what they showed: of one exercise, or of some players in all they played."""
+    query = (
+        select(DrillParticipant, User.sub, Drill, DrillTeam)
+        .join(User, User.id == DrillParticipant.user_id)
+        .join(Drill, Drill.id == DrillParticipant.drill_id)
+        .outerjoin(DrillTeam, DrillTeam.id == DrillParticipant.drill_team_id)
+        .where(Drill.actual_start_at.is_not(None), Drill.deleted_at.is_(None))
+        .order_by(Drill.actual_start_at, Drill.id, User.sub)
+    )
+    if drill_id is not None:
+        query = query.where(Drill.id == drill_id)
+    if user_ids is not None:
+        query = query.where(DrillParticipant.user_id.in_(user_ids))
+    people = (await db.execute(query)).all()
+    drills = {drill.id for _, _, drill, _ in people}
+    if not drills:
+        return []
+
+    flags: dict[int, DrillFlag] = {}
+    steps: dict[int, str] = {}
+    for flag, title in await db.execute(
+        select(DrillFlag, DrillObjective.title)
+        .outerjoin(DrillObjective, DrillObjective.id == DrillFlag.objective_id)
+        .where(DrillFlag.drill_id.in_(drills))
+        .order_by(DrillFlag.sort_order, DrillFlag.id)
+    ):
+        if nice().known(flag.nice):
+            flags[flag.id] = flag
+            steps[flag.id] = title or flag.name
+    rounds = {
+        r.id: r
+        for r in (
+            await db.execute(select(DrillRound).where(DrillRound.drill_id.in_(drills)))
+        ).scalars()
+    }
+    credits: dict[tuple[int, int], list[DrillSkillCredit]] = {}
+    wanted = select(DrillSkillCredit).where(DrillSkillCredit.drill_id.in_(drills))
+    if user_ids is not None:
+        wanted = wanted.where(DrillSkillCredit.user_id.in_(user_ids))
+    for credit in (await db.execute(wanted.order_by(DrillSkillCredit.id))).scalars():
+        if credit.flag_id in flags:
+            credits.setdefault((credit.drill_id, credit.user_id), []).append(credit)
+
+    out = []
+    for person, name, drill, team in people:
+        own = credits.get((drill.id, person.user_id), [])
+        if person.status in {"removed", "left"} and not own:
+            continue
+        sides = {s for c in own if (s := _flag_side(flags[c.flag_id]))}
+        if team is not None:
+            for r in rounds.values():
+                side = side_for_team(r, team.id) if r.drill_id == drill.id else None
+                if side and r.status != "pending":
+                    sides.add(side)
+        elif person.role in SIDES:
+            sides.add(person.role)
+        mine = [f for f in flags.values() if f.drill_id == drill.id and _flag_side(f) in sides]
+        out.append(
+            Record(
+                user_id=person.user_id,
+                name=name,
+                drill=drill,
+                team=team.name if team else None,
+                sides=sides,
+                positions=position_service.held(
+                    person.positions, captain=team.captain_user_id == person.user_id
+                )
+                if team
+                else [],
+                offered=_ordered(code for f in mine for code in nice().known(f.nice)),
+                proofs=[
+                    Proof(
+                        step=steps[c.flag_id],
+                        at=c.created_at,
+                        worked=c.worked,
+                        codes=nice().known(flags[c.flag_id].nice),
+                        round=rounds[c.round_id].number if c.round_id in rounds else None,
+                    )
+                    for c in own
+                ],
+            )
+        )
+    return out
+
+
+def _ordered(codes: Iterable[str]) -> list[str]:
+    """Skills before tasks, in the catalogue's order."""
+    found = set(codes)
+    known = [s for s in nice().statements.values() if s.code in found]
+    return [s.code for s in sorted(known, key=lambda s: s.kind != "skill")]
+
+
+def next_position(history: Sequence[Record], side: str) -> tuple[Position, str] | None:
+    """What a player could try next on this side, with the reason. None before their first exercise.
+
+    First one they never had, then the one with the most skills to show, then the one longest ago.
+    """
+    over = [r for r in history if r.ended]
+    if not over:
+        return None
+    states: dict[str, str] = {}
+    for record in over:
+        for code, state in record.states().items():
+            states[code] = _best(states.get(code), state)
+
+    def last(position: Position) -> datetime | None:
+        times = [
+            r.drill.actual_end_at or r.drill.actual_start_at
+            for r in over
+            if position in r.positions and side in r.sides
+        ]
+        return max((t for t in times if t), default=None)
+
+    def to_show(position: Position) -> int:
+        return sum(states.get(code) != SHOWN for code in position.skills)
+
+    choices = nice().positions_of(side)
+    begin = datetime.min.replace(tzinfo=UTC)
+    best = min(choices, key=lambda p: (last(p) is not None, -to_show(p), last(p) or begin))
+    if last(best) is None:
+        return best, "Not tried yet."
+    if missing := to_show(best):
+        return best, f"{missing} skill{'' if missing == 1 else 's'} still to show."
+    return best, "The longest ago."
+
+
+async def suggestions(db: AsyncSession, user_ids: Sequence[int]) -> dict[str, dict[int, str]]:
+    """Side -> player -> position id, for the players who had a position on that side before."""
+    history: dict[int, list[Record]] = {}
+    for record in await records(db, user_ids=user_ids):
+        if record.team:
+            history.setdefault(record.user_id, []).append(record)
+    out: dict[str, dict[int, str]] = {side: {} for side in SIDES}
+    for user_id, mine in history.items():
+        for side in SIDES:
+            had = any(p.side == side for r in mine if r.ended for p in r.positions)
+            if had and (found := next_position(mine, side)):
+                out[side][user_id] = found[0].id
+    return out
+
+
+async def player_skills(db: AsyncSession, user: User) -> dict[str, Any]:
+    """The practice record of one player over all exercises, per NICE job."""
+    mine = await records(db, user_ids=[user.id])
+    states: dict[str, str] = {}
+    proofs: dict[str, list[dict[str, Any]]] = {}
+    for record in mine:
+        for code, state in record.states().items():
+            states[code] = _best(states.get(code), state)
+        for proof in record.proofs:
+            for code in proof.codes:
+                proofs.setdefault(code, []).append(
+                    {
+                        "exercise": record.drill.title,
+                        "step": proof.step,
+                        "round": proof.round,
+                        "at": proof.at,
+                        "state": SHOWN if proof.worked else TEAM,
+                    }
+                )
+    catalog = nice()
+    measured = {s.job for s in catalog.statements.values()}
+    played = {side for r in mine for side in r.sides}
+    held: dict[str, int] = {}
+    for record in mine:
+        for position in record.positions:
+            if position.side in record.sides:
+                held[position.name] = held.get(position.name, 0) + 1
+    return {
+        "user": user.sub,
+        "version": catalog.version,
+        "exercises": sum(bool(r.offered or r.proofs) for r in mine),
+        "positions": [{"name": name, "times": times} for name, times in held.items()],
+        "jobs": [
+            {
+                "code": job.code,
+                "name": job.name,
+                "side": job.side,
+                "measured": job.code in measured,
+                "played": job.side in played,
+                "tasks": job.tasks,
+                "skills": job.skills,
+                "statements": [
+                    {
+                        "code": code,
+                        "label": catalog.statements[code].label,
+                        "kind": catalog.statements[code].kind,
+                        "state": states[code],
+                        "proofs": proofs.get(code, []),
+                    }
+                    for code in _ordered(states)
+                    if catalog.statements[code].job == job.code
+                ],
+            }
+            for job in catalog.jobs
+        ],
+    }
+
+
+async def practised(db: AsyncSession, drill_id: int, user_id: int) -> list[dict[str, str]]:
+    """The skills a player has from one exercise so far, for their mission screen."""
+    mine = await records(db, drill_id=drill_id, user_ids=[user_id])
+    if not mine:
+        return []
+    states = mine[0].states()
+    return [
+        {"label": nice().statements[code].label, "state": states[code]}
+        for code in _ordered(c for c, state in states.items() if state != OPEN)
+        if nice().statements[code].kind == "skill"
+    ]
+
+
+async def saved_skills(db: AsyncSession, drill_id: int, user_ids: Sequence[int]) -> dict[int, Any]:
+    """What the final roster keeps of players whose accounts are about to be deleted."""
+    return {
+        r.user_id: {"positions": [p.name for p in r.positions], "skills": r.states()}
+        for r in await records(db, drill_id=drill_id, user_ids=user_ids)
+    }
+
+
+async def exercise_skills(
+    db: AsyncSession, drill: Drill, gone: Sequence[dict[str, Any]]
+) -> dict[str, Any] | None:
+    """The skills part of an exercise's report. ``gone``: its final roster. None: it has no labels."""
+    catalog = nice()
+    labelled = [
+        flag
+        for flag in (
+            await db.execute(
+                select(DrillFlag)
+                .where(DrillFlag.drill_id == drill.id)
+                .order_by(DrillFlag.sort_order, DrillFlag.id)
+            )
+        ).scalars()
+        if catalog.known(flag.nice)
+    ]
+    if not labelled:
+        return None
+    trained = _ordered(code for flag in labelled for code in flag.nice)
+    here = await records(db, drill_id=drill.id)
+    history: dict[int, list[Record]] = {}
+    if here and any(r.team for r in here):
+        for record in await records(db, user_ids=[r.user_id for r in here]):
+            if record.team:
+                history.setdefault(record.user_id, []).append(record)
+
+    players: list[dict[str, Any]] = []
+    for record in here:
+        upcoming = []
+        for side in SIDES:
+            if record.team and (found := next_position(history.get(record.user_id, []), side)):
+                upcoming.append({"side": side, "position": found[0].name, "reason": found[1]})
+        players.append(
+            {
+                "user_id": record.user_id,
+                "user": record.name,
+                "team": record.team,
+                "positions": [p.name for p in record.positions],
+                "skills": record.states(),
+                "next": upcoming,
+            }
+        )
+    players += [
+        {
+            "user_id": None,
+            "user": row["username"],
+            "team": row["team"],
+            "positions": row["positions"],
+            "skills": {c: s for c, s in row["skills"].items() if c in catalog.statements},
+            "next": [],
+        }
+        for row in gone
+    ]
+    players.sort(key=lambda p: (p["team"] or "", p["user"]))
+    return {
+        "version": catalog.version,
+        "trained": [
+            {
+                "code": code,
+                "label": catalog.statements[code].label,
+                "kind": catalog.statements[code].kind,
+            }
+            for code in trained
+        ],
+        "players": players,
+        "missing": [
+            catalog.statements[code].label
+            for code in trained
+            if catalog.statements[code].kind == "skill"
+            and not any(p["skills"].get(code) == SHOWN for p in players)
+        ],
+        "captures": await _captures(db, drill.id, {f.id: f.name for f in labelled}),
+    }
+
+
+async def _captures(db: AsyncSession, drill_id: int, names: dict[int, str]) -> list[dict[str, Any]]:
+    """The team captures with who worked on them, so a referee can correct it."""
+    found: dict[tuple[int | None, int | None, int], dict[str, Any]] = {}
+    for credit, sub, team, number in await db.execute(
+        select(DrillSkillCredit, User.sub, DrillTeam.name, DrillRound.number)
+        .join(User, User.id == DrillSkillCredit.user_id)
+        .join(DrillTeam, DrillTeam.id == DrillSkillCredit.team_id)
+        .join(DrillRound, DrillRound.id == DrillSkillCredit.round_id)
+        .where(DrillSkillCredit.drill_id == drill_id)
+        .order_by(DrillRound.number, DrillTeam.position, DrillSkillCredit.id)
+    ):
+        if credit.flag_id not in names:
+            continue
+        row = found.setdefault(
+            (credit.round_id, credit.team_id, credit.flag_id),
+            {
+                "flag_id": credit.flag_id,
+                "flag": names[credit.flag_id],
+                "round_id": credit.round_id,
+                "round": number,
+                "team_id": credit.team_id,
+                "team": team,
+                "set_by": credit.set_by,
+                "members": [],
+            },
+        )
+        row["members"].append({"user_id": credit.user_id, "name": sub, "ticked": credit.worked})
+    return list(found.values())

@@ -1155,6 +1155,20 @@
                 "minLength": 5,
                 "maxLength": 500
               },
+              "nice": {
+                "description": "NICE Framework tasks (T) and skills (S) that capturing this flag shows. Known codes: schemas/nice.json.",
+                "type": "array",
+                "uniqueItems": true,
+                "items": {
+                  "type": "string",
+                  "pattern": "^[TS][0-9]{4}$"
+                }
+              },
+              "position": {
+                "description": "The team position that leads this step (an id from schemas/nice.json).",
+                "type": "string",
+                "pattern": "^[a-z][a-z_]{1,22}$"
+              },
               "decay_window_seconds": {
                 "description": "Linear time-decay window: at t=window the flag is worth 0 points, at t=0 it's worth base_points. Recommended: scenario duration / 2 in seconds.",
                 "type": "integer",

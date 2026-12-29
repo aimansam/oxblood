@@ -67,6 +67,8 @@ def final_roster(drill: Drill | None) -> list[dict[str, Any]]:
             "wrong": int(row.get("wrong") or 0),
             # Older rosters did not record attempts, so silence cannot be told from them.
             "attempts_known": "correct" in row,
+            "positions": row.get("positions") or [],
+            "skills": row.get("skills") or {},
             "reached_at": datetime.fromisoformat(at) if (at := row.get("reached_at")) else None,
         }
         for number, row in enumerate(saved, start=1)
@@ -185,8 +187,11 @@ async def _save_results(db: AsyncSession, drill: Drill, users: list[User]) -> No
             )
         ).all()
     }
+    from app.services.skills import saved_skills  # local: skills builds on teams, and teams on this
+
     results = await player_results(db, drill.id)
     reached = await score_reached_at(db, drill.id)
+    learned = await saved_skills(db, drill.id, [u.id for u in users])
     env = dict(drill.environment_config or {})
     # Added to what is there: an account that was busy elsewhere is destroyed in a later pass.
     env["final_roster"] = [
@@ -199,6 +204,7 @@ async def _save_results(db: AsyncSession, drill: Drill, users: list[User]) -> No
                 "team": places[u.id][1] if u.id in places else None,
                 "reached_at": reached[u.id].isoformat() if u.id in reached else None,
                 **results.get(u.id, NO_RESULT),
+                **learned.get(u.id, {}),
             }
             for u in users
         ),

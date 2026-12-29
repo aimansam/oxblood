@@ -342,6 +342,8 @@ spec:
     side: red
     value: FLAG{hospital_dmz_foothold}
     planted_on_role: dmz_gateway
+    nice: [T1118, T1091, S0656, S0532]
+    position: external_tester
     objective: Capture the host-only hospital DMZ flag through the web challenge chain
       and pivot into the internal network.
     decay_window_seconds: 3600
@@ -350,6 +352,8 @@ spec:
     side: red
     value: FLAG{clinical_workstation_lateral}
     planted_on_role: normal_workstation
+    nice: [T1091, S0544]
+    position: internal_tester
     objective: Compromise clinical workstation WS01 and extract the lateral-move credential.
     decay_window_seconds: 3600
     base_points: 100
@@ -357,6 +361,8 @@ spec:
     side: red
     value: FLAG{patient_records_exposed}
     planted_on_role: file_server
+    nice: [T1118, S0532]
+    position: internal_tester
     objective: Reach the patient records file server and hospital backup server.
     decay_window_seconds: 3600
     base_points: 100
@@ -364,6 +370,8 @@ spec:
     side: red
     value: FLAG{hospital_backup_archives}
     planted_on_role: backup_server
+    nice: [T1118, S0532]
+    position: internal_tester
     objective: Reach the patient records file server and hospital backup server.
     decay_window_seconds: 3600
     base_points: 100

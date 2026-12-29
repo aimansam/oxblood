@@ -527,7 +527,7 @@ function FormatStep({
         <input type="checkbox" className="mt-1" checked={format.destroyAccounts} onChange={(e) => onChange({ destroyAccounts: e.target.checked })} />
         <span>
           <b className="font-medium">Delete the accounts made for this exercise</b> when its range is cleaned up
-          <span className="block text-xs text-muted-foreground">This covers pasted names and test players. Their results are kept. Accounts you add from the existing list stay.</span>
+          <span className="block text-xs text-muted-foreground">This covers pasted names and test players. Their results are kept, but they lose their My skills page. To follow a class over several exercises, keep the accounts. Accounts you add from the existing list stay.</span>
         </span>
       </label>
     </div>

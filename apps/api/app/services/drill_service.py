@@ -26,6 +26,7 @@ from app.db.models_drill import (
     DrillTeam,
 )
 from app.services.exercise_clock import PAUSED, RESUMED, time_is_up
+from app.services.nice import nice
 
 # ============================================================================
 # Input Sanitization Helper
@@ -762,6 +763,8 @@ async def seed_drill_from_scenario(
                 points=int(flag.get("base_points") or flag.get("points") or 100),
                 decay_window_seconds=int(flag.get("decay_window_seconds") or 1800),
                 sort_order=flag_sort,
+                nice=nice().known(flag.get("nice")),
+                position=flag.get("position"),
             )
         )
         flag_sort += 1

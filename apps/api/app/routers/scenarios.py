@@ -31,6 +31,7 @@ from app.db import models as db_models
 from app.db.models import AuditAction
 from app.db.session import get_session
 from app.services.dev_scenarios import is_blocked
+from app.services.nice import trains
 from app.services.scenario_sync import (
     _find_schema as _find_scenario_schema,
 )
@@ -61,6 +62,13 @@ def _get_validator() -> Draft202012Validator:
 # --- DTOs ------------------------------------------------------------------
 
 
+class TrainsOut(BaseModel):
+    job: str
+    side: str
+    tasks: int
+    skills: int
+
+
 class ScenarioOut(BaseModel):
     model_config = ConfigDict(extra="allow")
 
@@ -81,6 +89,8 @@ class ScenarioOut(BaseModel):
     created_at: str | None = None
     updated_at: str | None = None
     run_count: int | None = None
+    #: What its flags train, per NICE job.
+    trains: list[TrainsOut] = []
 
 
 class ScenarioListOut(BaseModel):
@@ -103,6 +113,7 @@ def _row_to_dict(row: db_models.Scenario) -> dict:
         "organization": metadata.get("organization") or None,
         "summary": metadata.get("summary") or None,
         "vulnerabilities": exercise.get("vulnerabilities") or [],
+        "trains": trains(exercise.get("flags")),
         "version": row.version,
         "difficulty": row.difficulty,
         "duration_min": row.duration_min,

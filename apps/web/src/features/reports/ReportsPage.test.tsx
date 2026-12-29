@@ -159,3 +159,43 @@ it('a report that fails says so and can be tried again, without calling it empty
   fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
   expect(await screen.findByRole('heading', { name: 'National Cup', level: 1 })).toBeInTheDocument();
 });
+
+const cell = (user: string, over = {}) => ({ user_id: 1, user, team: 'Alpha', positions: ['External tester'], skills: { S0656: 'shown', S0532: 'open', T1118: 'shown' }, next: [{ side: 'red', position: 'Internal tester', reason: 'Not tried yet.' }], ...over });
+const skills = (over = {}) => ({
+  version: '2.2.0',
+  trained: [{ code: 'S0656', label: 'Assessing application vulnerabilities', kind: 'skill' }, { code: 'S0532', label: 'Analyzing software configurations', kind: 'skill' }, { code: 'T1118', label: 'Identify vulnerabilities', kind: 'task' }],
+  players: [cell('ana'), cell('gone', { user_id: null, skills: {}, next: [] })],
+  missing: ['Analyzing software configurations'],
+  captures: [{ flag_id: 1, flag: 'red-user', round_id: 6, round: 1, team_id: 3, team: 'Alpha', set_by: null, members: [{ user_id: 1, name: 'ana', ticked: true }, { user_id: 2, name: 'ben', ticked: false }] }],
+  ...over,
+});
+
+it('lists the skills of every player, what nobody showed, and what to try next', async () => {
+  show('/reports/5', [200, report({ skills: skills() })]);
+  await screen.findByRole('region', { name: 'Skills' });
+  const part = section('Skills');
+  expect(part.getByText(/Nobody showed/)).toHaveTextContent('Nobody showed: Analyzing software configurations.');
+  const row = part.getByRole('row', { name: /ana/ });
+  expect(row).toHaveTextContent('Shown');
+  expect(row).toHaveTextContent('Red: Internal tester. Not tried yet.');
+  expect(part.queryByText('Identify vulnerabilities')).toBeNull(); // tasks are in the CSV file
+  expect(part.getByRole('link', { name: 'ana' })).toHaveAttribute('href', '/players/1/skills');
+  expect(part.queryByRole('link', { name: 'gone' })).toBeNull();
+});
+
+it('lets the referee change who worked on a flag', async () => {
+  show('/reports/5', [200, report({ skills: skills() })]);
+  await screen.findByRole('region', { name: 'Skills' });
+  expect(section('Skills').getByText(/not confirmed/)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Change who worked on red-user, Alpha, round 1' }));
+  fireEvent.click(screen.getByRole('checkbox', { name: 'ben' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  await waitFor(() => expect(asked).toContain('/api/v2/drills/5/skills/workers'));
+  await waitFor(() => expect(screen.queryByRole('checkbox', { name: 'ben' })).toBeNull());
+});
+
+it('leaves the skills out of an exercise that recorded none', async () => {
+  show('/reports/5', [200, report({ skills: null })]);
+  await screen.findByRole('region', { name: 'Players' });
+  expect(screen.queryByRole('region', { name: 'Skills' })).toBeNull();
+});

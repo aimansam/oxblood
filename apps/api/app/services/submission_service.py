@@ -24,6 +24,7 @@ from app.db.models_drill import (
     Submission,
     SubmissionStatus,
 )
+from app.services import skills
 from app.services.account_cleanup import final_roster, score_reached_at
 
 # ============================================================================
@@ -133,7 +134,9 @@ async def submit_flag(
     # Update score if correct
     first_blood = None
     objective_completed = False
+    learned = None
     if is_correct and drill_id and not already_captured:
+        learned = await skills.record_capture(db, drill_flag, user_id=user_id)
         await update_user_score(db, user_id, drill_id, points_earned, "flag_capture", team_id)
 
         if drill_flag.objective_id:
@@ -167,6 +170,7 @@ async def submit_flag(
         else None,
         "objective_completed": objective_completed,
         "objective_id": drill_flag.objective_id,
+        "learned": learned,
     }
 
 

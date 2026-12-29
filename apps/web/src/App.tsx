@@ -14,6 +14,7 @@ import { ScoreboardScreen } from '@/features/scoreboard/ScoreboardScreen';
 import { SettingsPage } from '@/features/settings/SettingsPage';
 import { LoginPage } from '@/features/login/LoginPage';
 import { PlayersPage } from '@/features/players/PlayersPage';
+import { MySkillsPage, PlayerSkillsPage } from '@/features/skills/SkillsPages';
 import { ThreatMapPage } from '@/features/threat-map/ThreatMapView';
 import { WizardProvider } from '@/features/wizard/WizardProvider';
 import { OverviewPage } from '@/features/overview/OverviewPage';
@@ -31,6 +32,7 @@ export function App() {
         <Route element={<RequireParticipant />}>
           <Route element={<ParticipantShell />}>
             <Route path="mission" element={<MyMissionPage />} />
+            <Route path="skills" element={<MySkillsPage />} />
           </Route>
         </Route>
         <Route element={<RequireOperator />}>
@@ -51,6 +53,7 @@ export function App() {
             <Route path="reports/:id" element={<ReportDetail />} />
             <Route path="settings" element={<SettingsPage />} />
             <Route path="players" element={<PlayersPage />} />
+            <Route path="players/:id/skills" element={<PlayerSkillsPage />} />
             <Route path="teams" element={<Navigate to={`/players${window.location.search}`} replace />} />
             <Route path="competition" element={<CompetitionPage />} />
             <Route path="organizations" element={<OrganizationsPage />} />

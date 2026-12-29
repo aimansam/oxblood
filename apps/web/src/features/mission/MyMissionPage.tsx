@@ -8,6 +8,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { formatSeconds, useNow } from '@/lib/useNow';
 import { formatWhen } from '@/lib/utils';
 import { readClock } from '../threat-map/clock';
+import { STATES } from '../skills/words';
 import { TeamCard } from './TeamCard';
 import { VpnBox } from './VpnBox';
 import { type Mission, useMyMissions } from './api';
@@ -82,6 +83,7 @@ function MissionView({ mission: m, receivedAt, me }: { mission: Mission; receive
         )}
       </section>
       <VpnBox mission={m} />
+      <Work mission={m} />
       {m.team_play && <TeamCard mission={m} me={me} />}
       {m.guide.length > 0 && (
         <section className="rounded-lg border border-border bg-card p-4">
@@ -94,6 +96,42 @@ function MissionView({ mission: m, receivedAt, me }: { mission: Mission; receive
         </section>
       )}
     </>
+  );
+}
+
+/** The player's positions in the team, and the skills they have practised so far. Never what is still to come. */
+function Work({ mission: { positions, skills, state } }: { mission: Mission }) {
+  if (positions.length === 0 && skills.length === 0) return null;
+  return (
+    <section aria-label="Your work" className="space-y-3 rounded-lg border border-border bg-card p-4">
+      {positions.length > 0 && (
+        <div>
+          <h2 className="font-semibold">{state === 'ended' ? 'Your positions were' : positions.length === 1 ? 'Your position' : 'Your positions'}</h2>
+          <ul>
+            {positions.map((p) => (
+              <li key={p.name}>
+                {sideName(p.side)}: <b className="font-semibold">{p.name}</b>. <span className="text-muted-foreground">{p.about}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {skills.length > 0 && (
+        <div>
+          <h2 className="font-semibold">You practised</h2>
+          <ul className="space-y-1">
+            {skills.map((s) => (
+              <li key={s.label} className="flex flex-wrap items-center justify-between gap-x-3">
+                {s.label} <Chip label={STATES[s.state].mine} tone={STATES[s.state].tone} />
+              </li>
+            ))}
+          </ul>
+          <Link className="mt-2 inline-block font-semibold underline" to="/skills">
+            See all my skills
+          </Link>
+        </div>
+      )}
+    </section>
   );
 }
 

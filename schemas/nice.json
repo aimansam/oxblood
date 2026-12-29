@@ -1,0 +1,43 @@
+{
+  "version": "2.2.0",
+  "source": "NIST, NICE Workforce Framework for Cybersecurity (SP 800-181 Rev. 1)",
+  "jobs": [
+    { "code": "PD-WRL-007", "name": "Vulnerability Analysis", "side": "red", "tasks": 15, "skills": 18 },
+    { "code": "PD-WRL-001", "name": "Defensive Cybersecurity", "side": "blue", "tasks": 43, "skills": 38 },
+    { "code": "PD-WRL-003", "name": "Incident Response", "side": "blue", "tasks": 29, "skills": 23 }
+  ],
+  "statements": {
+    "T1091": { "job": "PD-WRL-007", "text": "Perform authorized penetration testing on enterprise network assets" },
+    "T1118": { "job": "PD-WRL-007", "text": "Identify vulnerabilities" },
+    "S0532": { "job": "PD-WRL-007", "text": "Skill in analyzing software configurations" },
+    "S0544": { "job": "PD-WRL-007", "text": "Skill in recognizing vulnerabilities" },
+    "S0656": { "job": "PD-WRL-007", "text": "Skill in assessing application vulnerabilities" }
+  },
+  "positions": [
+    {
+      "id": "external_tester", "side": "red", "name": "External tester",
+      "about": "Gets in from outside and takes control of the first server.",
+      "skills": ["S0656", "S0532"]
+    },
+    {
+      "id": "internal_tester", "side": "red", "name": "Internal tester",
+      "about": "Moves on from the first server to the machines inside.",
+      "skills": ["S0544", "S0532"]
+    },
+    {
+      "id": "log_analyst", "side": "blue", "name": "Log analyst",
+      "about": "Reads the logs and finds out what the attacker did.",
+      "skills": []
+    },
+    {
+      "id": "responder", "side": "blue", "name": "Responder",
+      "about": "Stops the attacker and closes the way in.",
+      "skills": []
+    },
+    {
+      "id": "incident_lead", "side": "blue", "name": "Incident lead", "captain": true,
+      "about": "Is the captain: leads the team and submits the answers for Blue.",
+      "skills": []
+    }
+  ]
+}

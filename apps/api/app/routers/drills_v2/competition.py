@@ -21,7 +21,8 @@ from app.db.models_drill import (
 )
 from app.db.session import get_session
 from app.modules.drills.lifecycle import provision_run_id
-from app.services import matches
+from app.services import matches, skills
+from app.services import positions as position_service
 from app.services import teams as svc
 from app.services.drill_quality import build_quality_report
 from app.services.drill_service import get_drill
@@ -35,6 +36,7 @@ from .schemas import (
     FreezeUpdate,
     MatchModeUpdate,
     MyTeamOut,
+    PositionsUpdate,
     QualityOut,
     RoundListOut,
     RoundPlan,
@@ -43,6 +45,7 @@ from .schemas import (
     TeamCreate,
     TeamListOut,
     TeamUpdate,
+    WorkersUpdate,
 )
 
 router = APIRouter()
@@ -359,6 +362,59 @@ async def put_team_captain(
     except svc.TeamError as exc:
         raise _fail(exc) from exc
     return {"team_id": team.id, "captain_user_id": team.captain_user_id}
+
+
+@router.put("/{drill_id}/teams/{team_id}/members/{user_id}/positions")
+async def put_positions(
+    drill_id: int,
+    team_id: int,
+    user_id: int,
+    body: PositionsUpdate,
+    db: AsyncSession = Depends(get_session),
+    token: TokenData = Depends(require_role(*_OPERATORS)),
+):
+    """Choose a player's positions for Red and Blue. A guide only: anyone can do every step."""
+    _require_roster_editable(await _drill_or_404(db, drill_id))
+    try:
+        chosen = await position_service.set_positions(
+            db, drill_id, team_id, user_id, body.positions
+        )
+    except svc.TeamError as exc:
+        raise _fail(exc) from exc
+    return {"positions": chosen}
+
+
+@router.post("/{drill_id}/positions/fill")
+async def fill_positions(
+    drill_id: int,
+    db: AsyncSession = Depends(get_session),
+    token: TokenData = Depends(require_role(*_OPERATORS)),
+):
+    """Give every team member without a position one, first what they should try next."""
+    _require_roster_editable(await _drill_or_404(db, drill_id))
+    members = await svc.members_by_team(db, drill_id)
+    ids = [m["user_id"] for rows in members.values() for m in rows]
+    prefer = await skills.suggestions(db, ids)
+    return {"changed": await position_service.fill_positions(db, drill_id, prefer)}
+
+
+@router.put("/{drill_id}/skills/workers")
+async def put_workers(
+    drill_id: int,
+    body: WorkersUpdate,
+    db: AsyncSession = Depends(get_session),
+    token: TokenData = Depends(require_role(*Role)),
+):
+    """Who worked on a captured flag. It changes the skill record, never the points."""
+    await _drill_or_404(db, drill_id)
+    await _require_viewer(db, drill_id, token)
+    try:
+        await skills.set_workers(
+            db, drill_id, **body.model_dump(), by=token.sub, referee=_is_operator(token)
+        )
+    except skills.SkillError as exc:
+        raise HTTPException(status_code=exc.status, detail=exc.detail) from exc
+    return {"ok": True}
 
 
 @router.delete("/{drill_id}/teams/{team_id}/members/{user_id}")

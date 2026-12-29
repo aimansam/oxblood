@@ -11,6 +11,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { csvName, downloadCsv } from '@/lib/csv';
 import { NoRank, ScoreboardView } from '../competition/ScoreboardView';
 import { SIDES, SideCards } from '../scoreboard/PlayersBoard';
+import { SkillsSection } from './SkillsSection';
 import { type Report, isFinished, notFound, useReport } from './api';
 import { count, durationText, format, headline, momentTime, percent, period, resultsCsv } from './summary';
 
@@ -90,7 +91,7 @@ function NothingYet({ drill }: { drill: Report['drill'] }) {
 }
 
 function Played({ report }: { report: Report }) {
-  const { drill, board, sides, flags, moments, observations } = report;
+  const { drill, board, sides, flags, moments, observations, skills } = report;
   // Also the name a browser gives the PDF.
   useEffect(() => {
     const before = document.title;
@@ -123,6 +124,11 @@ function Played({ report }: { report: Report }) {
           {report.team_scorecards.length > 0 && <TeamTable report={report} />}
         </Section>
         <Section title="Players">{report.players.length === 0 ? <p className="text-muted-foreground">Nobody took part.</p> : <PlayerTable report={report} />}</Section>
+        {skills && (
+          <Section title="Skills">
+            <SkillsSection skills={skills} drill={drill} />
+          </Section>
+        )}
         <Section title="What stands out">
           {observations.length === 0 ? (
             <p className="text-muted-foreground">Nothing unusual.</p>

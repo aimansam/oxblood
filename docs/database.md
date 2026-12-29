@@ -36,6 +36,7 @@ Keys to `users` and `drills` are named in the boxes but not drawn as lines, beca
 | `drill_rounds`, `drill_team_flags` | Rounds of a competition and the flag value a team owns in a round |
 | `drill_objectives`, `drill_flags`, `drill_flag_submissions` | What to achieve, the flags, and capture attempts |
 | `drill_score_events` | Append-only points ledger; team and player scores are sums of these rows |
+| `drill_skill_credits` | Who has which capture to show in their skill record: one row per player who was in the team, `worked` says who did it. Never points |
 | `drill_events`, `drill_announcements` | The exercise timeline and operator announcements |
 | `drill_environment_locks` | Who holds the single shared range environment |
 

@@ -1,6 +1,7 @@
 /** Pure helpers for the Reports pages: what a finished exercise left behind, in words and in a CSV file. */
 import { csvText } from '@/lib/csv';
 import { formatWhen } from '@/lib/utils';
+import { STATES } from '../skills/words';
 import type { Report, ReportRow, Result } from './api';
 
 /** "1 h 05 min", "42 min", "—" for a duration in seconds. */
@@ -63,5 +64,14 @@ export function resultsCsv({ players, board }: Report): string {
       const team = teams.get(p.team ?? '');
       return [p.rank, p.user, p.side, p.team, team?.rank, team?.total, p.points, p.flags, p.first_bloods, p.wrong_attempts, p.accuracy == null ? null : Math.round(p.accuracy * 100)];
     }),
+  );
+}
+
+/** One row per player with every skill and task of the exercise, for a spreadsheet. */
+export function skillsCsv({ trained, players }: NonNullable<Report['skills']>): string {
+  const next = (p: (typeof players)[number], side: string) => p.next.find((n) => n.side === side)?.position;
+  return csvText(
+    ['player', 'team', 'positions', ...trained.map((t) => `${t.label} (${t.code})`), 'next red position', 'next blue position'],
+    players.map((p) => [p.user, p.team, p.positions.join('; '), ...trained.map(({ code }) => (p.skills[code] ? STATES[p.skills[code]].theirs.toLowerCase() : 'did not play that side')), next(p, 'red'), next(p, 'blue')]),
   );
 }

@@ -31,6 +31,7 @@ import {
   vulnerabilities,
   winConditions,
 } from './helpers';
+import { trainsText } from '../skills/words';
 import { readinessChip, readinessNote } from './install';
 
 const capital = (text: string) => (text ? text[0].toUpperCase() + text.slice(1) : text);
@@ -108,6 +109,7 @@ export function OrganizationDetail() {
   }
 
   const stats = summaryStats(scenario);
+  const trains = trainsText(scenario.trains);
   const machines = (runtimeSpec(scenario).assets ?? []) as Record<string, unknown>[];
   const path = attackPath(scenario);
   const weaknesses = vulnerabilities(scenario);
@@ -134,6 +136,7 @@ export function OrganizationDetail() {
       <RangeInUse />
 
       <p className="mb-4 max-w-3xl text-muted-foreground">{summary(scenario)}</p>
+      {trains && <p className="mb-4 max-w-3xl">{trains}</p>}
       <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
         <Stat label="Machines" value={stats.machines} />
         <Stat label="Networks" value={stats.networks} />

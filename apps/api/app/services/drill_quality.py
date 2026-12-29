@@ -35,6 +35,7 @@ from app.services.activity import AUTOMATIC_OBJECTIVE, event_text
 from app.services.competition_flags import flag_side
 from app.services.exercise_clock import PAUSED, RESUMED, pauses, playing_seconds
 from app.services.exercise_results import organizations, outcome, side_totals, team_outcome
+from app.services.skills import exercise_skills
 from app.services.submission_service import get_drill_leaderboard
 from app.services.teams import MANUAL_KINDS, scoreboard, side_for_team
 
@@ -238,6 +239,7 @@ async def build_quality_report(db: AsyncSession, drill: Drill) -> dict[str, Any]
         "range_resets": sum(e.title == "Range reset completed" for e in feed),
         "objectives": objective_totals,
         "observations": notes,
+        "skills": await exercise_skills(db, drill, final_roster(drill)),
     }
 
 

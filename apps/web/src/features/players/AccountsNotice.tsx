@@ -57,7 +57,7 @@ export function AccountsNotice({ drillId, status, env, isAdmin }: { drillId: num
         />
         <span>
           <b className="font-medium">Delete the accounts made for this exercise</b> when its range is cleaned up
-          <span className="block text-xs text-muted-foreground">This covers pasted names and test players. Their results are kept. Accounts you added from the existing list stay, unless they were made for another exercise.</span>
+          <span className="block text-xs text-muted-foreground">This covers pasted names and test players. Their results are kept, but they lose their My skills page. Accounts you added from the existing list stay, unless they were made for another exercise.</span>
         </span>
       </label>
       {finished && isAdmin && !keep && (

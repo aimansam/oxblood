@@ -1,14 +1,14 @@
-import { KeyRound, LogOut, Moon, Sun } from 'lucide-react';
+import { Award, KeyRound, LogOut, Moon, Sun } from 'lucide-react';
 import { Link, Outlet, useNavigate } from 'react-router-dom';
 import { useMe } from '@/api/hooks';
 import { setToken } from '@/api/token';
-import { Wordmark } from '@/components/BrandMark';
+import { BrandMark, Wordmark } from '@/components/BrandMark';
 import { Button } from '@/components/ui/button';
 import { useTheme } from '@/lib/theme';
 import { useMyMissions } from '@/features/mission/api';
 import { cn } from '@/lib/utils';
 
-/** Players get no navigation: one mission screen and the live map. */
+/** Players get no menu: their mission, the live map and their skills. */
 export function ParticipantShell() {
   const navigate = useNavigate();
   const { data: me } = useMe();
@@ -17,14 +17,25 @@ export function ParticipantShell() {
   const side = mission ? mission.side : me?.role;
   const [theme, toggleTheme] = useTheme();
   return (
-    <div className="flex h-full flex-col">
-      <header className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-border bg-card px-4">
-        <Wordmark />
+    <div className="flex h-full flex-col print:block print:h-auto">
+      <header className="print:hidden flex h-14 shrink-0 items-center justify-between gap-3 border-b border-border bg-card px-4">
+        {/* On a phone the player's own name needs the room more. */}
+        <span className="shrink-0 sm:hidden">
+          <BrandMark />
+        </span>
+        <span className="hidden sm:block">
+          <Wordmark />
+        </span>
         <div className="flex min-w-0 items-center gap-1 sm:gap-3">
           <span className="min-w-0 truncate text-muted-foreground" title={me?.sub}>
             {me?.sub}
           </span>
           {side && <span className={cn('shrink-0 rounded-full px-2.5 py-0.5 text-xs font-bold uppercase text-on-tone', side === 'red' ? 'bg-danger' : 'bg-info')}>{side}</span>}
+          <Button variant="ghost" size="icon" className="shrink-0" asChild>
+            <Link to="/skills" aria-label="My skills" title="My skills">
+              <Award className="h-4 w-4" />
+            </Link>
+          </Button>
           <Button variant="ghost" size="icon" className="shrink-0" asChild>
             <Link to="/change-password" aria-label="Change password" title="Change password">
               <KeyRound className="h-4 w-4" />
@@ -38,7 +49,7 @@ export function ParticipantShell() {
           </Button>
         </div>
       </header>
-      <main className="flex-1 overflow-y-auto bg-muted/40">
+      <main className="flex-1 overflow-y-auto bg-muted/40 print:overflow-visible print:bg-transparent">
         <Outlet />
       </main>
     </div>

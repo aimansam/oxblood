@@ -1225,6 +1225,51 @@
         "title": "ExerciseClockOut",
         "type": "object"
       },
+      "ExerciseSkillsOut": {
+        "properties": {
+          "captures": {
+            "items": {
+              "$ref": "#/components/schemas/SkillCaptureOut"
+            },
+            "title": "Captures",
+            "type": "array"
+          },
+          "missing": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Missing",
+            "type": "array"
+          },
+          "players": {
+            "items": {
+              "$ref": "#/components/schemas/PlayerSkillsRowOut"
+            },
+            "title": "Players",
+            "type": "array"
+          },
+          "trained": {
+            "items": {
+              "$ref": "#/components/schemas/TrainedOut"
+            },
+            "title": "Trained",
+            "type": "array"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "trained",
+          "players",
+          "missing",
+          "captures"
+        ],
+        "title": "ExerciseSkillsOut",
+        "type": "object"
+      },
       "ExpectedBridge": {
         "properties": {
           "cidr": {
@@ -1554,6 +1599,61 @@
           "networks"
         ],
         "title": "InfrastructureOut",
+        "type": "object"
+      },
+      "JobOut": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "measured": {
+            "title": "Measured",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "played": {
+            "title": "Played",
+            "type": "boolean"
+          },
+          "side": {
+            "enum": [
+              "red",
+              "blue"
+            ],
+            "title": "Side",
+            "type": "string"
+          },
+          "skills": {
+            "title": "Skills",
+            "type": "integer"
+          },
+          "statements": {
+            "items": {
+              "$ref": "#/components/schemas/StatementOut"
+            },
+            "title": "Statements",
+            "type": "array"
+          },
+          "tasks": {
+            "title": "Tasks",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "code",
+          "name",
+          "side",
+          "measured",
+          "played",
+          "tasks",
+          "skills",
+          "statements"
+        ],
+        "title": "JobOut",
         "type": "object"
       },
       "KeepAccounts": {
@@ -2005,6 +2105,14 @@
             ],
             "title": "Points"
           },
+          "positions": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/MissionPositionOut"
+            },
+            "title": "Positions",
+            "type": "array"
+          },
           "scenario": {
             "anyOf": [
               {
@@ -2037,6 +2145,14 @@
               }
             ],
             "title": "Side"
+          },
+          "skills": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/MissionSkillOut"
+            },
+            "title": "Skills",
+            "type": "array"
           },
           "state": {
             "enum": [
@@ -2076,6 +2192,51 @@
           "state"
         ],
         "title": "MissionOut",
+        "type": "object"
+      },
+      "MissionPositionOut": {
+        "properties": {
+          "about": {
+            "title": "About",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "side": {
+            "title": "Side",
+            "type": "string"
+          }
+        },
+        "required": [
+          "side",
+          "name",
+          "about"
+        ],
+        "title": "MissionPositionOut",
+        "type": "object"
+      },
+      "MissionSkillOut": {
+        "properties": {
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "shown",
+              "team"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "state"
+        ],
+        "title": "MissionSkillOut",
         "type": "object"
       },
       "MissionVpnOut": {
@@ -2229,6 +2390,33 @@
           "password"
         ],
         "title": "NewPasswordOut",
+        "type": "object"
+      },
+      "NextPositionOut": {
+        "properties": {
+          "position": {
+            "title": "Position",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "side": {
+            "enum": [
+              "red",
+              "blue"
+            ],
+            "title": "Side",
+            "type": "string"
+          }
+        },
+        "required": [
+          "side",
+          "position",
+          "reason"
+        ],
+        "title": "NextPositionOut",
         "type": "object"
       },
       "NextRoundOut": {
@@ -2740,6 +2928,205 @@
         "title": "PlayerOut",
         "type": "object"
       },
+      "PlayerSkillsOut": {
+        "properties": {
+          "exercises": {
+            "title": "Exercises",
+            "type": "integer"
+          },
+          "jobs": {
+            "items": {
+              "$ref": "#/components/schemas/JobOut"
+            },
+            "title": "Jobs",
+            "type": "array"
+          },
+          "positions": {
+            "items": {
+              "$ref": "#/components/schemas/PositionHeldOut"
+            },
+            "title": "Positions",
+            "type": "array"
+          },
+          "user": {
+            "title": "User",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "user",
+          "version",
+          "exercises",
+          "positions",
+          "jobs"
+        ],
+        "title": "PlayerSkillsOut",
+        "type": "object"
+      },
+      "PlayerSkillsRowOut": {
+        "properties": {
+          "next": {
+            "items": {
+              "$ref": "#/components/schemas/NextPositionOut"
+            },
+            "title": "Next",
+            "type": "array"
+          },
+          "positions": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Positions",
+            "type": "array"
+          },
+          "skills": {
+            "additionalProperties": {
+              "enum": [
+                "shown",
+                "team",
+                "open"
+              ],
+              "type": "string"
+            },
+            "title": "Skills",
+            "type": "object"
+          },
+          "team": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Team"
+          },
+          "user": {
+            "title": "User",
+            "type": "string"
+          },
+          "user_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "User Id"
+          }
+        },
+        "required": [
+          "user",
+          "positions",
+          "skills",
+          "next"
+        ],
+        "title": "PlayerSkillsRowOut",
+        "type": "object"
+      },
+      "PositionHeldOut": {
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "times": {
+            "title": "Times",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "times"
+        ],
+        "title": "PositionHeldOut",
+        "type": "object"
+      },
+      "PositionListOut": {
+        "properties": {
+          "positions": {
+            "items": {
+              "$ref": "#/components/schemas/PositionOut"
+            },
+            "title": "Positions",
+            "type": "array"
+          }
+        },
+        "required": [
+          "positions"
+        ],
+        "title": "PositionListOut",
+        "type": "object"
+      },
+      "PositionOut": {
+        "properties": {
+          "about": {
+            "title": "About",
+            "type": "string"
+          },
+          "captain": {
+            "title": "Captain",
+            "type": "boolean"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "side": {
+            "enum": [
+              "red",
+              "blue"
+            ],
+            "title": "Side",
+            "type": "string"
+          },
+          "skills": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Skills",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "side",
+          "name",
+          "about",
+          "skills",
+          "captain"
+        ],
+        "title": "PositionOut",
+        "type": "object"
+      },
+      "PositionsUpdate": {
+        "properties": {
+          "positions": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 8,
+            "title": "Positions",
+            "type": "array"
+          }
+        },
+        "required": [
+          "positions"
+        ],
+        "title": "PositionsUpdate",
+        "type": "object"
+      },
       "PreflightCheckOut": {
         "additionalProperties": true,
         "properties": {
@@ -2857,6 +3244,56 @@
           "nodes"
         ],
         "title": "ProbeResponse",
+        "type": "object"
+      },
+      "ProofOut": {
+        "properties": {
+          "at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "At"
+          },
+          "exercise": {
+            "title": "Exercise",
+            "type": "string"
+          },
+          "round": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Round"
+          },
+          "state": {
+            "enum": [
+              "shown",
+              "team"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "step": {
+            "title": "Step",
+            "type": "string"
+          }
+        },
+        "required": [
+          "exercise",
+          "step",
+          "state"
+        ],
+        "title": "ProofOut",
         "type": "object"
       },
       "ProvisionAssetOut": {
@@ -3586,6 +4023,16 @@
               }
             ],
             "title": "Sides"
+          },
+          "skills": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExerciseSkillsOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "team_scorecards": {
             "items": {
@@ -4672,6 +5119,14 @@
             "title": "Title",
             "type": "string"
           },
+          "trains": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/TrainsOut"
+            },
+            "title": "Trains",
+            "type": "array"
+          },
           "updated_at": {
             "anyOf": [
               {
@@ -5073,6 +5528,63 @@
         "title": "SetupRequest",
         "type": "object"
       },
+      "SkillCaptureOut": {
+        "properties": {
+          "flag": {
+            "title": "Flag",
+            "type": "string"
+          },
+          "flag_id": {
+            "title": "Flag Id",
+            "type": "integer"
+          },
+          "members": {
+            "items": {
+              "$ref": "#/components/schemas/WorkerOut"
+            },
+            "title": "Members",
+            "type": "array"
+          },
+          "round": {
+            "title": "Round",
+            "type": "integer"
+          },
+          "round_id": {
+            "title": "Round Id",
+            "type": "integer"
+          },
+          "set_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Set By"
+          },
+          "team": {
+            "title": "Team",
+            "type": "string"
+          },
+          "team_id": {
+            "title": "Team Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "flag_id",
+          "flag",
+          "round_id",
+          "round",
+          "team_id",
+          "team",
+          "members"
+        ],
+        "title": "SkillCaptureOut",
+        "type": "object"
+      },
       "SnapshotBaselineRequest": {
         "properties": {
           "snapshot_name": {
@@ -5108,6 +5620,51 @@
           }
         },
         "title": "StartFirstDrillRequest",
+        "type": "object"
+      },
+      "StatementOut": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "skill",
+              "task"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "proofs": {
+            "items": {
+              "$ref": "#/components/schemas/ProofOut"
+            },
+            "title": "Proofs",
+            "type": "array"
+          },
+          "state": {
+            "enum": [
+              "shown",
+              "team",
+              "open"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "label",
+          "kind",
+          "state",
+          "proofs"
+        ],
+        "title": "StatementOut",
         "type": "object"
       },
       "StorageListOut": {
@@ -5228,6 +5785,14 @@
       },
       "TeamMemberOut": {
         "properties": {
+          "positions": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Positions",
+            "type": "array"
+          },
           "sub": {
             "anyOf": [
               {
@@ -5436,6 +6001,61 @@
           "title"
         ],
         "title": "TimelineNote",
+        "type": "object"
+      },
+      "TrainedOut": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "skill",
+              "task"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "label",
+          "kind"
+        ],
+        "title": "TrainedOut",
+        "type": "object"
+      },
+      "TrainsOut": {
+        "properties": {
+          "job": {
+            "title": "Job",
+            "type": "string"
+          },
+          "side": {
+            "title": "Side",
+            "type": "string"
+          },
+          "skills": {
+            "title": "Skills",
+            "type": "integer"
+          },
+          "tasks": {
+            "title": "Tasks",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "job",
+          "side",
+          "tasks",
+          "skills"
+        ],
+        "title": "TrainsOut",
         "type": "object"
       },
       "UninstallScenarioRequest": {
@@ -5871,6 +6491,61 @@
           "host_setup_command"
         ],
         "title": "WifiOut",
+        "type": "object"
+      },
+      "WorkerOut": {
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "ticked": {
+            "title": "Ticked",
+            "type": "boolean"
+          },
+          "user_id": {
+            "title": "User Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "user_id",
+          "name",
+          "ticked"
+        ],
+        "title": "WorkerOut",
+        "type": "object"
+      },
+      "WorkersUpdate": {
+        "properties": {
+          "flag_id": {
+            "title": "Flag Id",
+            "type": "integer"
+          },
+          "round_id": {
+            "title": "Round Id",
+            "type": "integer"
+          },
+          "team_id": {
+            "title": "Team Id",
+            "type": "integer"
+          },
+          "user_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "maxItems": 200,
+            "title": "User Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "flag_id",
+          "team_id",
+          "round_id",
+          "user_ids"
+        ],
+        "title": "WorkersUpdate",
         "type": "object"
       }
     }
@@ -12720,6 +13395,63 @@
         ]
       }
     },
+    "/api/v2/drills/{drill_id}/positions/fill": {
+      "post": {
+        "description": "Give every team member without a position one, first what they should try next.",
+        "operationId": "fill_positions_api_v2_drills__drill_id__positions_fill_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "drill_id",
+            "required": true,
+            "schema": {
+              "title": "Drill Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Oxblood-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Oxblood-Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Fill Positions",
+        "tags": [
+          "Drills v2"
+        ]
+      }
+    },
     "/api/v2/drills/{drill_id}/prepare": {
       "post": {
         "description": "Prepare the range without starting the participant exercise or timer.",
@@ -13923,6 +14655,73 @@
         ]
       }
     },
+    "/api/v2/drills/{drill_id}/skills/workers": {
+      "put": {
+        "description": "Who worked on a captured flag. It changes the skill record, never the points.",
+        "operationId": "put_workers_api_v2_drills__drill_id__skills_workers_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "drill_id",
+            "required": true,
+            "schema": {
+              "title": "Drill Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Oxblood-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Oxblood-Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkersUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Put Workers",
+        "tags": [
+          "Drills v2"
+        ]
+      }
+    },
     "/api/v2/drills/{drill_id}/start": {
       "post": {
         "description": "Start the exercise only after preparation and fresh readiness checks.",
@@ -14718,6 +15517,91 @@
         ]
       }
     },
+    "/api/v2/drills/{drill_id}/teams/{team_id}/members/{user_id}/positions": {
+      "put": {
+        "description": "Choose a player's positions for Red and Blue. A guide only: anyone can do every step.",
+        "operationId": "put_positions_api_v2_drills__drill_id__teams__team_id__members__user_id__positions_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "drill_id",
+            "required": true,
+            "schema": {
+              "title": "Drill Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "team_id",
+            "required": true,
+            "schema": {
+              "title": "Team Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "title": "User Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Oxblood-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Oxblood-Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PositionsUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Put Positions",
+        "tags": [
+          "Drills v2"
+        ]
+      }
+    },
     "/api/v2/drills/{drill_id}/threat-map": {
       "get": {
         "description": "Return the live, role-filtered graph used by the active drill map.",
@@ -15338,6 +16222,165 @@
         "summary": "Get Score History Endpoint",
         "tags": [
           "Submissions & Scoring v2"
+        ]
+      }
+    },
+    "/api/v2/skills/mine": {
+      "get": {
+        "description": "The caller's own practice record.",
+        "operationId": "my_skills_api_v2_skills_mine_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Oxblood-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Oxblood-Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlayerSkillsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "My Skills",
+        "tags": [
+          "Skills"
+        ]
+      }
+    },
+    "/api/v2/skills/players/{user_id}": {
+      "get": {
+        "description": "One player's practice record, for the teacher.",
+        "operationId": "skills_of_api_v2_skills_players__user_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "title": "User Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Oxblood-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Oxblood-Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlayerSkillsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Skills Of",
+        "tags": [
+          "Skills"
+        ]
+      }
+    },
+    "/api/v2/skills/positions": {
+      "get": {
+        "description": "The positions a player can have in a team.",
+        "operationId": "list_positions_api_v2_skills_positions_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Oxblood-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Oxblood-Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PositionListOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Positions",
+        "tags": [
+          "Skills"
         ]
       }
     },

@@ -44,6 +44,13 @@ test('a referee runs a two-team round and the scoreboard follows', async ({ page
   await page.getByRole('button', { name: 'Add', exact: true }).nth(1).click();
   await expect(page.getByText('2 of 2 enrolled players are in a team.')).toBeVisible();
 
+  // A position for each side; the captain is the incident lead without being asked.
+  await page.getByRole('button', { name: 'Fill in positions' }).click();
+  await expect(page.getByText('2 players got a position')).toBeVisible();
+  await expect(page.getByLabel(`Red position of ${reds.sub}`)).toHaveValue('external_tester,internal_tester');
+  await page.getByLabel(`Red position of ${reds.sub}`).selectOption({ label: 'Internal tester' });
+  await expect(page.getByText(`Position of ${reds.sub} saved`)).toBeVisible();
+
   await start(request, drill);
   await page.getByRole('link', { name: 'Competition', exact: true }).click(); // the teams came with two rounds
   await page.getByRole('tab', { name: 'Rounds' }).click();
@@ -137,6 +144,13 @@ test('a player sees their team, side and the standings on the mission screen', a
   await signIn(page, red);
   await expect(page.getByText('Alpha').first()).toBeVisible();
   await expect(page.getByText('Round 1: you play Red')).toBeVisible();
+
+  // The referee fills in the positions; the player reads theirs, and finds an empty skill record.
+  expect(await (await request.post(`/api/v2/drills/${drill}/positions/fill`, { headers })).json()).toEqual({ changed: 2 });
+  await expect(page.getByRole('region', { name: 'Your work' })).toContainText('External tester', { timeout: 15_000 });
+  await page.getByRole('link', { name: 'My skills' }).click();
+  await expect(page.getByText('No skills yet')).toBeVisible();
+  await page.getByRole('link', { name: 'My mission' }).click();
   await expect(page.getByRole('row', { name: /Bravo/ })).toBeVisible();
 
   // The other side's flags do not score for a team on the wrong side.

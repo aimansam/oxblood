@@ -2189,6 +2189,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v2/drills/{drill_id}/positions/fill": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Fill Positions
+         * @description Give every team member without a position one, first what they should try next.
+         */
+        post: operations["fill_positions_api_v2_drills__drill_id__positions_fill_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v2/drills/{drill_id}/prepare": {
         parameters: {
             query?: never;
@@ -2524,6 +2544,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v2/drills/{drill_id}/skills/workers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Put Workers
+         * @description Who worked on a captured flag. It changes the skill record, never the points.
+         */
+        put: operations["put_workers_api_v2_drills__drill_id__skills_workers_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v2/drills/{drill_id}/start": {
         parameters: {
             query?: never;
@@ -2693,6 +2733,26 @@ export interface paths {
         post?: never;
         /** Delete Team Member */
         delete: operations["delete_team_member_api_v2_drills__drill_id__teams__team_id__members__user_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/drills/{drill_id}/teams/{team_id}/members/{user_id}/positions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Put Positions
+         * @description Choose a player's positions for Red and Blue. A guide only: anyone can do every step.
+         */
+        put: operations["put_positions_api_v2_drills__drill_id__teams__team_id__members__user_id__positions_put"];
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -2873,6 +2933,66 @@ export interface paths {
          * @description Get score change history.
          */
         get: operations["get_score_history_endpoint_api_v2_scores_history_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/skills/mine": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * My Skills
+         * @description The caller's own practice record.
+         */
+        get: operations["my_skills_api_v2_skills_mine_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/skills/players/{user_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Skills Of
+         * @description One player's practice record, for the teacher.
+         */
+        get: operations["skills_of_api_v2_skills_players__user_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/skills/positions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Positions
+         * @description The positions a player can have in a team.
+         */
+        get: operations["list_positions_api_v2_skills_positions_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3468,6 +3588,19 @@ export interface components {
             /** Running */
             running: boolean;
         };
+        /** ExerciseSkillsOut */
+        ExerciseSkillsOut: {
+            /** Captures */
+            captures: components["schemas"]["SkillCaptureOut"][];
+            /** Missing */
+            missing: string[];
+            /** Players */
+            players: components["schemas"]["PlayerSkillsRowOut"][];
+            /** Trained */
+            trained: components["schemas"]["TrainedOut"][];
+            /** Version */
+            version: string;
+        };
         /** ExpectedBridge */
         ExpectedBridge: {
             /** Cidr */
@@ -3603,6 +3736,28 @@ export interface components {
             storage: components["schemas"]["StorageListOut"];
             templates: components["schemas"]["TemplateListOut"];
         };
+        /** JobOut */
+        JobOut: {
+            /** Code */
+            code: string;
+            /** Measured */
+            measured: boolean;
+            /** Name */
+            name: string;
+            /** Played */
+            played: boolean;
+            /**
+             * Side
+             * @enum {string}
+             */
+            side: "red" | "blue";
+            /** Skills */
+            skills: number;
+            /** Statements */
+            statements: components["schemas"]["StatementOut"][];
+            /** Tasks */
+            tasks: number;
+        };
         /** KeepAccounts */
         KeepAccounts: {
             /** Keep */
@@ -3736,12 +3891,22 @@ export interface components {
             objectives_total?: number | null;
             /** Points */
             points?: number | null;
+            /**
+             * Positions
+             * @default []
+             */
+            positions: components["schemas"]["MissionPositionOut"][];
             /** Scenario */
             scenario?: string | null;
             /** Scheduled Start At */
             scheduled_start_at?: string | null;
             /** Side */
             side?: string | null;
+            /**
+             * Skills
+             * @default []
+             */
+            skills: components["schemas"]["MissionSkillOut"][];
             /**
              * State
              * @enum {string}
@@ -3755,6 +3920,25 @@ export interface components {
             /** Title */
             title: string;
             vpn?: components["schemas"]["MissionVpnOut"] | null;
+        };
+        /** MissionPositionOut */
+        MissionPositionOut: {
+            /** About */
+            about: string;
+            /** Name */
+            name: string;
+            /** Side */
+            side: string;
+        };
+        /** MissionSkillOut */
+        MissionSkillOut: {
+            /** Label */
+            label: string;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "shown" | "team";
         };
         /** MissionVpnOut */
         MissionVpnOut: {
@@ -3796,6 +3980,18 @@ export interface components {
             password: string;
             /** Username */
             username: string;
+        };
+        /** NextPositionOut */
+        NextPositionOut: {
+            /** Position */
+            position: string;
+            /** Reason */
+            reason: string;
+            /**
+             * Side
+             * @enum {string}
+             */
+            side: "red" | "blue";
         };
         /** NextRoundOut */
         NextRoundOut: {
@@ -3954,6 +4150,71 @@ export interface components {
             /** Sub */
             sub: string;
         };
+        /** PlayerSkillsOut */
+        PlayerSkillsOut: {
+            /** Exercises */
+            exercises: number;
+            /** Jobs */
+            jobs: components["schemas"]["JobOut"][];
+            /** Positions */
+            positions: components["schemas"]["PositionHeldOut"][];
+            /** User */
+            user: string;
+            /** Version */
+            version: string;
+        };
+        /** PlayerSkillsRowOut */
+        PlayerSkillsRowOut: {
+            /** Next */
+            next: components["schemas"]["NextPositionOut"][];
+            /** Positions */
+            positions: string[];
+            /** Skills */
+            skills: {
+                [key: string]: "shown" | "team" | "open";
+            };
+            /** Team */
+            team?: string | null;
+            /** User */
+            user: string;
+            /** User Id */
+            user_id?: number | null;
+        };
+        /** PositionHeldOut */
+        PositionHeldOut: {
+            /** Name */
+            name: string;
+            /** Times */
+            times: number;
+        };
+        /** PositionListOut */
+        PositionListOut: {
+            /** Positions */
+            positions: components["schemas"]["PositionOut"][];
+        };
+        /** PositionOut */
+        PositionOut: {
+            /** About */
+            about: string;
+            /** Captain */
+            captain: boolean;
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /**
+             * Side
+             * @enum {string}
+             */
+            side: "red" | "blue";
+            /** Skills */
+            skills: string[];
+        };
+        /** PositionsUpdate */
+        PositionsUpdate: {
+            /** Positions */
+            positions: string[];
+        };
         /** PreflightCheckOut */
         PreflightCheckOut: {
             /** Detail */
@@ -3991,6 +4252,22 @@ export interface components {
             }[];
             /** Version */
             version: string | null;
+        };
+        /** ProofOut */
+        ProofOut: {
+            /** At */
+            at?: string | null;
+            /** Exercise */
+            exercise: string;
+            /** Round */
+            round?: number | null;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "shown" | "team";
+            /** Step */
+            step: string;
         };
         /** ProvisionAssetOut */
         ProvisionAssetOut: {
@@ -4259,6 +4536,7 @@ export interface components {
             rounds: components["schemas"]["QualityRoundOut"][];
             /** Sides */
             sides?: components["schemas"]["QualitySideOut"][] | null;
+            skills?: components["schemas"]["ExerciseSkillsOut"] | null;
             /** Team Scorecards */
             team_scorecards: components["schemas"]["QualityTeamOut"][];
         };
@@ -4593,6 +4871,11 @@ export interface components {
             tags?: unknown[] | null;
             /** Title */
             title: string;
+            /**
+             * Trains
+             * @default []
+             */
+            trains: components["schemas"]["TrainsOut"][];
             /** Updated At */
             updated_at?: string | null;
             /** Version */
@@ -4754,6 +5037,25 @@ export interface components {
             /** Sub */
             sub: string;
         };
+        /** SkillCaptureOut */
+        SkillCaptureOut: {
+            /** Flag */
+            flag: string;
+            /** Flag Id */
+            flag_id: number;
+            /** Members */
+            members: components["schemas"]["WorkerOut"][];
+            /** Round */
+            round: number;
+            /** Round Id */
+            round_id: number;
+            /** Set By */
+            set_by?: string | null;
+            /** Team */
+            team: string;
+            /** Team Id */
+            team_id: number;
+        };
         /** SnapshotBaselineRequest */
         SnapshotBaselineRequest: {
             /**
@@ -4780,6 +5082,25 @@ export interface components {
              * @default 300
              */
             timeout_s: number;
+        };
+        /** StatementOut */
+        StatementOut: {
+            /** Code */
+            code: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "skill" | "task";
+            /** Label */
+            label: string;
+            /** Proofs */
+            proofs: components["schemas"]["ProofOut"][];
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "shown" | "team" | "open";
         };
         /** StorageListOut */
         StorageListOut: {
@@ -4818,6 +5139,11 @@ export interface components {
         };
         /** TeamMemberOut */
         TeamMemberOut: {
+            /**
+             * Positions
+             * @default []
+             */
+            positions: string[];
             /** Sub */
             sub?: string | null;
             /** User Id */
@@ -4884,6 +5210,29 @@ export interface components {
             side?: string | null;
             /** Title */
             title: string;
+        };
+        /** TrainedOut */
+        TrainedOut: {
+            /** Code */
+            code: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "skill" | "task";
+            /** Label */
+            label: string;
+        };
+        /** TrainsOut */
+        TrainsOut: {
+            /** Job */
+            job: string;
+            /** Side */
+            side: string;
+            /** Skills */
+            skills: number;
+            /** Tasks */
+            tasks: number;
         };
         /** UninstallScenarioRequest */
         UninstallScenarioRequest: {
@@ -5076,6 +5425,26 @@ export interface components {
             portal_url: string;
             /** Ssid */
             ssid: string;
+        };
+        /** WorkerOut */
+        WorkerOut: {
+            /** Name */
+            name: string;
+            /** Ticked */
+            ticked: boolean;
+            /** User Id */
+            user_id: number;
+        };
+        /** WorkersUpdate */
+        WorkersUpdate: {
+            /** Flag Id */
+            flag_id: number;
+            /** Round Id */
+            round_id: number;
+            /** Team Id */
+            team_id: number;
+            /** User Ids */
+            user_ids: number[];
         };
     };
     responses: never;
@@ -8956,6 +9325,39 @@ export interface operations {
             };
         };
     };
+    fill_positions_api_v2_drills__drill_id__positions_fill_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Oxblood-Token"?: string | null;
+            };
+            path: {
+                drill_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     prepare_drill_endpoint_api_v2_drills__drill_id__prepare_post: {
         parameters: {
             query?: never;
@@ -9610,6 +10012,43 @@ export interface operations {
             };
         };
     };
+    put_workers_api_v2_drills__drill_id__skills_workers_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Oxblood-Token"?: string | null;
+            };
+            path: {
+                drill_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkersUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     start_drill_endpoint_api_v2_drills__drill_id__start_post: {
         parameters: {
             query?: never;
@@ -10029,6 +10468,45 @@ export interface operations {
             };
         };
     };
+    put_positions_api_v2_drills__drill_id__teams__team_id__members__user_id__positions_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Oxblood-Token"?: string | null;
+            };
+            path: {
+                drill_id: number;
+                team_id: number;
+                user_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PositionsUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_drill_threat_map_api_v2_drills__drill_id__threat_map_get: {
         parameters: {
             query?: {
@@ -10354,6 +10832,101 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    my_skills_api_v2_skills_mine_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Oxblood-Token"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlayerSkillsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    skills_of_api_v2_skills_players__user_id__get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Oxblood-Token"?: string | null;
+            };
+            path: {
+                user_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlayerSkillsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_positions_api_v2_skills_positions_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Oxblood-Token"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PositionListOut"];
                 };
             };
             /** @description Validation Error */

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ReportRow, Result } from './api';
-import { durationText, headline, momentTime, period, searchReports, shortResult } from './summary';
+import { durationText, headline, momentTime, period, searchReports, shortResult, skillsCsv } from './summary';
 
 const result = (over: Partial<Result> = {}): Result => ({ kind: 'team', winner: 'Alpha', points: 92, second: 'Bravo', second_points: 50, ...over });
 
@@ -46,4 +46,22 @@ it('finds a report by exercise, organization, winner or number', () => {
   const ids = (q: string) => searchReports(rows, q).map((r) => r.id);
   expect(ids(' ')).toEqual([5, 50]);
   expect([ids('cup'), ids('harimau'), ids('ALPHA'), ids('5'), ids('zzz')]).toEqual([[5], [5], [5], [5], []]);
+});
+
+it('writes one row of skills per player', () => {
+  const csv = skillsCsv({
+    version: '2.2.0',
+    trained: [{ code: 'S0656', label: 'Assessing application vulnerabilities', kind: 'skill' }, { code: 'T1118', label: 'Identify vulnerabilities', kind: 'task' }],
+    players: [
+      { user_id: 1, user: '=ana', team: 'Alpha', positions: ['External tester', 'Log analyst'], skills: { S0656: 'shown', T1118: 'team' }, next: [{ side: 'blue', position: 'Responder', reason: 'Not tried yet.' }] },
+      { user_id: null, user: 'eve', team: 'Bravo', positions: [], skills: {}, next: [] },
+    ],
+    missing: [],
+    captures: [],
+  });
+  expect(csv.split('\n')).toEqual([
+    'player,team,positions,Assessing application vulnerabilities (S0656),Identify vulnerabilities (T1118),next red position,next blue position',
+    "'=ana,Alpha,External tester; Log analyst,shown,by the team,,Responder",
+    'eve,Bravo,,did not play that side,did not play that side,,',
+  ]);
 });

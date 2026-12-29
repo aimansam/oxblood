@@ -2,7 +2,7 @@
 
 Tables: drills, drill_scenarios, drill_participants, drill_events (unified exercise timeline),
 drill_objectives (with status), drill_flags, drill_announcements, drill_environment_locks, drill_teams,
-drill_team_flags, drill_rounds, drill_score_events (the team ledger), submissions,
+drill_team_flags, drill_rounds, drill_score_events (the team ledger), drill_skill_credits, submissions,
 drill_flag_submissions, scores, score_history, first_bloods.
 lab_id / team_id columns are plain-integer history refs (Learn tables removed).
 """
@@ -25,6 +25,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     func,
+    text,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -171,6 +172,10 @@ class DrillParticipant(Base):
     drill_team_id: Mapped[int | None] = mapped_column(
         Integer, ForeignKey("drill_teams.id", ondelete="SET NULL")
     )
+    # Position ids from schemas/nice.json, for both sides. The incident lead is the team's captain.
+    positions: Mapped[list] = mapped_column(
+        JSON, nullable=False, default=list, server_default=text("'[]'")
+    )
 
     __table_args__ = (UniqueConstraint("drill_id", "user_id", name="uq_drill_participants"),)
 
@@ -293,6 +298,52 @@ class DrillScoreEvent(Base):
     )
 
 
+class DrillSkillCredit(Base):
+    """Who has a captured flag to show for their skills: one row per player of the team that took it.
+
+    Written at the capture, so it holds the team as it was then. Points never depend on it.
+    """
+
+    __tablename__ = "drill_skill_credits"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    drill_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("drills.id", ondelete="CASCADE"), nullable=False
+    )
+    flag_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("drill_flags.id", ondelete="CASCADE"), nullable=False
+    )
+    round_id: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("drill_rounds.id", ondelete="CASCADE")
+    )
+    team_id: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("drill_teams.id", ondelete="CASCADE")
+    )
+    user_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    # True: worked on it. False: was in the team that did.
+    worked: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    # Who last said who worked on it, and when. Empty: nobody did, so the submitter is assumed.
+    set_by: Mapped[str | None] = mapped_column(String(64))
+    set_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+    __table_args__ = (
+        UniqueConstraint(
+            "flag_id",
+            "round_id",
+            "user_id",
+            name="uq_drill_skill_credits",
+            postgresql_nulls_not_distinct=True,
+        ),
+        Index("ix_drill_skill_credits_drill", "drill_id"),
+        Index("ix_drill_skill_credits_user", "user_id"),
+    )
+
+
 class DrillEvent(Base):
     """Unified per-drill exercise timeline.
 
@@ -370,6 +421,11 @@ class DrillFlag(Base):
     points: Mapped[int] = mapped_column(Integer, nullable=False, default=100)
     decay_window_seconds: Mapped[int] = mapped_column(Integer, nullable=False, default=1800)
     sort_order: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    # What capturing it shows, copied from the scenario so a later change leaves old results alone.
+    nice: Mapped[list] = mapped_column(
+        JSON, nullable=False, default=list, server_default=text("'[]'")
+    )
+    position: Mapped[str | None] = mapped_column(String(24))
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )

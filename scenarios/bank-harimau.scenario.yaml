@@ -350,6 +350,8 @@ spec:
     side: red
     value: FLAG{bank_web_user}
     planted_on_role: dmz_gateway
+    nice: [T1118, S0656]
+    position: external_tester
     objective: Recover the user flag from the public Bank Harimau web challenges.
     decay_window_seconds: 3600
     base_points: 100
@@ -357,6 +359,8 @@ spec:
     side: red
     value: FLAG{bank_web_root}
     planted_on_role: dmz_gateway
+    nice: [T1091, S0532]
+    position: external_tester
     objective: Escape the CMDI container via the Docker socket and read the host root
       flag.
     decay_window_seconds: 3600
@@ -365,6 +369,8 @@ spec:
     side: red
     value: FLAG{ws_user_lateral}
     planted_on_role: normal_workstation
+    nice: [T1091, S0544]
+    position: internal_tester
     objective: Compromise the normal workstation and extract the lateral-move credential.
     decay_window_seconds: 3600
     base_points: 100
@@ -372,6 +378,8 @@ spec:
     side: red
     value: FLAG{file_server_rooted}
     planted_on_role: file_server
+    nice: [T1118, S0532]
+    position: internal_tester
     objective: Reach the file server and backup server.
     decay_window_seconds: 3600
     base_points: 100
@@ -379,6 +387,8 @@ spec:
     side: red
     value: FLAG{backup_archives}
     planted_on_role: backup_server
+    nice: [T1118, S0532]
+    position: internal_tester
     objective: Reach the file server and backup server.
     decay_window_seconds: 3600
     base_points: 100

@@ -10,6 +10,8 @@ import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { competitionApi, useMatchMode, useTeams } from '../competition/api';
 import { participantName, teamsApi, useRoster } from '../teams/api';
+import { Positions } from '../skills/Positions';
+import { fillPositions, savePositions, usePositions } from '../skills/api';
 import { ROW_BUTTON } from './NewPassword';
 import { PlayerRow } from './PlayerRow';
 import { candidateLabel } from './SideRoster';
@@ -23,6 +25,7 @@ export function TeamRoster({ drillId, scheduled, rosterEditable, live, full }: {
   const teams = useTeams(drillId);
   const matchMode = useMatchMode(drillId).data ?? 'shared';
   const roster = useRoster(drillId);
+  const positions = usePositions().data ?? [];
   const [pick, setPick] = useState<Record<number, string>>({});
   const [busy, setBusy] = useState(false);
   const [removingTeams, setRemovingTeams] = useState(false);
@@ -68,6 +71,12 @@ export function TeamRoster({ drillId, scheduled, rosterEditable, live, full }: {
       setPick((s) => ({ ...s, [teamId]: '' }));
     }, 'Player added');
 
+  /** Only where one is missing; what was chosen stays. */
+  const fill = async () => {
+    const { changed } = await fillPositions(drillId);
+    toast.success(changed === 0 ? 'Everyone already has their positions' : `${changed} player${changed === 1 ? '' : 's'} got a position`);
+  };
+
   return (
     <div className="space-y-4">
       {list.length >= 4 && list.length % 2 === 0 && (
@@ -98,6 +107,16 @@ export function TeamRoster({ drillId, scheduled, rosterEditable, live, full }: {
         {inTeam.size} of {list.reduce((n, t) => n + t.member_count, 0) + enrolledFree.length} enrolled players are in a team.
         {enrolledFree.length > 0 && ` Not in a team, so they cannot score: ${enrolledFree.map(participantName).join(', ')}.`}
       </p>
+      {rosterEditable && inTeam.size > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className="min-w-0 max-w-2xl flex-1 basis-72 text-muted-foreground">
+            A position says which steps a player leads. It is a guide: everyone can still do every step, and it does not change the points. The captain is also the incident lead when the team plays Blue.
+          </p>
+          <Button variant="outline" disabled={busy} onClick={() => void act(fill)}>
+            Fill in positions
+          </Button>
+        </div>
+      )}
       <div className="grid gap-4 md:grid-cols-2">
         {list.map((team) => (
           <Card key={team.id}>
@@ -126,6 +145,17 @@ export function TeamRoster({ drillId, scheduled, rosterEditable, live, full }: {
                       live={live}
                       busy={busy}
                       badge={team.captain_user_id === m.user_id && <span className="rounded border border-border px-1.5 text-xs uppercase text-muted-foreground">Captain</span>}
+                      detail={
+                        <Positions
+                          name={m.sub ?? `User ${m.user_id}`}
+                          captain={team.captain_user_id === m.user_id}
+                          held={m.positions}
+                          positions={positions}
+                          editable={rosterEditable}
+                          busy={busy}
+                          onChange={(held) => void act(() => savePositions(drillId, team.id, m.user_id, held), `Position of ${m.sub} saved`)}
+                        />
+                      }
                       onRemove={() => void act(() => teamsApi.remove(drillId, m.user_id), 'Player removed from exercise')}
                     >
                       {team.captain_user_id !== m.user_id && (

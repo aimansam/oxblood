@@ -12,12 +12,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.auth import Role, TokenData, require_role
 from app.core.config import settings
 from app.db.models import Scenario, User
-from app.db.models_drill import Drill, DrillParticipant, DrillStatus, Score
+from app.db.models_drill import Drill, DrillParticipant, DrillStatus, DrillTeam, Score
 from app.db.session import get_session
 from app.modules.drills.lifecycle import provision_phase, provision_run_id
 from app.services import teams as team_service
 from app.services.drill_service import OPEN_STATUSES, enrolled_drills, timeout_overdue_drills
 from app.services.exercise_clock import exercise_clock
+from app.services.positions import held
+from app.services.skills import practised
 
 from .access import NO_VPN_ADDRESS, _player_side
 from .content import objective_done, player_objectives
@@ -44,6 +46,18 @@ class MissionVpnOut(BaseModel):
     problem: str | None = None
 
 
+class MissionPositionOut(BaseModel):
+    side: str
+    name: str
+    about: str
+
+
+class MissionSkillOut(BaseModel):
+    label: str
+    #: "team": a teammate worked on it.
+    state: Literal["shown", "team"]
+
+
 class MissionOut(BaseModel):
     id: int
     title: str
@@ -62,6 +76,10 @@ class MissionOut(BaseModel):
     points: int | None = None
     objectives_done: int | None = None
     objectives_total: int | None = None
+    #: What the player leads in their team, for both sides.
+    positions: list[MissionPositionOut] = []
+    #: The work skills they have from this exercise so far.
+    skills: list[MissionSkillOut] = []
     #: The steps for the player's side, only while the exercise runs.
     guide: list[str] = []
     #: None when the range has no VPN, or there is nothing to connect to yet.
@@ -101,6 +119,22 @@ def _guide(runtime: dict[str, Any], side: str) -> list[str]:
     return [str(step) for step in steps] if isinstance(steps, list) else []
 
 
+async def _positions(
+    db: AsyncSession, drill_id: int, team_id: int, user_id: int
+) -> list[MissionPositionOut]:
+    team = await db.get(DrillTeam, team_id)
+    stored = await db.execute(
+        select(DrillParticipant.positions).where(
+            DrillParticipant.drill_id == drill_id, DrillParticipant.user_id == user_id
+        )
+    )
+    captain = team is not None and await team_service.team_captain(db, team) == user_id
+    return [
+        MissionPositionOut(side=p.side, name=p.name, about=p.about)
+        for p in held(stored.scalar_one_or_none(), captain=captain)
+    ]
+
+
 async def _mission(
     db: AsyncSession, drill: Drill, scenario: Scenario | None, team_id: int | None, token: TokenData
 ) -> MissionOut:
@@ -132,6 +166,14 @@ async def _mission(
             out.next_round = NextRoundOut(
                 name=upcoming.name, side=team_service.side_for_team(upcoming, team_id)
             )
+
+    user = (await db.execute(select(User).where(User.sub == token.sub))).scalar_one()
+    if team_id is not None:
+        out.positions = await _positions(db, drill.id, team_id, user.id)
+    if playing or state == "ended":
+        out.skills = [
+            MissionSkillOut.model_validate(row) for row in await practised(db, drill.id, user.id)
+        ]
 
     if out.side and (playing or state == "ended"):
         objectives, progress = await player_objectives(db, drill.id, out.side, token.sub)
