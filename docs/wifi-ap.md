@@ -11,7 +11,8 @@ Run from the repo host (e.g. the API container host) with SSH access to PVE:
 ```bash
 ./scripts/pve_setup.sh ap check                 # verifies interface/AP-mode first
 ./scripts/pve_setup.sh ap setup                 # configures and starts AP
-./scripts/pve_setup.sh ap setup --update-env    # also writes OXBLOOD_OPENVPN_ENDPOINT
+./scripts/pve_setup.sh ap setup --update-env    # also writes the endpoint and Wi-Fi password to deploy/.env
+./scripts/pve_setup.sh ap setup --new-passphrase --update-env   # change the Wi-Fi password
 ./scripts/pve_setup.sh ap down                  # stop and disable AP
 ./scripts/pve_setup.sh ap down --purge          # also remove config/unit files
 ```
@@ -20,6 +21,17 @@ Run from the repo host (e.g. the API container host) with SSH access to PVE:
 interface does not advertise AP mode in `iw phy ... info`, or Wi-Fi is
 hard-blocked by rfkill. Use `--interface NAME` to select one explicitly;
 otherwise the first AP-capable wireless interface is chosen.
+
+## Wi-Fi password
+
+There is no default password, because this repository is public. `ap setup` uses, in this order:
+`--passphrase`, `OXBLOOD_WIFI_AP_PASSPHRASE` from `deploy/.env`, the password the AP already has, or a new
+random one, which it prints at the end. The password older versions gave every AP is known to everybody, so the
+script replaces it with a random one; players then have to join the Wi-Fi again.
+
+**Settings > Wi-Fi** in the web UI shows the password only when `OXBLOOD_WIFI_AP_PASSPHRASE` is set in
+`deploy/.env` on the server that runs the API. `--update-env` writes it there when you run the script on that
+server; otherwise copy it by hand. Recreate the API container afterwards.
 
 ## Layout
 

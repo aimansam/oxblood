@@ -41,6 +41,12 @@ router = APIRouter(dependencies=[Depends(require_role(Role.ADMIN))])
 # so credentials + node config match.
 
 
+def _why_unknown(exc: ProxmoxAPIError) -> str:
+    if "ProxmoxNotConfiguredError" in str(exc):
+        return "OxBlood is not connected to Proxmox yet."
+    return "Proxmox did not answer, so the unused machines are not known."
+
+
 class OrphanCandidate(BaseModel):
     """One asset row that's a cleanup candidate."""
 
@@ -123,9 +129,10 @@ async def list_orphan_assets(
         )
     except ProxmoxAPIError as exc:
         # Same mapping as the cleanup endpoint: PVE down is a 502, not a crash.
+        log.warning("orphans.proxmox_unavailable", error=str(exc))
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
-            detail=f"PVE unreachable: {exc}",
+            detail=_why_unknown(exc),
         ) from exc
     return OrphanListResponse(
         items=[
@@ -137,7 +144,7 @@ async def list_orphan_assets(
                 role=c.role,
                 pve_vmid=c.pve_vmid,
                 pve_node=c.pve_node,
-                reason="DB asset status is orphaned",
+                reason="An earlier try to remove it failed",
                 error=c.error,
                 age_seconds=c.age_seconds,
             )
@@ -205,9 +212,10 @@ async def cleanup_orphan_assets(
             result.skipped_running.extend(pve_result.skipped_running)
     except ProxmoxAPIError as exc:
         # PVE-side failure: return 502 rather than crashing 500.
+        log.warning("orphans.proxmox_unavailable", error=str(exc))
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
-            detail=f"PVE unreachable: {exc}",
+            detail=_why_unknown(exc),
         ) from exc
     return CleanupResponse(
         scanned=result.scanned,

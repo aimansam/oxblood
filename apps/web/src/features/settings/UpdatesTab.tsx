@@ -2,7 +2,9 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, LoaderCircle } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
+import { errorText } from '@/api/errors';
 import { http } from '@/api/http';
+import { ErrorNote } from '@/components/ErrorNote';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
@@ -67,7 +69,7 @@ export function UpdatesTab({ reload = () => window.location.reload() }: { reload
     try {
       await http.post(URL, { action, version: action === 'update' ? info?.latest : '' });
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : 'Request failed');
+      toast.error(errorText(e));
     } finally {
       await qc.invalidateQueries({ queryKey: KEY });
       setSending(false);
@@ -79,13 +81,13 @@ export function UpdatesTab({ reload = () => window.location.reload() }: { reload
     try {
       qc.setQueryData(KEY, await http.get<UpdateInfo>(`${URL}?refresh=true`));
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : 'Request failed');
+      toast.error(errorText(e));
     } finally {
       setSending(false);
     }
   };
 
-  if (!info) return update.isError ? <p className="text-danger">{update.error.message}</p> : <Skeleton className="h-40 w-full max-w-2xl" />;
+  if (!info) return update.isError ? <ErrorNote title="The version could not be checked." error={update.error} onRetry={() => void update.refetch()} /> : <Skeleton className="h-40 w-full max-w-2xl" />;
   const stuck = !info.ready || Boolean(info.blocked) || busy || sending;
   return (
     <div className="grid max-w-2xl gap-4">
@@ -109,7 +111,7 @@ export function UpdatesTab({ reload = () => window.location.reload() }: { reload
           ) : (
             <p className="text-success">You have the newest version.</p>
           )}
-          {info.blocked && !busy && <p role="status" className="text-warning">{info.blocked}</p>}
+          {info.blocked && !busy && <p role="status" className="font-medium">{info.blocked}</p>}
           {!info.ready && (
             <p className="text-sm text-muted-foreground">
               To update from this page, run this once on the server, as root: <code className="rounded bg-muted px-1.5 py-0.5">scripts/update.sh --setup</code>
@@ -170,7 +172,7 @@ function Progress({ progress, offline }: { progress: NonNullable<UpdateInfo['pro
     return (
       <Card>
         <CardHeader><CardTitle>Last update</CardTitle>{updated_at && <span className="text-xs text-muted-foreground">{formatWhen(updated_at)}</span>}</CardHeader>
-        <CardContent><p role="status" className={state === 'done' ? 'text-success' : state === 'refused' ? 'text-warning' : 'text-danger'}>{message}</p></CardContent>
+        <CardContent><p role="status" className={state === 'done' ? 'text-success' : state === 'refused' ? 'font-medium' : 'text-danger'}>{message}</p></CardContent>
       </Card>
     );
   }

@@ -8,6 +8,7 @@ describe('formatDuration', () => {
     expect(formatDuration(600)).toBe('10m');
     expect(formatDuration(3600)).toBe('1h');
     expect(formatDuration(7500)).toBe('2h 5m');
+    expect(formatDuration(3 * 86400)).toBe('3 days');
   });
   it('treats bad input as zero', () => {
     expect(formatDuration(Number.NaN)).toBe('0m');

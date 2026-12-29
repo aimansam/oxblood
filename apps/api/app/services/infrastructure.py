@@ -28,7 +28,7 @@ LOW_STORAGE = 0.15  # the same share of free space the connection settings warn 
 NOT_READ = "Proxmox could not be asked, so this is not known."
 
 
-def _refused(exc: Exception) -> bool:
+def refused(exc: Exception) -> bool:
     return isinstance(exc.__cause__, ResourceException) and exc.__cause__.status_code in (401, 403)
 
 
@@ -45,7 +45,7 @@ def _ask() -> dict[str, Any]:
         return {"state": "not_set_up"}
     except proxmox.ProxmoxAPIError as exc:
         log.warning("infrastructure.proxmox_unavailable", error=str(exc))
-        return {"state": "refused" if _refused(exc) else "unreachable"}
+        return {"state": "refused" if refused(exc) else "unreachable"}
 
     def part(name: str, read: Callable[[], list[dict]]) -> None:
         try:
@@ -55,7 +55,7 @@ def _ask() -> dict[str, Any]:
             out[name] = []
             out["errors"][name] = (
                 "The Proxmox account OxBlood uses is not allowed to read this."
-                if _refused(exc)
+                if refused(exc)
                 else "Proxmox did not answer this check. Try again."
             )
 
@@ -66,7 +66,7 @@ def _ask() -> dict[str, Any]:
     return out
 
 
-def _range_node(nodes: list[dict]) -> str | None:
+def range_node(nodes: list[dict]) -> str | None:
     """Where ranges are built: the configured node, or the only one that is online. Never a guess."""
     configured = (proxmox.get_configured_node() or "").strip()
     online = [str(n["node"]) for n in nodes if n.get("node") and n.get("status") == "online"]
@@ -139,7 +139,7 @@ async def overview(db: AsyncSession, *, all_machines: bool) -> dict[str, Any]:
     connected = answer["state"] == "connected"
     errors = answer.get("errors", {})
     nodes = answer.get("nodes", [])
-    node = _range_node(nodes)
+    node = range_node(nodes)
     guests = {int(g["vmid"]): g for g in answer.get("machines", [])}
 
     machines = []

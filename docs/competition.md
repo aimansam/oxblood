@@ -111,9 +111,10 @@ exercise is stopped or cancelled and its range is cleaned up, they are **deleted
   points (only the link to the player is cleared), and a **final roster** (username, side, team, points)
   is saved first, on every exercise the player was in, and shown on the Players page.
 - A failed prepare that is retried does not remove anything: the exercise goes on.
+- An admin can also delete a single account under **Settings > Users**, except while that player is in a running
+  exercise. Their results are saved the same way.
 - An admin can delete the accounts of a finished exercise by hand (*Delete the accounts now*).
-- Sessions already issued stay valid until they expire (8 hours) but lose access to the exercise, since
-  the enrolment is gone.
+- Whoever is still signed in with a deleted account is signed out at once.
 
 ## Captains
 Each team has one captain: the first player added is elected automatically, and a referee can change

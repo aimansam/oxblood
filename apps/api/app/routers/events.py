@@ -25,12 +25,15 @@ from fastapi.responses import StreamingResponse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.auth import Role, current_token, require_role
+from app.core.auth import AuthError, Role, check_account, current_token, require_role
 from app.db.models import Run, TelemetryEvent, TelemetrySeverity
 from app.db.session import get_session
 from app.services.event_bus import bus
 
 router = APIRouter()
+
+# An open stream ends this long after its account was disabled, deleted or changed.
+_ACCOUNT_CHECK_S = 15
 
 
 # --- helpers -----------------------------------------------------------
@@ -329,7 +332,15 @@ async def stream_events(
                 yield _sse_format("history", ev)
             # Live tail.
             end_at = asyncio.get_event_loop().time() + 30 * 60
+            check_at = asyncio.get_event_loop().time() + _ACCOUNT_CHECK_S
             while True:
+                if token and asyncio.get_event_loop().time() > check_at:
+                    check_at = asyncio.get_event_loop().time() + _ACCOUNT_CHECK_S
+                    try:
+                        await check_account(token)
+                    except AuthError as exc:
+                        yield _sse_format("bye", {"reason": str(exc)})
+                        return
                 # Check timeout.
                 if asyncio.get_event_loop().time() > end_at:
                     yield _sse_format(

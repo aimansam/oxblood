@@ -59,6 +59,7 @@ export function LoginPage() {
         <Button type="submit" className="w-full" disabled={busy || !sub || !password}>
           {busy ? 'Signing in…' : 'Sign in'}
         </Button>
+        <p className="text-sm text-muted-foreground">Forgot your password? Ask your operator for a new one.</p>
       </form>
     </AuthLayout>
   );

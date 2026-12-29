@@ -1,7 +1,9 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, useState } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
+import { toast } from 'sonner';
 import { api, unwrap } from '@/api/client';
+import { errorText } from '@/api/errors';
 import { useMe } from '@/api/hooks';
 import { getToken, setToken } from '@/api/token';
 import { Wordmark } from '@/components/BrandMark';
@@ -11,7 +13,7 @@ import { Input } from '@/components/ui/input';
 
 export const MIN_PASSWORD = 10;
 
-/** First-sign-in screen: a password an operator handed out must be replaced before anything else works. */
+/** For everyone from their settings, and forced at the first sign-in with a password an operator handed out. */
 export function ChangePasswordPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -36,9 +38,10 @@ export function ChangePasswordPage() {
       const data = unwrap(await api.POST('/api/v1/auth/change-password', { body: { current_password: current, new_password: next } }));
       setToken(data.token);
       await queryClient.invalidateQueries();
+      toast.success('Password changed. Everywhere else you were signed in, you are signed out.');
       navigate('/', { replace: true });
     } catch (err) {
-      setError(err instanceof Error ? err.message.replace(/^API error: \d+ /, '') : 'Could not change the password');
+      setError(errorText(err, 'Could not change the password'));
     } finally {
       setBusy(false);
     }
@@ -79,6 +82,11 @@ export function ChangePasswordPage() {
         <Button type="submit" className="w-full" disabled={busy || !current || !next || !again || Boolean(problem)}>
           {busy ? 'Saving…' : 'Save and continue'}
         </Button>
+        {!forced && (
+          <Button type="button" variant="outline" className="w-full" disabled={busy} onClick={() => navigate(-1)}>
+            Cancel
+          </Button>
+        )}
       </form>
     </AuthLayout>
   );

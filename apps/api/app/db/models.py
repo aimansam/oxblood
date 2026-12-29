@@ -110,16 +110,16 @@ class AuditAction(str, enum.Enum):
     # happens during guest-agent seeding (see runner_assets.py
     # _build_seed_spec); the audit row is the operator-visible record.
     FLAG_PLANTED = "flag.planted"
-    # F-reset-ux (P8): admin-issued reset link + the user-side
-    # consume. Stored verbatim in audit_log so an admin UI can
-    # reconstruct who reset whose password to what, when. The
-    # ``reset_token`` column on users is overwritten on every
-    # issue, so the audit row is the only durable record of the
-    # token that was minted. We deliberately do NOT log the
-    # token itself -- the issuer (admin sub) is enough to
-    # trace the origin of any leaked link.
+    # An operator gave an account a new password. ``..._USED`` is only in old rows.
     PASSWORD_RESET_ISSUED = "password.reset.issued"
     PASSWORD_RESET_USED = "password.reset.used"
+    # Who created, changed, disabled or deleted an account. ``details`` names the account
+    # (``target_sub``) and what changed; never a password.
+    USER_CREATED = "user.created"
+    USER_CHANGED = "user.changed"
+    USER_DISABLED = "user.disabled"
+    USER_ENABLED = "user.enabled"
+    USER_DELETED = "user.deleted"
 
 
 # --- Scenario ---------------------------------------------------------------
@@ -461,10 +461,6 @@ class User(Base, TimestampMixin):
     # enforced at write time by :func:`app.services.users.create_user`.
     role: Mapped[str] = mapped_column(String(32), nullable=False)
     last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    # Admin kill switch. ``disabled=True`` users get 401 on
-    # ``POST /auth/login``; their existing tokens still verify
-    # until ``exp`` (consistent with the rest of the auth model —
-    # no revocation list yet).
     # Set when the account was created for one exercise (invite link, pasted names, test players):
     # it is destroyed when that exercise's range is cleaned up. No foreign key on purpose, so the
     # exercise can go first without cascading into the account.
@@ -473,24 +469,17 @@ class User(Base, TimestampMixin):
     must_change_password: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=False, server_default=sa_false()
     )
+    # Admin kill switch: no sign-in, and the tokens already handed out stop working.
     disabled: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=False, server_default="false"
     )
-    # F-reset-ux: one-time password-reset token. NULL when no reset
-    # is in flight. Random per reset, single-use (cleared on a
-    # successful ``POST /auth/reset-password``). Stored verbatim —
-    # not hashed — because the reset endpoint has to look the
-    # token up by exact string match; hashing it would add no
-    # security (the bearer of the URL has read access to the
-    # token) and would block admin tooling that needs to copy
-    # the URL. If the reset link leaks the only mitigation is
-    # expiry (24h by default) and the reset endpoint's
-    # single-use semantics.
+    # Part of every sign-in token. Raising it signs the account out everywhere.
+    token_version: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0, server_default="0"
+    )
+    # Left from the reset links, which had no screen in the web app and are gone. The columns stay so
+    # that going back to an older version keeps working.
     reset_token: Mapped[str | None] = mapped_column(String(64), nullable=True)
-    # When ``reset_token`` stops being valid. Stamped at issuance
-    # time; consulted on every ``POST /auth/reset-password`` call.
-    # NULL when no token is pending (the column pair is read
-    # atomically — never set one without the other).
     reset_token_expires_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )

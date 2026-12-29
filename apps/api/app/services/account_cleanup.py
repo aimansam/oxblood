@@ -261,6 +261,34 @@ async def purge_exercise_accounts(db: AsyncSession, drill: Drill) -> int:
         if other is not None:
             await _save_results(db, other, [u for u in doomed if u.id in players])
 
+    await _remove_accounts(db, doomed)
+    db.add(
+        DrillEvent(
+            drill_id=drill.id,
+            kind="roster",
+            title="Temporary accounts destroyed",
+            detail=f"{len(doomed)} account(s) removed after the range was cleaned up",
+            actor="system",
+        )
+    )
+    await db.commit()
+    log.info("account_cleanup.purged drill=%s accounts=%s", drill.id, len(doomed))
+    return len(doomed)
+
+
+async def delete_account(db: AsyncSession, user: User) -> None:
+    """Delete one account. What it did stays in every exercise it played. The caller commits."""
+    for drill_id in await _other_exercises(db, 0, [user.id]):
+        drill = await db.get(Drill, drill_id)
+        # Nothing to keep from an exercise that never started: the player just leaves its roster.
+        if drill is not None and drill.actual_start_at is not None:
+            await _save_results(db, drill, [user])
+    await _remove_accounts(db, [user])
+
+
+async def _remove_accounts(db: AsyncSession, doomed: list[User]) -> None:
+    """Delete the accounts and what hangs off them. Their results must be saved before."""
+    doomed_ids = [u.id for u in doomed]
     # The ledger keeps the name, so the report can still say who captured what.
     await db.execute(
         update(DrillScoreEvent)
@@ -282,15 +310,3 @@ async def purge_exercise_accounts(db: AsyncSession, drill: Drill) -> int:
     await db.execute(delete(DrillParticipant).where(DrillParticipant.user_id.in_(doomed_ids)))
     for user in doomed:
         await db.delete(user)
-    db.add(
-        DrillEvent(
-            drill_id=drill.id,
-            kind="roster",
-            title="Temporary accounts destroyed",
-            detail=f"{len(doomed)} account(s) removed after the range was cleaned up",
-            actor="system",
-        )
-    )
-    await db.commit()
-    log.info("account_cleanup.purged drill=%s accounts=%s", drill.id, len(doomed))
-    return len(doomed)

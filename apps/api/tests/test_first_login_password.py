@@ -22,9 +22,11 @@ def run(coro):
 
 
 @pytest.fixture
-def world(tmp_path):
+def world(monkeypatch):
     engine = isolated_engine()
     maker = async_sessionmaker(engine, expire_on_commit=False)
+    # The check of every sign-in token opens its own session.
+    monkeypatch.setattr("app.db.session._session_maker", maker)
 
     async def setup():
         async with maker() as db:

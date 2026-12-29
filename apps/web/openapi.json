@@ -1383,39 +1383,6 @@
         "title": "FlagSubmissionCreate",
         "type": "object"
       },
-      "ForgotPasswordRequest": {
-        "description": "Body for ``POST /auth/forgot-password``.",
-        "properties": {
-          "sub": {
-            "maxLength": 64,
-            "minLength": 1,
-            "title": "Sub",
-            "type": "string"
-          }
-        },
-        "required": [
-          "sub"
-        ],
-        "title": "ForgotPasswordRequest",
-        "type": "object"
-      },
-      "ForgotPasswordResponse": {
-        "description": "Always returns the same shape -- we never leak whether the\nuser exists.",
-        "properties": {
-          "message": {
-            "default": "If an account matches that username, an administrator has been notified and will send you a reset link. Contact your admin if you don't hear back.",
-            "title": "Message",
-            "type": "string"
-          },
-          "ok": {
-            "default": true,
-            "title": "Ok",
-            "type": "boolean"
-          }
-        },
-        "title": "ForgotPasswordResponse",
-        "type": "object"
-      },
       "FormatBody": {
         "properties": {
           "keep_accounts": {
@@ -1587,35 +1554,6 @@
           "networks"
         ],
         "title": "InfrastructureOut",
-        "type": "object"
-      },
-      "IssueResetLinkResponse": {
-        "description": "Body for ``POST /auth/users/{sub}/issue-reset`` (admin only).\n\nThe ``reset_token`` is the raw token (in case the admin\nwants to construct their own link); ``magic_link`` is a\nfully-formed URL the admin can paste into Slack / email /\nwhatever.\n\nNote: the token is sensitive. The portal's UserListCard\nimmediately copies it to clipboard and never persists it.",
-        "properties": {
-          "expires_at": {
-            "title": "Expires At",
-            "type": "string"
-          },
-          "magic_link": {
-            "title": "Magic Link",
-            "type": "string"
-          },
-          "reset_token": {
-            "title": "Reset Token",
-            "type": "string"
-          },
-          "sub": {
-            "title": "Sub",
-            "type": "string"
-          }
-        },
-        "required": [
-          "sub",
-          "reset_token",
-          "magic_link",
-          "expires_at"
-        ],
-        "title": "IssueResetLinkResponse",
         "type": "object"
       },
       "KeepAccounts": {
@@ -2901,22 +2839,22 @@
             "type": "string"
           },
           "token_id": {
+            "default": "",
             "description": "e.g. oxblood@pam!drill-token",
             "maxLength": 255,
-            "minLength": 1,
             "title": "Token Id",
             "type": "string"
           },
           "token_secret": {
+            "default": "",
             "maxLength": 255,
-            "minLength": 1,
             "title": "Token Secret",
             "type": "string"
           },
           "user": {
+            "default": "",
             "description": "e.g. oxblood@pam",
             "maxLength": 255,
-            "minLength": 1,
             "title": "User",
             "type": "string"
           },
@@ -2928,10 +2866,7 @@
           }
         },
         "required": [
-          "host",
-          "user",
-          "token_id",
-          "token_secret"
+          "host"
         ],
         "title": "PveConfigPayload",
         "type": "object"
@@ -2941,16 +2876,22 @@
         "properties": {
           "dry_run": {
             "default": false,
-            "description": "If true, return the would-be SDN POST list without actually calling PVE. Useful for the wizard's pre-flight.",
+            "description": "If true, change nothing: ``added`` names the bridges that would be created and ``already_present`` those that are there.",
             "title": "Dry Run",
             "type": "boolean"
           },
           "node": {
-            "default": "pve",
-            "description": "PVE node name to verify bridges on. Defaults to 'pve'; override when the runner is pinned to a specific node.",
-            "maxLength": 64,
-            "title": "Node",
-            "type": "string"
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "PVE node to create the bridges on. Without it: the node from the connection settings, or the only one that is online.",
+            "title": "Node"
           }
         },
         "title": "PveSetupBridgesRequest",
@@ -2983,6 +2924,17 @@
           "message": {
             "title": "Message",
             "type": "string"
+          },
+          "node": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Node"
           },
           "ok": {
             "title": "Ok",
@@ -4152,36 +4104,6 @@
         "title": "ReportResultOut",
         "type": "object"
       },
-      "ResetPasswordRequest": {
-        "description": "Body for ``POST /auth/reset-password``.",
-        "properties": {
-          "new_password": {
-            "maxLength": 512,
-            "minLength": 8,
-            "title": "New Password",
-            "type": "string"
-          },
-          "sub": {
-            "maxLength": 64,
-            "minLength": 1,
-            "title": "Sub",
-            "type": "string"
-          },
-          "token": {
-            "maxLength": 64,
-            "minLength": 1,
-            "title": "Token",
-            "type": "string"
-          }
-        },
-        "required": [
-          "sub",
-          "token",
-          "new_password"
-        ],
-        "title": "ResetPasswordRequest",
-        "type": "object"
-      },
       "RoundListOut": {
         "properties": {
           "flag_rotation": {
@@ -4899,7 +4821,7 @@
         "properties": {
           "password": {
             "maxLength": 512,
-            "minLength": 8,
+            "minLength": 1,
             "title": "Password",
             "type": "string"
           },
@@ -5608,6 +5530,17 @@
           "sub": {
             "title": "Sub",
             "type": "string"
+          },
+          "temporary_for": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Temporary For"
           }
         },
         "required": [
@@ -5659,6 +5592,51 @@
           "type"
         ],
         "title": "ValidationError",
+        "type": "object"
+      },
+      "WifiOut": {
+        "properties": {
+          "gateway": {
+            "title": "Gateway",
+            "type": "string"
+          },
+          "host_setup_command": {
+            "title": "Host Setup Command",
+            "type": "string"
+          },
+          "openvpn_endpoint": {
+            "title": "Openvpn Endpoint",
+            "type": "string"
+          },
+          "passphrase": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Passphrase"
+          },
+          "portal_url": {
+            "title": "Portal Url",
+            "type": "string"
+          },
+          "ssid": {
+            "title": "Ssid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ssid",
+          "passphrase",
+          "gateway",
+          "portal_url",
+          "openvpn_endpoint",
+          "host_setup_command"
+        ],
+        "title": "WifiOut",
         "type": "object"
       }
     }
@@ -7476,9 +7454,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Get Wifi Ap Config Api V1 Admin Wifi Ap Get",
-                  "type": "object"
+                  "$ref": "#/components/schemas/WifiOut"
                 }
               }
             },
@@ -7719,48 +7695,6 @@
         ]
       }
     },
-    "/api/v1/auth/forgot-password": {
-      "post": {
-        "description": "Mint a reset token if the user exists; return 202 either way.\n\nThis endpoint does NOT send anything (no SMTP). The token is\nstored on the user row; the admin endpoint below is what\nactually surfaces it. The point of having a public\n``forgot-password`` at all is to give the sign-in card's \"I\nforgot my password\" button something to POST to that returns\na consistent response shape.\n\nStatus codes:\n  * 202 -- always (no enumeration).\n  * 422 -- bad body (sub empty or too long).",
-        "operationId": "forgot_password_api_v1_auth_forgot_password_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ForgotPasswordRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "202": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ForgotPasswordResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Request a password reset (public; no enumeration)",
-        "tags": [
-          "auth"
-        ]
-      }
-    },
     "/api/v1/auth/login": {
       "post": {
         "description": "Mint an HMAC token after verifying the password.\n\nFailure modes are deliberately collapsed into a single\n``HTTP 401`` with the same message so a caller can't tell\nwhether the ``sub`` exists, the password was wrong, or the\naccount is disabled. Rate-limited via the per-sub bucket\nabove (5 failed attempts / 15 min).",
@@ -7805,7 +7739,7 @@
     },
     "/api/v1/auth/logout": {
       "post": {
-        "description": "Stateless logout \u2014 the client drops the token.\n\nNo server-side state to clear. Returning ``{\"ok\": True}`` so\nthe portal can chain a state-update. A real revocation list\nis L3 work (3.16).",
+        "description": "Stateless logout \u2014 the client drops the token.\n\nNo server-side state to clear. Returning ``{\"ok\": True}`` so\nthe portal can chain a state-update.",
         "operationId": "logout_api_v1_auth_logout_post",
         "responses": {
           "200": {
@@ -7824,41 +7758,6 @@
           }
         },
         "summary": "Logout (stateless best-effort)",
-        "tags": [
-          "auth"
-        ]
-      }
-    },
-    "/api/v1/auth/reset-password": {
-      "post": {
-        "description": "Validate ``sub`` + ``token``; on success, write the new\npassword hash and clear the token.\n\nStatus codes:\n  * 204 -- password changed. The user can now sign in.\n  * 401 -- any failure (no token, expired, mismatched, user\n            gone). Single generic message; no enumeration.\n  * 422 -- bad body (empty sub, weak password, etc.).",
-        "operationId": "reset_password_api_v1_auth_reset_password_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ResetPasswordRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "204": {
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Consume a reset token and set a new password",
         "tags": [
           "auth"
         ]
@@ -7890,7 +7789,7 @@
         ]
       },
       "post": {
-        "description": "Create the first admin if (and only if) no users exist yet.\n\nStatus codes:\n  * 201 -- first admin created; returns the login response\n            so the wizard can stash the token + redirect.\n  * 409 -- at least one user already exists. The wizard\n            treats this as \"step 1 already complete\" and\n            advances to step 2.\n\nWhy the endpoint is public:\n  The first admin can't have a token yet (no token = no\n  admin = can't create the admin). So the only way to break\n  the chicken-and-egg cycle is a public endpoint that's\n  gated by the \"no users yet\" invariant.\n\nWhy the single-shot guard matters:\n  Once the admin is created, the endpoint must reject\n  further calls so a leaked setup URL can't grow the user\n  table. We check the user count under a SELECT and race-\n  tolerate by re-checking after insert.\n\nPassword policy: minimum 8 characters. We don't enforce\ncomplexity here -- operators using the wizard are typically\non a LAN deployment where the threat model is \"stolen\nlaptop\", not \"online brute force\". The login endpoint's\nrate-limit (5 attempts / 15 min per sub) covers the brute\nforce case.",
+        "description": "Create the first admin if (and only if) no users exist yet.\n\nStatus codes:\n  * 201 -- first admin created; returns the login response\n            so the wizard can stash the token + redirect.\n  * 409 -- at least one user already exists. The wizard\n            treats this as \"step 1 already complete\" and\n            advances to step 2.\n\nWhy the endpoint is public:\n  The first admin can't have a token yet (no token = no\n  admin = can't create the admin). So the only way to break\n  the chicken-and-egg cycle is a public endpoint that's\n  gated by the \"no users yet\" invariant.\n\nWhy the single-shot guard matters:\n  Once the admin is created, the endpoint must reject\n  further calls so a leaked setup URL can't grow the user\n  table. We check the user count under a SELECT and race-\n  tolerate by re-checking after insert.\n\nThe same rules for names and passwords apply as for every other account.",
         "operationId": "setup_first_admin_api_v1_auth_setup_post",
         "requestBody": {
           "content": {
@@ -7984,7 +7883,7 @@
         ]
       },
       "post": {
-        "description": "Insert a new user. Mirrors the login path's error codes.\n\nStatus codes:\n  * 201 -- user created; returns the public row.\n  * 409 -- sub already exists.\n  * 422 -- bad body (sub empty, role unknown, etc.).\n\nWhy an admin endpoint rather than a self-signup:\n  OxBlood is a closed cyber-range. New users are added by\n  the operator (admin) before a drill starts -- they don't\n  self-register. Mirrors the auth model in TryHackMe /\n  HackTheBox / RangeForce.",
+        "description": "Insert a new user.\n\nStatus codes:\n  * 201 -- user created; returns the public row.\n  * 409 -- the name is taken, in any mix of capitals.\n  * 422 -- the name, password or role is not allowed; ``detail`` says why.\n\nNobody can sign up alone: OxBlood is a closed range, and an admin adds the people who use it.",
         "operationId": "create_user_endpoint_api_v1_auth_users_post",
         "parameters": [
           {
@@ -8044,7 +7943,7 @@
     },
     "/api/v1/auth/users/{sub}": {
       "delete": {
-        "description": "Delete an existing user. Blocks self-delete and deleting the last active admin.",
+        "description": "Delete an existing user. Their results stay in the exercises they played.\n\nRefused with 409: yourself, the last active admin, and somebody who is playing right now.",
         "operationId": "delete_user_endpoint_api_v1_auth_users__sub__delete",
         "parameters": [
           {
@@ -8094,7 +7993,7 @@
         ]
       },
       "patch": {
-        "description": "Edit an existing user. Prevents demoting/disabling the last active admin.",
+        "description": "Edit an existing user. Any change signs them out.\n\nRefused with 409: demoting or disabling the last active admin, disabling yourself, a name that is\ntaken, and another role for somebody who is on the roster of an exercise that is not over (they\nwould keep the old side there).",
         "operationId": "update_user_endpoint_api_v1_auth_users__sub__patch",
         "parameters": [
           {
@@ -8156,124 +8055,6 @@
           }
         },
         "summary": "Admin: edit a user's username, role, password, or disabled flag",
-        "tags": [
-          "auth"
-        ]
-      }
-    },
-    "/api/v1/auth/users/{sub}/issue-reset": {
-      "post": {
-        "description": "Mint a fresh reset token and return both the raw token and\na fully-formed ``/#/?sub=&token=`` URL the admin can send to\nthe user.\n\nOverwrites any previous in-flight reset. The portal renders\nResetPasswordCard when the URL hash contains both query params.\n\nStatus codes:\n  * 200 -- token minted.\n  * 404 -- no user with that sub.\n  * 401/403 -- admin gate.",
-        "operationId": "issue_reset_link_api_v1_auth_users__sub__issue_reset_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "sub",
-            "required": true,
-            "schema": {
-              "title": "Sub",
-              "type": "string"
-            }
-          },
-          {
-            "in": "header",
-            "name": "X-Oxblood-Token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Oxblood-Token"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/IssueResetLinkResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Admin: mint a reset token + magic link for a user",
-        "tags": [
-          "auth"
-        ]
-      }
-    },
-    "/api/v1/auth/users/{sub}/toggle-disabled": {
-      "post": {
-        "description": "Toggle the ``disabled`` flag on a user row.\n\nBacks the UserListCard's toggle button in the portal. The\nendpoint reads the current value and flips it -- the\nportal doesn't need to know the current state.\n\nStatus codes:\n  * 200 -- toggled; returns the refreshed row.\n  * 404 -- no user with that ``sub``.\n  * 401/403 -- admin gate (handled by require_role).\n\nNote: the endpoint is a true toggle (read + flip), not a\nset. This is intentional -- the portal's button is a\nswitch-style toggle, not a \"set disabled = true\" form.\nSet semantics can be added later if the admin UI grows\ncheckbox-style controls.",
-        "operationId": "toggle_disabled_endpoint_api_v1_auth_users__sub__toggle_disabled_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "sub",
-            "required": true,
-            "schema": {
-              "title": "Sub",
-              "type": "string"
-            }
-          },
-          {
-            "in": "header",
-            "name": "X-Oxblood-Token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Oxblood-Token"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/UserPublic"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "F9.4: flip a user's disabled flag (admin only)",
         "tags": [
           "auth"
         ]
@@ -15092,7 +14873,7 @@
     },
     "/api/v2/players/{user_id}/password": {
       "post": {
-        "description": "For a player who forgot theirs. Red and Blue accounts only: operators and admins ask an admin.\n\nThe player has to choose their own password at the next sign-in.",
+        "description": "For someone who forgot theirs. Leaders can do this for Red and Blue, admins for every account.\n\nThe person has to choose their own password at the next sign-in, and is signed out until then.",
         "operationId": "new_password_api_v2_players__user_id__password_post",
         "parameters": [
           {
@@ -15143,7 +14924,7 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Give a player a new password, shown once",
+        "summary": "Give an account a new password, shown once",
         "tags": [
           "Players"
         ]

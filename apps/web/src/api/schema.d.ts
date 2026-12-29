@@ -650,37 +650,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/auth/forgot-password": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Request a password reset (public; no enumeration)
-         * @description Mint a reset token if the user exists; return 202 either way.
-         *
-         *     This endpoint does NOT send anything (no SMTP). The token is
-         *     stored on the user row; the admin endpoint below is what
-         *     actually surfaces it. The point of having a public
-         *     ``forgot-password`` at all is to give the sign-in card's "I
-         *     forgot my password" button something to POST to that returns
-         *     a consistent response shape.
-         *
-         *     Status codes:
-         *       * 202 -- always (no enumeration).
-         *       * 422 -- bad body (sub empty or too long).
-         */
-        post: operations["forgot_password_api_v1_auth_forgot_password_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/auth/login": {
         parameters: {
             query?: never;
@@ -721,37 +690,9 @@ export interface paths {
          * @description Stateless logout — the client drops the token.
          *
          *     No server-side state to clear. Returning ``{"ok": True}`` so
-         *     the portal can chain a state-update. A real revocation list
-         *     is L3 work (3.16).
+         *     the portal can chain a state-update.
          */
         post: operations["logout_api_v1_auth_logout_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/auth/reset-password": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Consume a reset token and set a new password
-         * @description Validate ``sub`` + ``token``; on success, write the new
-         *     password hash and clear the token.
-         *
-         *     Status codes:
-         *       * 204 -- password changed. The user can now sign in.
-         *       * 401 -- any failure (no token, expired, mismatched, user
-         *                 gone). Single generic message; no enumeration.
-         *       * 422 -- bad body (empty sub, weak password, etc.).
-         */
-        post: operations["reset_password_api_v1_auth_reset_password_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -803,12 +744,7 @@ export interface paths {
          *       table. We check the user count under a SELECT and race-
          *       tolerate by re-checking after insert.
          *
-         *     Password policy: minimum 8 characters. We don't enforce
-         *     complexity here -- operators using the wizard are typically
-         *     on a LAN deployment where the threat model is "stolen
-         *     laptop", not "online brute force". The login endpoint's
-         *     rate-limit (5 attempts / 15 min per sub) covers the brute
-         *     force case.
+         *     The same rules for names and passwords apply as for every other account.
          */
         post: operations["setup_first_admin_api_v1_auth_setup_post"];
         delete?: never;
@@ -832,18 +768,14 @@ export interface paths {
         put?: never;
         /**
          * F10.2: admin creates a user (red/blue/leader/etc.)
-         * @description Insert a new user. Mirrors the login path's error codes.
+         * @description Insert a new user.
          *
          *     Status codes:
          *       * 201 -- user created; returns the public row.
-         *       * 409 -- sub already exists.
-         *       * 422 -- bad body (sub empty, role unknown, etc.).
+         *       * 409 -- the name is taken, in any mix of capitals.
+         *       * 422 -- the name, password or role is not allowed; ``detail`` says why.
          *
-         *     Why an admin endpoint rather than a self-signup:
-         *       OxBlood is a closed cyber-range. New users are added by
-         *       the operator (admin) before a drill starts -- they don't
-         *       self-register. Mirrors the auth model in TryHackMe /
-         *       HackTheBox / RangeForce.
+         *     Nobody can sign up alone: OxBlood is a closed range, and an admin adds the people who use it.
          */
         post: operations["create_user_endpoint_api_v1_auth_users_post"];
         delete?: never;
@@ -864,81 +796,22 @@ export interface paths {
         post?: never;
         /**
          * Admin: delete a user
-         * @description Delete an existing user. Blocks self-delete and deleting the last active admin.
+         * @description Delete an existing user. Their results stay in the exercises they played.
+         *
+         *     Refused with 409: yourself, the last active admin, and somebody who is playing right now.
          */
         delete: operations["delete_user_endpoint_api_v1_auth_users__sub__delete"];
         options?: never;
         head?: never;
         /**
          * Admin: edit a user's username, role, password, or disabled flag
-         * @description Edit an existing user. Prevents demoting/disabling the last active admin.
+         * @description Edit an existing user. Any change signs them out.
+         *
+         *     Refused with 409: demoting or disabling the last active admin, disabling yourself, a name that is
+         *     taken, and another role for somebody who is on the roster of an exercise that is not over (they
+         *     would keep the old side there).
          */
         patch: operations["update_user_endpoint_api_v1_auth_users__sub__patch"];
-        trace?: never;
-    };
-    "/api/v1/auth/users/{sub}/issue-reset": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Admin: mint a reset token + magic link for a user
-         * @description Mint a fresh reset token and return both the raw token and
-         *     a fully-formed ``/#/?sub=&token=`` URL the admin can send to
-         *     the user.
-         *
-         *     Overwrites any previous in-flight reset. The portal renders
-         *     ResetPasswordCard when the URL hash contains both query params.
-         *
-         *     Status codes:
-         *       * 200 -- token minted.
-         *       * 404 -- no user with that sub.
-         *       * 401/403 -- admin gate.
-         */
-        post: operations["issue_reset_link_api_v1_auth_users__sub__issue_reset_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/auth/users/{sub}/toggle-disabled": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * F9.4: flip a user's disabled flag (admin only)
-         * @description Toggle the ``disabled`` flag on a user row.
-         *
-         *     Backs the UserListCard's toggle button in the portal. The
-         *     endpoint reads the current value and flips it -- the
-         *     portal doesn't need to know the current state.
-         *
-         *     Status codes:
-         *       * 200 -- toggled; returns the refreshed row.
-         *       * 404 -- no user with that ``sub``.
-         *       * 401/403 -- admin gate (handled by require_role).
-         *
-         *     Note: the endpoint is a true toggle (read + flip), not a
-         *     set. This is intentional -- the portal's button is a
-         *     switch-style toggle, not a "set disabled = true" form.
-         *     Set semantics can be added later if the admin UI grows
-         *     checkbox-style controls.
-         */
-        post: operations["toggle_disabled_endpoint_api_v1_auth_users__sub__toggle_disabled_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
         trace?: never;
     };
     "/api/v1/drills": {
@@ -2936,10 +2809,10 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Give a player a new password, shown once
-         * @description For a player who forgot theirs. Red and Blue accounts only: operators and admins ask an admin.
+         * Give an account a new password, shown once
+         * @description For someone who forgot theirs. Leaders can do this for Red and Blue, admins for every account.
          *
-         *     The player has to choose their own password at the next sign-in.
+         *     The person has to choose their own password at the next sign-in, and is signed out until then.
          */
         post: operations["new_password_api_v2_players__user_id__password_post"];
         delete?: never;
@@ -3640,31 +3513,6 @@ export interface components {
             /** Team Id */
             team_id?: number | null;
         };
-        /**
-         * ForgotPasswordRequest
-         * @description Body for ``POST /auth/forgot-password``.
-         */
-        ForgotPasswordRequest: {
-            /** Sub */
-            sub: string;
-        };
-        /**
-         * ForgotPasswordResponse
-         * @description Always returns the same shape -- we never leak whether the
-         *     user exists.
-         */
-        ForgotPasswordResponse: {
-            /**
-             * Message
-             * @default If an account matches that username, an administrator has been notified and will send you a reset link. Contact your admin if you don't hear back.
-             */
-            message: string;
-            /**
-             * Ok
-             * @default true
-             */
-            ok: boolean;
-        };
         /** FormatBody */
         FormatBody: {
             /**
@@ -3734,28 +3582,6 @@ export interface components {
             proxmox: "connected" | "not_set_up" | "refused" | "unreachable";
             storage: components["schemas"]["StorageListOut"];
             templates: components["schemas"]["TemplateListOut"];
-        };
-        /**
-         * IssueResetLinkResponse
-         * @description Body for ``POST /auth/users/{sub}/issue-reset`` (admin only).
-         *
-         *     The ``reset_token`` is the raw token (in case the admin
-         *     wants to construct their own link); ``magic_link`` is a
-         *     fully-formed URL the admin can paste into Slack / email /
-         *     whatever.
-         *
-         *     Note: the token is sensitive. The portal's UserListCard
-         *     immediately copies it to clipboard and never persists it.
-         */
-        IssueResetLinkResponse: {
-            /** Expires At */
-            expires_at: string;
-            /** Magic Link */
-            magic_link: string;
-            /** Reset Token */
-            reset_token: string;
-            /** Sub */
-            sub: string;
         };
         /** KeepAccounts */
         KeepAccounts: {
@@ -4175,13 +4001,18 @@ export interface components {
             /**
              * Token Id
              * @description e.g. oxblood@pam!drill-token
+             * @default
              */
             token_id: string;
-            /** Token Secret */
+            /**
+             * Token Secret
+             * @default
+             */
             token_secret: string;
             /**
              * User
              * @description e.g. oxblood@pam
+             * @default
              */
             user: string;
             /**
@@ -4203,16 +4034,15 @@ export interface components {
         PveSetupBridgesRequest: {
             /**
              * Dry Run
-             * @description If true, return the would-be SDN POST list without actually calling PVE. Useful for the wizard's pre-flight.
+             * @description If true, change nothing: ``added`` names the bridges that would be created and ``already_present`` those that are there.
              * @default false
              */
             dry_run: boolean;
             /**
              * Node
-             * @description PVE node name to verify bridges on. Defaults to 'pve'; override when the runner is pinned to a specific node.
-             * @default pve
+             * @description PVE node to create the bridges on. Without it: the node from the connection settings, or the only one that is online.
              */
-            node: string;
+            node?: string | null;
         };
         /** PveSetupBridgesResponse */
         PveSetupBridgesResponse: {
@@ -4226,6 +4056,8 @@ export interface components {
             dry_run: boolean;
             /** Message */
             message: string;
+            /** Node */
+            node?: string | null;
             /** Ok */
             ok: boolean;
             /** Reload Method */
@@ -4577,18 +4409,6 @@ export interface components {
             second_points?: number | null;
             /** Winner */
             winner?: string | null;
-        };
-        /**
-         * ResetPasswordRequest
-         * @description Body for ``POST /auth/reset-password``.
-         */
-        ResetPasswordRequest: {
-            /** New Password */
-            new_password: string;
-            /** Sub */
-            sub: string;
-            /** Token */
-            token: string;
         };
         /** RoundListOut */
         RoundListOut: {
@@ -5144,6 +4964,8 @@ export interface components {
             role: string;
             /** Sub */
             sub: string;
+            /** Temporary For */
+            temporary_for?: string | null;
         };
         /** ValidationError */
         ValidationError: {
@@ -5157,6 +4979,21 @@ export interface components {
             msg: string;
             /** Error Type */
             type: string;
+        };
+        /** WifiOut */
+        WifiOut: {
+            /** Gateway */
+            gateway: string;
+            /** Host Setup Command */
+            host_setup_command: string;
+            /** Openvpn Endpoint */
+            openvpn_endpoint: string;
+            /** Passphrase */
+            passphrase: string | null;
+            /** Portal Url */
+            portal_url: string;
+            /** Ssid */
+            ssid: string;
         };
     };
     responses: never;
@@ -6228,9 +6065,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["WifiOut"];
                 };
             };
             /** @description Validation Error */
@@ -6325,39 +6160,6 @@ export interface operations {
             };
         };
     };
-    forgot_password_api_v1_auth_forgot_password_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ForgotPasswordRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            202: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ForgotPasswordResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
     login_api_v1_auth_login_post: {
         parameters: {
             query?: never;
@@ -6409,37 +6211,6 @@ export interface operations {
                     "application/json": {
                         [key: string]: boolean;
                     };
-                };
-            };
-        };
-    };
-    reset_password_api_v1_auth_reset_password_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ResetPasswordRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -6612,72 +6383,6 @@ export interface operations {
                 "application/json": components["schemas"]["UpdateUserRequest"];
             };
         };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["UserPublic"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    issue_reset_link_api_v1_auth_users__sub__issue_reset_post: {
-        parameters: {
-            query?: never;
-            header?: {
-                "X-Oxblood-Token"?: string | null;
-            };
-            path: {
-                sub: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["IssueResetLinkResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    toggle_disabled_endpoint_api_v1_auth_users__sub__toggle_disabled_post: {
-        parameters: {
-            query?: never;
-            header?: {
-                "X-Oxblood-Token"?: string | null;
-            };
-            path: {
-                sub: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { adminToken, createDrill, firstScenarioId, signInAsAdmin, uniqueName } from './support';
+import { adminToken, createDrill, firstScenarioId, signIn, signInAsAdmin, uniqueName } from './support';
 
 test('every operator page renders', async ({ page }) => {
   await signInAsAdmin(page);
@@ -34,12 +34,52 @@ test('settings: create and disable a user (admin only tabs)', async ({ page }) =
   const sub = `e2e${Date.now().toString(36)}`;
   await signInAsAdmin(page);
   await page.goto('/app/settings?tab=users');
-  await page.getByLabel('Username').fill(sub);
-  await page.getByLabel('Password').fill('Tester12345!');
-  await page.getByRole('button', { name: 'Create user' }).click();
+  await page.getByRole('button', { name: 'Add user' }).click();
+  const form = page.getByRole('dialog');
+  await form.getByLabel('Username').fill(sub);
+  await form.getByLabel('Password').fill('short');
+  await expect(page.getByText('Use at least 10 characters.')).toBeVisible();
+  await form.getByLabel('Password').fill('Tester12345!');
+  await form.getByRole('button', { name: 'Create user' }).click();
   await expect(page.getByText(`User ${sub} created`)).toBeVisible();
-  await page.getByRole('row', { name: new RegExp(sub) }).getByRole('button', { name: 'Disable' }).click();
-  await expect(page.getByRole('row', { name: new RegExp(sub) }).getByText('disabled')).toBeVisible();
+  await page.getByLabel('Find a user').fill(sub);
+  const row = page.getByRole('row', { name: new RegExp(sub) });
+  await row.getByRole('button', { name: `Disable ${sub}` }).click();
+  await page.getByRole('button', { name: 'Disable user' }).click();
+  await expect(row.getByText('disabled')).toBeVisible();
+});
+
+test('settings: a disabled user is signed out where they are', async ({ page, browser, request }) => {
+  const user = { sub: `gone${Date.now().toString(36)}`, password: 'Tester12345!' };
+  const headers = { 'X-Oxblood-Token': await adminToken(request) };
+  await request.post('/api/v1/auth/users', { headers, data: { ...user, role: 'leader' } });
+  const theirs = await (await browser.newContext()).newPage();
+  await signIn(theirs, user);
+  await expect(theirs.getByRole('heading', { name: 'Overview' })).toBeVisible();
+
+  await signInAsAdmin(page);
+  await page.goto('/app/settings?tab=users');
+  await page.getByLabel('Find a user').fill(user.sub);
+  await page.getByRole('button', { name: `Disable ${user.sub}` }).click();
+  await page.getByRole('button', { name: 'Disable user' }).click();
+  await expect(page.getByText(`${user.sub} can no longer sign in`)).toBeVisible();
+  await theirs.goto('/app/players');
+  await expect(theirs).toHaveURL(/\/login/);
+});
+
+test('settings: change your own password', async ({ page, request }) => {
+  const user = { sub: `own${Date.now().toString(36)}`, password: 'Tester12345!' };
+  await request.post('/api/v1/auth/users', { headers: { 'X-Oxblood-Token': await adminToken(request) }, data: { ...user, role: 'leader' } });
+  await signIn(page, user);
+  await page.goto('/app/settings?tab=nothing-like-this');
+  await expect(page.getByText('Your account', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Change password' }).click();
+  await page.getByLabel('Current password').fill(user.password);
+  await page.getByLabel('New password', { exact: true }).fill('Another12345!');
+  await page.getByLabel('Repeat the new password').fill('Another12345!');
+  await page.getByRole('button', { name: 'Save and continue' }).click();
+  await expect(page.getByText('Password changed.')).toBeVisible();
+  await expect(page).not.toHaveURL(/\/(login|change-password)/);
 });
 
 test('infrastructure and maintenance degrade gracefully without Proxmox', async ({ page }) => {
@@ -53,8 +93,8 @@ test('infrastructure and maintenance degrade gracefully without Proxmox', async 
   await expect(page.getByText('This copy was built from source')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Update now' })).toHaveCount(0);
   await page.goto('/app/settings?tab=maintenance');
-  await expect(page.getByRole('heading', { name: 'Platform health' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Remove unused VMs' })).toBeDisabled();
+  await expect(page.getByRole('heading', { name: 'This server' })).toBeVisible();
+  await expect(page.getByText('OxBlood is not connected to Proxmox yet.')).toBeVisible();
 });
 
 test('the live range map renders and can be inspected', async ({ page, request }) => {

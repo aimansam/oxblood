@@ -32,11 +32,6 @@ What this module does NOT do:
       * Disable account permanently. ``User.disabled`` is the kill
         switch; this module just respects it.
       * Self-signup. Admin-only creation.
-      * Email the reset link. The admin copies it from the admin
-        UI and sends it via whatever channel exists (Slack,
-        carrier pigeon). No SMTP integration. The ``forgot-password``
-        endpoint deliberately returns 202 on unknown subs so the
-        caller can't enumerate users.
 """
 
 from __future__ import annotations
@@ -44,32 +39,18 @@ from __future__ import annotations
 import re
 import secrets
 import unicodedata
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 
 from argon2 import PasswordHasher
 from argon2.exceptions import (
     InvalidHash,
     VerifyMismatchError,
 )
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.auth import Role
 from app.db import models as db_models
-
-
-def _as_utc(dt: datetime) -> datetime:
-    """Normalize a DB-returned datetime to offset-aware UTC.
-
-    A naive datetime (for example one built in a test) is taken as UTC; PostgreSQL returns offset-aware ones. We compare
-    against ``datetime.now(UTC)`` which is always offset-aware,
-    so we need to coerce naive values into UTC before comparing.
-    Real production (Postgres) is unaffected.
-    """
-    if dt.tzinfo is None:
-        return dt.replace(tzinfo=UTC)
-    return dt
-
 
 # Singleton hasher; library is internally thread-safe.
 # = argon2-cffi defaults: time_cost=2, memory_cost=64 MiB, parallelism=4,
@@ -128,7 +109,40 @@ class UserStoreError(Exception):
 
 
 class DuplicateSubError(UserStoreError):
-    """``sub`` already exists in the table."""
+    """``sub`` already exists in the table, in any mix of capitals."""
+
+
+MIN_PASSWORD = 10
+
+
+def check_username(name: str) -> None:
+    """Raise ``UserStoreError`` for a new name that is hard to type or cannot be put in an address."""
+    if not name[:1].isalnum() or not all(
+        c in "._-@" or unicodedata.category(c)[0] in "LMN" for c in name
+    ):
+        raise UserStoreError(
+            "Use letters, numbers, dots, dashes and underscores in a username, "
+            "and start it with a letter or a number."
+        )
+
+
+def check_password(password: str, username: str) -> None:
+    """Raise ``UserStoreError`` for a password that is too easy to guess."""
+    if len(password) < MIN_PASSWORD:
+        raise UserStoreError(f"Use at least {MIN_PASSWORD} characters for the password.")
+    if password.lower() == username.lower():
+        raise UserStoreError("The password cannot be the username.")
+
+
+async def _check_name_is_free(session: AsyncSession, name: str, but: int | None = None) -> None:
+    """ "ADMIN" beside "admin" would pass for the same person."""
+    taken = await session.scalar(
+        select(db_models.User.sub).where(
+            func.lower(db_models.User.sub) == func.lower(name), db_models.User.id != (but or 0)
+        )
+    )
+    if taken is not None:
+        raise DuplicateSubError(f"There is already an account called {taken}.")
 
 
 async def create_user(
@@ -167,6 +181,7 @@ async def create_user(
             f"must be one of: {', '.join(sorted(valid_roles))}"
         )
 
+    await _check_name_is_free(session, sub)
     user = db_models.User(
         sub=sub,
         password_hash=hash_password(password),
@@ -180,7 +195,7 @@ async def create_user(
         await session.rollback()
         msg = str(exc).lower()
         if "uq_users_sub" in msg or "unique" in msg or "duplicate" in msg:
-            raise DuplicateSubError(f"user with sub {sub!r} already exists") from exc
+            raise DuplicateSubError(f"There is already an account called {sub}.") from exc
         raise
     await session.refresh(user)
     return user
@@ -239,50 +254,29 @@ async def touch_last_login(session: AsyncSession, user: db_models.User) -> None:
     are swallowed by the caller (the user is already logged in;
     failing here would log them out, which is the wrong direction).
     """
-    from datetime import datetime
-
     user.last_login_at = datetime.now(UTC)
     await session.flush()
 
 
-async def set_user_disabled(
-    session: AsyncSession,
-    *,
-    sub: str,
-    disabled: bool,
-) -> db_models.User:
-    """Flip a user's ``disabled`` flag.
-
-    Used by the admin user-management UI (UserListCard's
-    toggle-disabled button). Returns the refreshed user row
-    after the flip. Raises:
-      * ``UserNotFoundError`` if no user with that ``sub`` exists.
-    """
-    user = await get_by_sub(session, sub)
-    if user is None:
-        raise UserNotFoundError(f"user with sub {sub!r} not found")
-    user.disabled = disabled
-    await session.flush()
-    await session.refresh(user)
-    return user
-
-
 class UserNotFoundError(Exception):
-    """Raised by :func:`set_user_disabled` when the sub is unknown.
+    """Raised by :func:`update_user` when the sub is unknown.
 
     The router turns this into a 404.
     """
 
 
 async def count_active_admins(session: AsyncSession) -> int:
-    """Count enabled admin accounts (used to protect the last admin)."""
-    from sqlalchemy import func
+    """Count enabled admin accounts (used to protect the last admin).
 
-    stmt = select(func.count(db_models.User.id)).where(
-        db_models.User.role == Role.ADMIN.value,
-        db_models.User.disabled.is_(False),
+    The rows stay locked until the caller commits, so two admins cannot shut each other out at once.
+    """
+    stmt = (
+        select(db_models.User.id)
+        .where(db_models.User.role == Role.ADMIN.value, db_models.User.disabled.is_(False))
+        .order_by(db_models.User.id)
+        .with_for_update()
     )
-    return int((await session.execute(stmt)).scalar_one())
+    return len((await session.execute(stmt)).scalars().all())
 
 
 async def update_user(
@@ -298,24 +292,20 @@ async def update_user(
 
     Validation mirrors :func:`create_user`; a rename collision raises
     :class:`DuplicateSubError` and an unknown user raises
-    :class:`UserNotFoundError`. Caller commits.
+    :class:`UserNotFoundError`. Any of these changes signs the user out. Caller commits.
     """
     user = await get_by_sub(session, sub)
     if user is None:
         raise UserNotFoundError(f"user with sub {sub!r} not found")
 
+    before = (user.sub, user.role, user.password_hash, user.disabled)
     if new_sub is not None:
         candidate = str(new_sub).strip()
         if not candidate:
             raise UserStoreError("sub must be a non-empty string")
         if candidate != user.sub:
-            existing = await get_by_sub(session, candidate)
-            if existing is not None and existing.id != user.id:
-                raise DuplicateSubError(f"user with sub {candidate!r} already exists")
+            await _check_name_is_free(session, candidate, but=user.id)
             user.sub = candidate
-            # Reset tokens are username-bound; invalidate any pending one.
-            user.reset_token = None
-            user.reset_token_expires_at = None
     if role is not None:
         candidate_role = str(role).strip()
         valid_roles = {r.value for r in Role}
@@ -332,6 +322,8 @@ async def update_user(
         user.must_change_password = False
     if disabled is not None:
         user.disabled = bool(disabled)
+    if (user.sub, user.role, user.password_hash, user.disabled) != before:
+        user.token_version += 1
 
     try:
         await session.flush()
@@ -339,144 +331,13 @@ async def update_user(
         await session.rollback()
         msg = str(exc).lower()
         if "uq_users_sub" in msg or "unique" in msg or "duplicate" in msg:
-            raise DuplicateSubError(f"user with sub {new_sub!r} already exists") from exc
+            raise DuplicateSubError(f"There is already an account called {new_sub}.") from exc
         raise
     await session.refresh(user)
     return user
 
 
-async def delete_user(session: AsyncSession, *, sub: str) -> None:
-    """Delete a user row. Unknown sub raises :class:`UserNotFoundError`."""
-    user = await get_by_sub(session, sub)
-    if user is None:
-        raise UserNotFoundError(f"user with sub {sub!r} not found")
-    await session.delete(user)
-    await session.flush()
-
-
-# --- password reset (F-reset-ux) -------------------------------------------
-#
-# One-time password reset flow. Three primitives:
-#
-#   * :func:`issue_reset_token` -- write a fresh random token +
-#     expiry to a user row. Returns ``None`` if the user doesn't
-#     exist (the forgot-password router swallows that to prevent
-#     enumeration).
-#   * :func:`consume_reset_token` -- validate a token + sub pair
-#     against a user row. If valid, clear the token (single-use),
-#     return the user. If invalid (no token, expired, mismatched),
-#     raise :class:`InvalidResetTokenError`. The router turns that
-#     into a 401.
-#   * :func:`set_password` -- replace a user's password hash. Used by
-#     ``consume_reset_token`` and available for any admin path that
-#     wants to change a password directly.
-#
-# Tokens are 32 bytes of ``secrets.token_urlsafe`` randomness (~43
-# base64 chars). That's 256 bits of entropy, well above the "can't
-# brute-force" threshold for any LAN deployment. We store the token
-# verbatim because the reset endpoint has to do an equality lookup;
-# hashing the token would add no security and would block the admin
-# from copying the URL.
-
-_RESET_TOKEN_TTL_S: int = 24 * 3600  # 24 hours
-
-
-class InvalidResetTokenError(Exception):
-    """Raised by :func:`consume_reset_token` on any failure.
-
-    Covers: user not found, no token pending, token expired, token
-    mismatch. The router returns a single generic 401 message so a
-    caller can't tell which axis failed. (Enumeration of "does this
-    user exist" via the reset endpoint is already prevented by
-    :func:`issue_reset_token` returning ``None`` silently on unknown
-    subs.)
-    """
-
-
-def _new_reset_token() -> str:
-    """Cryptographically random URL-safe token, ~43 chars."""
-    return secrets.token_urlsafe(32)
-
-
-async def issue_reset_token(
-    session: AsyncSession,
-    *,
-    sub: str,
-) -> str | None:
-    """Mint a fresh reset token for ``sub``.
-
-    Returns the token string on success, ``None`` if no user with
-    that sub exists (caller should swallow to prevent enumeration).
-    Overwrites any previous token — a user can only have one active
-    reset in flight at a time.
-
-    The TTL is :data:`_RESET_TOKEN_TTL_S` (24h). The token column
-    pair is updated atomically (``reset_token`` AND
-    ``reset_token_expires_at`` in the same ``flush``). Callers
-    should ``commit`` after this returns.
-    """
-    user = await get_by_sub(session, sub)
-    if user is None:
-        return None
-    token = _new_reset_token()
-    user.reset_token = token
-    user.reset_token_expires_at = datetime.now(UTC) + timedelta(seconds=_RESET_TOKEN_TTL_S)
-    await session.flush()
-    return token
-
-
-async def consume_reset_token(
-    session: AsyncSession,
-    *,
-    sub: str,
-    token: str,
-) -> db_models.User:
-    """Validate a (sub, token) pair and clear the token on success.
-
-    Atomic single-statement contract (P9): the entire check +
-    consume is one UPDATE statement with WHERE clauses for every
-    invariant. Two concurrent requests with the same valid token
-    race at the database; only one of the UPDATEs affects a row
-    (since both stamp the same target user). The first commits,
-    the second sees ``rowcount == 0`` and raises
-    :class:`InvalidResetTokenError`. This eliminates the read-
-    then-write window the previous implementation had.
-
-    The caller is responsible for committing after writing the
-    new password hash.
-    """
-    user = await get_by_sub(session, sub)
-    if user is None:
-        raise InvalidResetTokenError("user not found")
-    if not user.reset_token or not user.reset_token_expires_at:
-        raise InvalidResetTokenError("no reset in flight")
-    if user.reset_token != token:
-        raise InvalidResetTokenError("token mismatch")
-    if _as_utc(user.reset_token_expires_at) < datetime.now(UTC):
-        # Don't bother clearing — the expiry already invalidates.
-        raise InvalidResetTokenError("token expired")
-    # P9: atomic consume. WHERE matches on sub AND
-    # reset_token == token AND reset_token IS NOT NULL. If a
-    # concurrent request already cleared, rowcount == 0.
-    from sqlalchemy import update
-
-    stmt = (
-        update(db_models.User)
-        .where(db_models.User.sub == sub)
-        .where(db_models.User.reset_token == token)
-        .where(db_models.User.reset_token.isnot(None))
-        .values(
-            reset_token=None,
-            reset_token_expires_at=None,
-        )
-    )
-    result = await session.execute(stmt)
-    if result.rowcount == 0:  # type: ignore[attr-defined]
-        raise InvalidResetTokenError("token already consumed")
-    await session.flush()
-    await session.refresh(user)
-    return user
-
+# --- passwords --------------------------------------------------------------
 
 # No 0/O, 1/l/i: these passwords are read aloud and typed from paper.
 _PASSWORD_ALPHABET = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789"
@@ -506,33 +367,32 @@ async def set_password(
     new_password: str,
 ) -> None:
     """Replace ``user.password_hash`` with an argon2id hash of
-    ``new_password``.
+    ``new_password``, and sign the account out everywhere.
 
     Validation matches :func:`create_user`: non-empty, the rest is
     on the caller. Flushes; caller commits. Raises ``ValueError``
     on bad input (matches :func:`hash_password`).
     """
     user.password_hash = hash_password(new_password)
+    user.token_version += 1
     await session.flush()
 
 
 __all__ = [
+    "MIN_PASSWORD",
+    "check_password",
+    "check_username",
     "DuplicateSubError",
-    "InvalidResetTokenError",
     "UserNotFoundError",
     "UserStoreError",
     "authenticate",
-    "consume_reset_token",
     "create_user",
     "generate_password",
     "get_by_sub",
     "hash_password",
-    "issue_reset_token",
     "list_users",
     "count_active_admins",
-    "delete_user",
     "set_password",
-    "set_user_disabled",
     "touch_last_login",
     "update_user",
     "username_base",

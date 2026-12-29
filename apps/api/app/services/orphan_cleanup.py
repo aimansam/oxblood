@@ -316,11 +316,11 @@ async def list_pve_unused_vms(
         if asset_run is None and len(by_vmid.get(vmid, [])) == 1:
             asset_run = by_vmid[vmid][0]
         if asset_run is None:
-            reason = "not tracked in DB"
+            reason = "OxBlood has no record of it"
             run_id = parsed_run_id
             asset_id = None
             role = parsed_role
-            age = grace_minutes * 60
+            age = 0  # not known, and shown as such
         else:
             asset, owning_run = asset_run
             run_id = asset.run_id
@@ -341,11 +341,11 @@ async def list_pve_unused_vms(
                 # Already listed by DB-orphan preview; avoid duplicate rows.
                 continue
             if asset.cleaned_at is not None:
-                reason = "DB says cleaned but VM still exists in PVE"
-            elif run is not None and _is_terminal_run(run.status):
-                reason = f"terminal run with leftover asset status {asset.status.value}"
+                reason = "It was cleaned up, but is still in Proxmox"
+            elif owning_run is not None and _is_terminal_run(owning_run.status):
+                reason = "Its exercise is over"
             else:
-                reason = f"unused asset status {asset.status.value}"
+                reason = "No exercise uses it"
         out.append(
             PveVmCandidate(
                 vmid=vmid,

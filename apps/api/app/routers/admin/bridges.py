@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from typing import Annotated, Any
 
 import structlog
@@ -68,16 +69,16 @@ class PveSetupBridgesRequest(BaseModel):
     dry_run: bool = Field(
         default=False,
         description=(
-            "If true, return the would-be SDN POST list without "
-            "actually calling PVE. Useful for the wizard's pre-flight."
+            "If true, change nothing: ``added`` names the bridges that "
+            "would be created and ``already_present`` those that are there."
         ),
     )
-    node: str = Field(
-        default="pve",
+    node: str | None = Field(
+        default=None,
         max_length=64,
         description=(
-            "PVE node name to verify bridges on. Defaults to 'pve'; "
-            "override when the runner is pinned to a specific node."
+            "PVE node to create the bridges on. Without it: the node from the "
+            "connection settings, or the only one that is online."
         ),
     )
 
@@ -177,6 +178,35 @@ class PveSetupBridgesResponse(BaseModel):
     config_path: str
     dry_run: bool
     message: str
+    #: The node the bridges are, or would be, created on.
+    node: str | None = None
+
+
+async def _node_to_use() -> str:
+    """The node from the settings, or the only one that is online. Never a guess."""
+    from app.services import proxmox
+    from app.services.infrastructure import range_node
+
+    if configured := (proxmox.get_configured_node() or "").strip():
+        return configured
+    try:
+        node = range_node(await asyncio.to_thread(proxmox.list_nodes))
+    except proxmox.ProxmoxNotConfiguredError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="OxBlood is not connected to Proxmox yet.",
+        ) from exc
+    except proxmox.ProxmoxAPIError as exc:
+        log.warning("bridges.nodes_unavailable", error=str(exc))
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY, detail="Proxmox did not answer. Try again."
+        ) from exc
+    if not node:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Proxmox has several nodes. Fill in Node under Connection first.",
+        )
+    return node
 
 
 @router.post(
@@ -242,7 +272,7 @@ async def post_pve_setup_bridges(
         )
 
     try:
-        auth = get_active_auth(node=body.node)
+        auth = get_active_auth(node=body.node or await _node_to_use())
     except SdnError as exc:
         # No creds yet -- wizard must complete Step -1 first.
         raise HTTPException(
@@ -253,24 +283,8 @@ async def post_pve_setup_bridges(
             ),
         ) from exc
 
-    if body.dry_run:
-        return PveSetupBridgesResponse(
-            ok=True,
-            added=[],
-            already_present=[],
-            reload_ok=True,
-            reload_method="direct-dry-run",
-            verify_ok=True,
-            config_path=f"/nodes/{auth.node}/network",
-            dry_run=True,
-            message=(
-                f"dry_run: would create {len(plan.bridges)} bridge(s) on PVE node "
-                f"{auth.node} ({auth.base_url})"
-            ),
-        )
-
     try:
-        sdn = await apply_direct_plan(plan, auth=auth)
+        sdn = await apply_direct_plan(plan, auth=auth, dry_run=body.dry_run)
     except SdnPermissionError as exc:
         # PVE said "Permission check failed (/nodes/{n}, Sys.Modify)"
         # (or /sdn if method=sdn). Surface the literal PVE message
@@ -299,13 +313,28 @@ async def post_pve_setup_bridges(
         )
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
-            detail=f"PVE rejected the request: {exc}",
+            detail=f"Proxmox refused: {exc}",
         ) from exc
     except BridgePlanError as exc:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail=str(exc),
         ) from exc
+
+    if body.dry_run:
+        to_create = [name for step in sdn.raw_responses for name in step["would_create_bridges"]]
+        return PveSetupBridgesResponse(
+            ok=True,
+            added=to_create,
+            already_present=sdn.vnets_already_present,
+            reload_ok=True,
+            reload_method="direct-dry-run",
+            verify_ok=True,
+            config_path=f"/nodes/{auth.node}/network",
+            dry_run=True,
+            message=f"dry_run: would create {len(to_create)} bridge(s) on PVE node {auth.node}",
+            node=auth.node,
+        )
 
     reload_method = "direct" if sdn.vnets_created else "direct-noop"
     return PveSetupBridgesResponse(
@@ -323,4 +352,5 @@ async def post_pve_setup_bridges(
             f"{'ok' if sdn.propagate_ok else 'TIMED OUT'} after "
             f"{sdn.propagation_wait_s:.1f}s"
         ),
+        node=auth.node,
     )

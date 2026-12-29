@@ -24,6 +24,7 @@ from __future__ import annotations
 import asyncio
 from typing import Any
 
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import PveConfig
@@ -169,6 +170,63 @@ def env_source_dict() -> dict[str, Any]:
         "updated_at": None,
         "updated_by": None,
     }
+
+
+def in_use() -> dict[str, Any]:
+    """The connection OxBlood uses now, with its secret. Never return this from a router."""
+    from app.core.config import settings
+    from app.services import proxmox
+
+    if proxmox._DB_OVERLAY is not None:
+        return dict(proxmox._DB_OVERLAY)
+    cfg = settings.proxmox
+    return {
+        **env_source_dict(),
+        "token_secret": cfg.token_secret.get_secret_value() if cfg.token_secret else "",
+    }
+
+
+def same_host(a: dict[str, Any], b: dict[str, Any]) -> bool:
+    """Do both reach the same Proxmox address?"""
+
+    def address(c: dict[str, Any]) -> tuple[str, int]:
+        host = str(c.get("host") or "").strip().lower().split("://")[-1].rstrip("/")
+        return host, int(c.get("port") or 8006)
+
+    return address(a) == address(b)
+
+
+def same_place(a: dict[str, Any], b: dict[str, Any]) -> bool:
+    """Do both build machines in the same place: the address, the node and the storages?"""
+
+    defaults = {"node": "", "clone_storage": "local-lvm", "seed_snippet_storage": "local"}
+    return same_host(a, b) and all(
+        (str(a.get(key) or "").strip() or default) == (str(b.get(key) or "").strip() or default)
+        for key, default in defaults.items()
+    )
+
+
+async def busy_reason(db: AsyncSession) -> str | None:
+    """Why OxBlood must keep looking at the same Proxmox right now."""
+    from app.db.models import Run
+    from app.db.models_drill import Drill, DrillStatus
+    from app.services.admin import list_in_progress
+
+    title = await db.scalar(
+        select(Drill.title)
+        .where(
+            Drill.deleted_at.is_(None),
+            Drill.status.in_([DrillStatus.ACTIVE, DrillStatus.PAUSED]),
+        )
+        .limit(1)
+    )
+    if title is not None:
+        return f"“{title}” is running on this Proxmox. Stop it and clean it up first."
+    if await db.scalar(select(Run.id).where(Run.ended_at.is_(None)).limit(1)) is not None:
+        return "A range is still up on this Proxmox. Clean it up first."
+    if any(job.get("status") == "running" for job in await list_in_progress()):
+        return "Proxmox setup work is still running. Wait until it is done."
+    return None
 
 
 async def probe_config_with_db(db: AsyncSession) -> tuple[bool, str | None]:

@@ -221,7 +221,7 @@ class TestAdminBridgeEndpoints:
         )
         # Either 502 (no PVE creds in env) or 200 (env-var-driven stack
         # has them set). Either way the request body must be accepted.
-        assert r.status_code in (200, 502)
+        assert r.status_code in (200, 502, 503)
         if r.status_code == 502:
             assert "PVE" in r.json()["detail"] or "host" in r.json()["detail"]
 
@@ -231,11 +231,23 @@ class TestAdminBridgeEndpoints:
         import asyncio
         from types import SimpleNamespace
 
-        # A dry run needs PVE credentials to name the node, but never calls PVE.
+        # A dry run asks Proxmox what is there, and creates nothing.
         monkeypatch.setattr(
             "app.services.pve_sdn.get_active_auth",
             lambda node=None: SimpleNamespace(node=node or "pve", base_url="https://pve.test:8006"),
         )
+
+        monkeypatch.setattr("app.services.proxmox.get_configured_node", lambda: "hv1")
+
+        async def ifaces(auth):
+            assert auth.node == "hv1"
+            return []
+
+        async def create(*args, **kwargs):
+            raise AssertionError("a dry run must not create anything")
+
+        monkeypatch.setattr("app.services.pve_sdn.list_node_ifaces", ifaces)
+        monkeypatch.setattr("app.services.pve_sdn.create_bridge_direct", create)
 
         from app.db import models as db_models
         from app.db.session import get_sessionmaker
@@ -295,6 +307,8 @@ class TestAdminBridgeEndpoints:
         assert body["ok"] is True
         assert body.get("reload_method") in ("direct-dry-run", "none")
         assert "would create" in body.get("message", "")
+        assert body["added"] and body["already_present"] == []
+        assert body["node"] == "hv1"
 
     def test_pve_bridge_status_returns_expected(self, client: TestClient) -> None:
         client.post(

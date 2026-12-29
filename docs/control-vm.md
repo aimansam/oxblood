@@ -55,6 +55,9 @@ the new VM:
 ./scripts/pve_setup.sh ap setup --portal-ip 192.168.0.121
 ```
 
+If the AP still has the password older versions gave everybody, this also replaces it, and players have to
+join the Wi-Fi again ([wifi-ap.md](wifi-ap.md)).
+
 OpenVPN endpoint stays the AP gateway (`192.168.50.1:1194`); participants keep
 downloading `.ovpn` profiles from the portal at
 `http://oxblood:5000/app/` (now resolving to the control VM).

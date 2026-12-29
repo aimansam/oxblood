@@ -110,21 +110,14 @@ class Settings(BaseSettings):
         validation_alias="OXBLOOD_TOKEN_SECRET",
     )
 
-    # P12: prefix the portal is mounted at. Used to build absolute
-    # magic-link URLs in admin-issued reset links
-    # (POST /api/v1/auth/users/{sub}/issue-reset). Default
-    # ``/`` (root) since the SPA is served at the origin root;
-    # reverse-proxied deployments (subdomain, custom path) override
-    # via OXBLOOD_PORTAL_PATH. Trailing slash is required.
-    portal_path: str = "/"
-
     # BYOM entry: public/LAN host:port where participants' OpenVPN clients
     # reach the vpn_gateway (default port 1194).
     openvpn_endpoint: str = ""
     # Host Wi-Fi AP details shown in the admin portal (configured host-side by
     # scripts/pve_setup.sh ap setup; see docs/wifi-ap.md).
     wifi_ap_ssid: str = "OxBlood-Range"
-    wifi_ap_passphrase: str = "OxBloodRange2026!"
+    # Empty when nobody told this server the password. It never has a default: the repo is public.
+    wifi_ap_passphrase: str = ""
     wifi_ap_gateway: str = "192.168.50.1"
     wifi_ap_portal_url: str = "http://oxblood:5000/app/"
 

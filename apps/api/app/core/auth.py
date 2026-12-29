@@ -11,7 +11,8 @@ Payload (JSON, base64url-decoded)::
       "role": "admin",           # role string (one of the Role enum values;
                                  # see app.core.auth.Role below)
       "iat": 1755000000,         # issued-at (unix seconds)
-      "exp": 1755086400          # expires-at (unix seconds)
+      "exp": 1755086400,         # expires-at (unix seconds)
+      "uid": 7, "ver": 2         # sign-ins only: the account and its version (check_account)
     }
 
 Why HMAC over a full JWT lib: zero deps, small surface, easy to
@@ -40,8 +41,8 @@ two-place change: append to :class:`Role` and update
 ``USER-REQUIREMENTS.md`` §2's permission matrix.
 
 What auth does NOT do:
-  * Track revocation. Tokens are valid until ``exp``. Future L2 work
-    would add a token-bucket rejected list keyed by ``sub``.
+  * Take back a single token. A change to the account ends all its
+    sign-ins; one from ``tools/issue_token.py`` lasts until ``exp``.
   * Validate against an IdP. Self-signed is fine for LAN.
 """
 
@@ -105,6 +106,10 @@ class TokenData:
     role: str
     iat: int
     exp: int
+    #: The account this was given to at sign-in, and its ``token_version`` at that moment. A token
+    #: without them comes from ``tools/issue_token.py``: whoever holds the signing secret made it.
+    uid: int | None = None
+    ver: int = 0
 
     def is_expired(self, now: float | None = None) -> bool:
         return (now or time.time()) >= self.exp
@@ -172,10 +177,10 @@ def _signing_secret() -> bytes:
     return _RANDOM_FALLBACK_SECRET
 
 
-def sign_token(sub: str, role: str, ttl_s: int) -> str:
+def sign_token(sub: str, role: str, ttl_s: int, *, uid: int | None = None, ver: int = 0) -> str:
     """Mint a new token. ``sub`` is the user id; ``role`` is free-form
     (e.g. ``"trainee"`` or ``"admin"``). ``ttl_s`` is the lifetime in
-    seconds from now.
+    seconds from now. ``uid`` and ``ver`` tie it to an account (see :func:`check_account`).
 
     The signature covers the base64url-encoded payload only (JWS
     compact-style). Verifier recomputes over the same bytes.
@@ -194,6 +199,8 @@ def sign_token(sub: str, role: str, ttl_s: int) -> str:
         "iat": now,
         "exp": now + int(ttl_s),
     }
+    if uid is not None:
+        payload |= {"uid": uid, "ver": ver}
     payload_bytes = json.dumps(payload, separators=(",", ":"), sort_keys=True).encode("utf-8")
     payload_b64 = _b64encode(payload_bytes)
     sig = hmac.new(_signing_secret(), payload_b64.encode("ascii"), hashlib.sha256).digest()
@@ -239,6 +246,8 @@ def verify_token(token: str) -> TokenData:
         role=payload["role"],
         iat=int(payload["iat"]),
         exp=int(payload["exp"]),
+        uid=int(payload["uid"]) if payload.get("uid") is not None else None,
+        ver=int(payload.get("ver") or 0),
     )
     if token_data.is_expired():
         raise AuthError("expired")
@@ -251,6 +260,34 @@ class AuthError(Exception):
     Routers convert this into HTTP 401. Tests assert against the
     string in the exception message.
     """
+
+
+async def check_account(token: TokenData) -> None:
+    """Raise ``AuthError`` when the account behind a sign-in token is gone, disabled or changed.
+
+    A new name, role or password raises the account's ``token_version``, so whoever is signed in with
+    the old one has to sign in again.
+    """
+    if token.uid is None:
+        return
+    from sqlalchemy import select
+
+    from app.db.models import User
+    from app.db.session import get_sessionmaker
+
+    # Its own short session: a live event stream must not hold a connection for as long as it runs.
+    async with get_sessionmaker()() as session:
+        row = (
+            await session.execute(
+                select(User.disabled, User.token_version).where(User.id == token.uid)
+            )
+        ).first()
+    if row is None:
+        raise AuthError("this account was deleted")
+    if row.disabled:
+        raise AuthError("this account is disabled")
+    if row.token_version != token.ver:
+        raise AuthError("this account was changed, sign in again")
 
 
 # ---------- FastAPI dependency -------------------------------------------
@@ -289,6 +326,7 @@ async def current_token(
         return None
     try:
         token = verify_token(x_oxblood_token)
+        await check_account(token)
     except AuthError as exc:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,

@@ -26,11 +26,10 @@ Why this is the right shape:
 
 Why this is *not* a session/whoami in the IdP sense:
 
-  * No revocation list. A token is valid until ``exp`` regardless
-    of what this endpoint says.
-  * No lookup against a user database. ``sub`` is whatever the
-    issuer put in the token; this endpoint doesn't validate that
-    the user exists in any system.
+  * It repeats what is in the token. That the account still exists
+    and was not changed since is checked by ``current_token``, as on
+    every endpoint; a token from ``tools/issue_token.py`` has no
+    account to check.
 
 For the M3.2 plan this lets the portal's TokenBar render a
 "verified identity" badge instead of the unverified decode.

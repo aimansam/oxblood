@@ -495,7 +495,7 @@ class TestPveConfigEndpoints:
             headers={"X-Oxblood-Token": tok},
         )
         assert r.status_code == 400
-        assert "must allow 'images'" in r.json()["detail"]
+        assert "cannot hold machine disks" in r.json()["detail"]
         assert _overlay() is None
 
     def test_a_failed_save_keeps_the_connection_that_worked(self, client, monkeypatch):

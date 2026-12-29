@@ -149,7 +149,7 @@ def test_create_user_as_admin_returns_201(client):
     r = client.post(
         "/api/v1/auth/users",
         headers={"X-Oxblood-Token": _admin_token("admin-1")},
-        json={"sub": "red-1", "password": "red-pass", "role": "red"},
+        json={"sub": "red-1", "password": "red-pass-1234", "role": "red"},
     )
     assert r.status_code == 201
     body = r.json()
@@ -168,7 +168,7 @@ def test_create_user_duplicate_sub_returns_409(client):
     r = client.post(
         "/api/v1/auth/users",
         headers={"X-Oxblood-Token": _admin_token("admin-1")},
-        json={"sub": "red-1", "password": "another", "role": "red"},
+        json={"sub": "red-1", "password": "another-pass-1", "role": "red"},
     )
     assert r.status_code == 409
 

@@ -98,19 +98,24 @@ class NewPasswordOut(BaseModel):
     password: str
 
 
-@router.post("/{user_id}/password", summary="Give a player a new password, shown once")
+@router.post("/{user_id}/password", summary="Give an account a new password, shown once")
 async def new_password(
     user_id: int,
     db: AsyncSession = Depends(get_session),
     token: TokenData = Depends(require_role(Role.ADMIN, Role.LEADER)),
 ) -> NewPasswordOut:
-    """For a player who forgot theirs. Red and Blue accounts only: operators and admins ask an admin.
+    """For someone who forgot theirs. Leaders can do this for Red and Blue, admins for every account.
 
-    The player has to choose their own password at the next sign-in.
+    The person has to choose their own password at the next sign-in, and is signed out until then.
     """
     user = await db.get(User, user_id)
-    if user is None or user.role not in {Role.RED.value, Role.BLUE.value}:
+    is_player = user is not None and user.role in {Role.RED.value, Role.BLUE.value}
+    if user is None or not (is_player or token.role == Role.ADMIN.value):
         raise HTTPException(status_code=404, detail="Player not found")
+    if user.sub == token.sub:
+        raise HTTPException(
+            status_code=409, detail="Change your own password under Settings, Account."
+        )
     if user.disabled:
         raise HTTPException(
             status_code=409, detail="This account is disabled. An admin can enable it in Settings."
@@ -118,8 +123,6 @@ async def new_password(
     password = generate_password()
     await set_password(db, user=user, new_password=password)
     user.must_change_password = True
-    user.reset_token = None
-    user.reset_token_expires_at = None
     db.add(
         AuditLog(
             action=AuditAction.PASSWORD_RESET_ISSUED,

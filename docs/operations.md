@@ -43,8 +43,8 @@ auto-bake templates used only by it. For the full PVE prep flow and CLI scripts
 included scenarios has this line already; remove it to use the image's. Images older than that have no scenarios, so
 keep the line when going back to one.
 
-**Sharing a Proxmox host.** Each install tags the machines it creates with `oxblood-install-<id>`. **Settings →
-Remove unused VMs** lists only machines with the install's own tag, and stop, reset, delete and uninstall refuse a
+**Sharing a Proxmox host.** Each install tags the machines it creates with `oxblood-install-<id>`. **Settings >
+Maintenance** lists only machines with the install's own tag, and stop, reset, delete and uninstall refuse a
 machine tagged by another install. Machines from before this have no tag: the button never lists them (remove them in
 Proxmox), but the other actions still accept them. So do not point a copy of a live database at the same Proxmox while
 live still uses untagged machines. The id belongs to the database server, not the data: after restoring a backup on a
@@ -55,6 +55,16 @@ recreate the API (`docker compose -f deploy/docker-compose.yml pull api && docke
 `--remove-orphans` removes containers that earlier versions started and the current compose file no longer
 defines. It never removes volumes; old ones such as `oxblood-cyber-drill_redis-data` stay until you
 `docker volume rm` them. To go back, restore the dump and run the previous commit.
+
+**Accounts.** Admins manage them under **Settings > Users**. Disabling or deleting an account, or giving it another
+name, role or password, signs it out at once. Deleting a player keeps their results in the exercises they played.
+The last admin who can sign in cannot be disabled, demoted or deleted. New passwords need 10 characters. Every change
+is in the audit log with who made it: `GET /api/v1/audit?action=user.` There are no reset links; an admin gives a new
+password with **New password**. If no admin can sign in any more, make a token on the server with
+`tools/issue_token.py --role admin --ttl 1h` and use it with the API.
+
+**Changing Proxmox.** Under **Settings > Proxmox** another address, node or storage is refused while an exercise or a
+range is up. A new token for the same place is not, so an expired one can be replaced at any time.
 
 **Demo.** `deploy/docker-compose.demo.yml` runs the whole app against an in-memory Proxmox, seeded with a live
 team competition, on port 5050 (see the README). It needs no `.env` and keeps nothing between runs.

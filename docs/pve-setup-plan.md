@@ -355,4 +355,4 @@ qcow2 already in `tools/cloud-images/debian-cloud.qcow2`.
 
 If the PVE host has an AP-capable Wi-Fi adapter (checked by `scripts/pve_setup.sh ap check`),
 `scripts/pve_setup.sh ap setup` can provision a local WPA2 AP that forwards OpenVPN UDP 1194
-to VPN01 and serves the portal without a public IP. See [wifi-ap.md](wifi-ap.md).
+to VPN01 and serves the portal without a public IP. It makes up a random Wi-Fi password. See [wifi-ap.md](wifi-ap.md).

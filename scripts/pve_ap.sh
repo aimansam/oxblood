@@ -23,14 +23,17 @@ Commands:
 Options:
   --interface NAME   Wireless interface on PVE (default: auto-detect AP-capable)
   --ssid NAME        SSID (default: OxBlood-Range)
-  --passphrase PASS  WPA2 passphrase (default: OxBloodRange2026!)
+  --passphrase PASS  Wi-Fi password, 8 to 63 characters. Without it: OXBLOOD_WIFI_AP_PASSPHRASE from
+                     deploy/.env, else the one the AP already uses, else a new random one
+  --new-passphrase   Make up a new random password; everyone has to join the Wi-Fi again
   --ap-ip IP         AP gateway IPv4 (default: 192.168.50.1)
   --portal-ip IP     Portal host IPv4 (default: 192.168.0.102)
   --vpn-ip IP        VPN gateway VM IPv4 (default: 10.30.10.5)
   --vpn-port PORT    OpenVPN UDP port (default: 1194)
   --vlan ID          PVE bridge VLAN for the VPN gateway (default: 23)
   --bridge NAME      PVE bridge for the VPN gateway (default: vmbr200)
-  --update-env       Write OXBLOOD_OPENVPN_ENDPOINT=<ap-ip>:<vpn-port> to deploy/.env
+  --update-env       Write OXBLOOD_OPENVPN_ENDPOINT=<ap-ip>:<vpn-port> and the Wi-Fi name and password to
+                     deploy/.env, so that Settings > Wi-Fi in the web UI shows them
   --purge            With down: remove AP config and systemd unit files
   --help             Show this help
 
@@ -44,8 +47,9 @@ COMMAND="${1:-check}"
 if [ "$#" -gt 0 ]; then shift; fi
 
 WIFI_INTERFACE="${WIFI_INTERFACE:-auto}"
-SSID="${AP_SSID:-OxBlood-Range}"
-PASSPHRASE="${AP_PASSPHRASE:-OxBloodRange2026!}"
+SSID="${AP_SSID:-}"
+PASSPHRASE="${AP_PASSPHRASE:-}"
+NEW_PASSPHRASE=0
 AP_IP="${AP_IP:-192.168.50.1}"
 AP_NETMASK="${AP_NETMASK:-24}"
 PORTAL_IP="${PORTAL_IP:-192.168.0.102}"
@@ -68,6 +72,7 @@ while [ "$#" -gt 0 ]; do
         --ssid=*) SSID="${1#*=}"; shift ;;
         --passphrase) PASSPHRASE="$2"; shift 2 ;;
         --passphrase=*) PASSPHRASE="${1#*=}"; shift ;;
+        --new-passphrase) NEW_PASSPHRASE=1; shift ;;
         --ap-ip) AP_IP="$2"; shift 2 ;;
         --ap-ip=*) AP_IP="${1#*=}"; shift ;;
         --portal-ip) PORTAL_IP="$2"; shift 2 ;;
@@ -103,13 +108,15 @@ DHCP_END="${DHCP_END:-${AP_PREFIX}.199}"
 env_value() {
     local key="$1" file="$2"
     [ -f "$file" ] || return 0
-    sed -n "s/^${key}=//p" "$file" | tail -1 | sed -e 's/^"//' -e 's/"$//'
+    sed -n "s/^${key}=//p" "$file" | tail -1 | sed -E "s/^([\"'])(.*)\1\$/\2/"
 }
 
 if [ -z "${PVE_HOST:-}" ]; then
     PVE_HOST="$(env_value PROXMOX_HOST "$ENV_FILE" | sed -E 's#^https?://##; s#/.*$##; s#:.*$##')"
 fi
 PVE_HOST="${PVE_HOST:-192.168.0.10}"
+SSID="${SSID:-$(env_value OXBLOOD_WIFI_AP_SSID "$ENV_FILE")}"
+SSID="${SSID:-OxBlood-Range}"
 if [ -z "${PVE_SSH_USER:-}" ]; then
     PVE_SSH_USER="$(env_value OXBLOOD_PVE_SSH_USER "$ENV_FILE")"
 fi
@@ -297,19 +304,68 @@ Path(dst).write_text(text)
 PY
 }
 
+# Older versions of this script gave every AP the same password, which is public. Never keep that one.
+PUBLISHED_PASSPHRASE_SHA256="d37542aaaa80a26d3f4fa46517356c1fb304e269b77c6394d7d693d25362d2ce"
+
+is_published() {
+    [ "$(printf '%s' "$1" | sha256sum | cut -d' ' -f1)" = "$PUBLISHED_PASSPHRASE_SHA256" ]
+}
+
+# No 0/O or 1/l/i: people type it from paper. 16 of 54 characters are more than 90 bits.
+random_passphrase() {
+    python3 -c 'import secrets; print("".join(secrets.choice("abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789") for _ in range(16)))'
+}
+
+choose_passphrase() {
+    if [ "$NEW_PASSPHRASE" -eq 1 ]; then
+        PASSPHRASE="$(random_passphrase)"
+    fi
+    if [ -z "$PASSPHRASE" ]; then
+        PASSPHRASE="$(env_value OXBLOOD_WIFI_AP_PASSPHRASE "$ENV_FILE")"
+    fi
+    if [ -z "$PASSPHRASE" ]; then
+        PASSPHRASE="$("${SSH[@]}" "sed -n 's/^wpa_passphrase=//p' /etc/oxblood-ap/hostapd.conf 2>/dev/null" </dev/null || true)"
+    fi
+    if [ -n "$PASSPHRASE" ] && is_published "$PASSPHRASE"; then
+        echo "[WARN] wifi-passphrase    the password is the published default; replacing it with a random one"
+        PASSPHRASE=""
+    fi
+    if [ -z "$PASSPHRASE" ]; then
+        PASSPHRASE="$(random_passphrase)"
+    fi
+    if [[ ! "$PASSPHRASE" =~ ^[\ -~]{8,63}$ || "$PASSPHRASE" == *"'"* ]]; then
+        echo "error: the Wi-Fi password needs 8 to 63 plain characters without a single quote" >&2
+        return 1
+    fi
+}
+
+set_env_value() {
+    local key="$1" value="$2"
+    python3 - "$ENV_FILE" "$key" "$value" <<'PY'
+import sys
+from pathlib import Path
+
+path, key, value = Path(sys.argv[1]), sys.argv[2], sys.argv[3]
+if set(value) & set(" #$\"\\"):
+    value = f"'{value}'"  # Docker Compose takes it as it is
+kept = [line for line in path.read_text().splitlines() if not line.startswith(f"{key}=")]
+# Written in place, so the file keeps its owner and mode.
+path.write_text("\n".join([*kept, f"{key}={value}"]) + "\n")
+PY
+}
+
 update_env_file() {
     local endpoint="$1"
-    [ -f "$ENV_FILE" ] || { echo "warning: $ENV_FILE not found; set OXBLOOD_OPENVPN_ENDPOINT=$endpoint manually"; return 0; }
-    if grep -q '^OXBLOOD_OPENVPN_ENDPOINT=' "$ENV_FILE"; then
-        sed -i "s|^OXBLOOD_OPENVPN_ENDPOINT=.*|OXBLOOD_OPENVPN_ENDPOINT=${endpoint}|" "$ENV_FILE"
-    else
-        printf '\nOXBLOOD_OPENVPN_ENDPOINT=%s\n' "$endpoint" >> "$ENV_FILE"
-    fi
-    echo "Updated $ENV_FILE: OXBLOOD_OPENVPN_ENDPOINT=${endpoint}"
+    [ -f "$ENV_FILE" ] || { echo "warning: $ENV_FILE not found; set OXBLOOD_OPENVPN_ENDPOINT=$endpoint and the OXBLOOD_WIFI_AP_ values manually"; return 0; }
+    set_env_value OXBLOOD_OPENVPN_ENDPOINT "$endpoint"
+    set_env_value OXBLOOD_WIFI_AP_SSID "$SSID"
+    set_env_value OXBLOOD_WIFI_AP_PASSPHRASE "$PASSPHRASE"
+    echo "Updated $ENV_FILE: OXBLOOD_OPENVPN_ENDPOINT=${endpoint} and the Wi-Fi name and password"
 }
 
 cmd_setup() {
     check_ssh
+    choose_passphrase || return 1
     select_interface || return 1
 
     local rf_rc=0
@@ -398,7 +454,8 @@ REMOTE
     echo "  Portal:            http://oxblood:5000/app/ (resolves to ${PORTAL_IP})"
     echo "  OpenVPN endpoint:  ${AP_IP}:${VPN_PORT} (forwarded to ${VPN_IP}:${VPN_PORT})"
     if [ "$UPDATE_ENV" -eq 0 ]; then
-        echo "  Set OXBLOOD_OPENVPN_ENDPOINT=${AP_IP}:${VPN_PORT} in deploy/.env (or rerun with --update-env)."
+        echo "  Set OXBLOOD_OPENVPN_ENDPOINT=${AP_IP}:${VPN_PORT}, OXBLOOD_WIFI_AP_SSID and OXBLOOD_WIFI_AP_PASSPHRASE"
+        echo "  in deploy/.env (or rerun with --update-env)."
     fi
     cmd_check
 }

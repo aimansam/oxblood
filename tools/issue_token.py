@@ -30,8 +30,8 @@ Why a script and not an HTTP endpoint:
 What this does NOT do:
   * Persist tokens. They're stateless HMACs; the API verifies on every
     request.
-  * Revoke tokens. Expiry is the only mechanism today; revocation
-    lists are L2 work.
+  * Revoke tokens. Unlike a sign-in, a token from here belongs to no
+    account, so it works until it expires: keep ``--ttl`` short.
   * Sign in with a password. For that flow, see ``tools/login.py``
     (F3-prep). The two tools are complementary: this script mints
     tokens locally with the HMAC secret; ``tools/login.py`` goes

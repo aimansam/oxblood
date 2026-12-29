@@ -11,7 +11,7 @@ import { newPasswords } from './newPasswords';
 /** Several of these stand side by side under a name, so they are quiet and narrow. */
 export const ROW_BUTTON = 'px-2 font-medium text-muted-foreground hover:text-foreground';
 
-/** For a player who forgot their password: a new one, shown once. */
+/** For somebody who forgot their password: a new one, shown once. */
 export function NewPassword({ userId, username, disabled }: { userId: number; username: string; disabled?: boolean }) {
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -47,7 +47,7 @@ export function NewPassword({ userId, username, disabled }: { userId: number; us
       <ConfirmDialog
         open={asking}
         title={`New password for ${username}?`}
-        description="The current password stops working. You get a new one to hand over, and the player chooses their own when they sign in."
+        description="The current password stops working. You get a new one to hand over, and they choose their own when they sign in. If they are signed in now, that ends."
         confirmLabel="Give a new password"
         busy={busy}
         onConfirm={() => void give()}
