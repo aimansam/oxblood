@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import os
 import uuid as _uuid
 from pathlib import Path
@@ -42,6 +43,8 @@ from app.services.scenario_usage import ScenarioInUseError, require_not_running,
 log = structlog.get_logger()
 
 # Router-level gate: every endpoint requires an admin token.
+# The endpoints that only ask Proxmox are plain ``def``: its client blocks, and FastAPI runs
+# those in worker threads.
 router = APIRouter(dependencies=[Depends(require_role(Role.ADMIN))])
 
 
@@ -230,14 +233,14 @@ async def _scenario_job_bg(
     response_model=ProbeResponse,
     summary="One-shot PVE health + permissions snapshot for the wizard",
 )
-async def probe() -> ProbeResponse:
+def probe() -> ProbeResponse:
     """Probe PVE connectivity, version, perms, storage, nodes."""
     result = admin_svc.probe_pve()
     return ProbeResponse(**result.to_dict())
 
 
 @router.get("/storage", summary="List PVE storage pools (for the wizard UI)")
-async def storage_pools() -> dict[str, Any]:
+def storage_pools() -> dict[str, Any]:
     """Return list of storage pools for the upload dropdown."""
     try:
         clear_proxmox_cache()
@@ -594,7 +597,7 @@ async def uninstall_scenario(
     "/drill-template-status",
     summary="Is the current drill template set ready?",
 )
-async def drill_template_status() -> dict[str, Any]:
+def drill_template_status() -> dict[str, Any]:
     """Check that the role-specific catalog has at least one PVE template."""
     from app.services.proxmox import list_templates
 
@@ -623,7 +626,7 @@ async def pve_guest_inventory(
 ) -> dict[str, Any]:
     """Read live guest state for the operator dashboard (admin-only router)."""
     try:
-        items = list_virtual_machines()
+        items = await asyncio.to_thread(list_virtual_machines)
     except ProxmoxNotConfiguredError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     except ProxmoxAPIError as exc:

@@ -498,6 +498,22 @@ class TestPveConfigEndpoints:
         assert "must allow 'images'" in r.json()["detail"]
         assert _overlay() is None
 
+    def test_a_failed_save_keeps_the_connection_that_worked(self, client, monkeypatch):
+        def refused():
+            raise ProxmoxAPIError("401")
+
+        monkeypatch.setattr("app.services.proxmox.get_version", refused)
+        tok = _bootstrap_admin_and_token(client)
+        working = {"host": "https://works", "node": "pve"}
+        set_db_overlay(working)
+        r = client.post(
+            "/api/v1/admin/pve-config",
+            json={"host": "https://typo", "user": "u", "token_id": "u!t", "token_secret": "s"},
+            headers={"X-Oxblood-Token": tok},
+        )
+        assert r.status_code == 502
+        assert _overlay() == working
+
     def test_get_after_post_returns_db_source(self, client, monkeypatch):
         monkeypatch.setattr(
             "app.services.proxmox.get_version",

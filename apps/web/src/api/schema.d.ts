@@ -2890,6 +2890,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v2/infrastructure": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Proxmox, machines, storage, templates and networks at a glance
+         * @description Admins see every machine on the host; operators see the ones OxBlood uses.
+         */
+        get: operations["get_infrastructure_api_v2_infrastructure_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v2/leaderboard": {
         parameters: {
             query?: never;
@@ -3706,6 +3726,27 @@ export interface components {
             /** Version */
             version: string;
         };
+        /** InfrastructureOut */
+        InfrastructureOut: {
+            /** Checked At */
+            checked_at: string;
+            /** Machines */
+            machines: components["schemas"]["MachineOut"][];
+            networks: components["schemas"]["NetworkListOut"];
+            /** Node */
+            node: string | null;
+            /** Nodes */
+            nodes: components["schemas"]["NodeOut"][];
+            /** Nodes Error */
+            nodes_error: string | null;
+            /**
+             * Proxmox
+             * @enum {string}
+             */
+            proxmox: "connected" | "not_set_up" | "refused" | "unreachable";
+            storage: components["schemas"]["StorageListOut"];
+            templates: components["schemas"]["TemplateListOut"];
+        };
         /**
          * IssueResetLinkResponse
          * @description Body for ``POST /auth/users/{sub}/issue-reset`` (admin only).
@@ -3784,6 +3825,28 @@ export interface components {
             /** Ttl Remaining S */
             ttl_remaining_s: number;
         };
+        /** MachineOut */
+        MachineOut: {
+            /** Container */
+            container: boolean;
+            /** Cores */
+            cores: number | null;
+            /** Cpu */
+            cpu: number | null;
+            /** Memory Total */
+            memory_total: number | null;
+            /** Memory Used */
+            memory_used: number | null;
+            /** Name */
+            name: string;
+            /** Node */
+            node: string | null;
+            /** Status */
+            status: string;
+            used_for: components["schemas"]["UsedForOut"] | null;
+            /** Vmid */
+            vmid: number;
+        };
         /** MatchModeUpdate */
         MatchModeUpdate: {
             /** Mode */
@@ -3818,12 +3881,45 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
+        /** NetworkListOut */
+        NetworkListOut: {
+            /** Conflicts */
+            conflicts: string[];
+            /** Error */
+            error: string | null;
+            /** Items */
+            items: components["schemas"]["NetworkOut"][];
+        };
+        /** NetworkOut */
+        NetworkOut: {
+            /** Name */
+            name: string;
+            /** Present */
+            present: boolean | null;
+            /** Used By */
+            used_by: string | null;
+        };
         /** NewPasswordOut */
         NewPasswordOut: {
             /** Password */
             password: string;
             /** Username */
             username: string;
+        };
+        /** NodeOut */
+        NodeOut: {
+            /** Cores */
+            cores: number | null;
+            /** Cpu */
+            cpu: number | null;
+            /** Memory Total */
+            memory_total: number | null;
+            /** Memory Used */
+            memory_used: number | null;
+            /** Name */
+            name: string;
+            /** Online */
+            online: boolean;
         };
         /** ObjectiveCreate */
         ObjectiveCreate: {
@@ -4521,6 +4617,26 @@ export interface components {
              */
             timeout_s: number;
         };
+        /** StorageListOut */
+        StorageListOut: {
+            /** Error */
+            error: string | null;
+            /** Items */
+            items: components["schemas"]["StorageOut"][];
+        };
+        /** StorageOut */
+        StorageOut: {
+            /** Free */
+            free: number | null;
+            /** Holds */
+            holds: string[];
+            /** Low */
+            low: boolean;
+            /** Name */
+            name: string;
+            /** Total */
+            total: number | null;
+        };
         /** TeamCreate */
         TeamCreate: {
             /**
@@ -4579,6 +4695,22 @@ export interface components {
             color?: string | null;
             /** Name */
             name?: string | null;
+        };
+        /** TemplateListOut */
+        TemplateListOut: {
+            /** Error */
+            error: string | null;
+            /** Items */
+            items: components["schemas"]["TemplateOut"][];
+        };
+        /** TemplateOut */
+        TemplateOut: {
+            /** Name */
+            name: string;
+            /** Needed By */
+            needed_by: string[];
+            /** Present */
+            present: boolean | null;
         };
         /** TimelineNote */
         TimelineNote: {
@@ -4720,6 +4852,13 @@ export interface components {
             password?: string | null;
             /** Role */
             role?: string | null;
+        };
+        /** UsedForOut */
+        UsedForOut: {
+            /** Drill Id */
+            drill_id: number | null;
+            /** Title */
+            title: string;
         };
         /**
          * UserPublic
@@ -9923,6 +10062,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_infrastructure_api_v2_infrastructure_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Oxblood-Token"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InfrastructureOut"];
                 };
             };
             /** @description Validation Error */

@@ -23,8 +23,8 @@ Open <http://localhost:5050/app/> and sign in:
 | `aisyah` | `Player-Demo-2026` | A red player's mission screen and map (team Alpha) |
 | `hafiz` | `Player-Demo-2026` | A blue player's mission screen and map (team Bravo) |
 
-Machines are simulated, so there are no consoles to open, and the Infrastructure page and the
-Proxmox tab in Settings show Proxmox as unavailable. Everything else is the real application. Stop it with
+Machines are simulated, so there are no consoles to open, and the Infrastructure page says that Proxmox is not
+set up. Everything else is the real application. Stop it with
 `docker compose -f deploy/docker-compose.demo.yml down` (the next `up` starts from scratch), or remove it along with
 everything else using `scripts/cleanup.sh`. Set `OXBLOOD_DEMO_PORT` to use a port other than 5050.
 

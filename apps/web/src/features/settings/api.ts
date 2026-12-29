@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { http } from '@/api/http';
-import type { ExpectedBridges, PveConfigResponse, SdnStatus, StorageStatus, TemplateStatus } from '@/api/types';
+import type { ExpectedBridges, PveConfigResponse, SdnStatus, TemplateStatus } from '@/api/types';
 
 export interface PveConfig extends PveConfigResponse {
   host?: string;
@@ -27,13 +27,6 @@ export interface UserRow {
   role: string;
   disabled?: boolean;
   last_login_at?: string | null;
-}
-export interface Guest {
-  vmid: number;
-  name?: string;
-  node?: string;
-  status?: string;
-  type?: string;
 }
 export interface Orphan {
   source?: string;
@@ -83,14 +76,6 @@ export const useUsers = () =>
 export const useTemplateStatus = () => useQuery({ queryKey: ['template-status'], queryFn: () => http.get<TemplateStatus>('/api/v1/admin/drill-template-status'), retry: false });
 export const useExpectedBridges = () => useQuery({ queryKey: ['expected-bridges'], queryFn: () => http.get<ExpectedBridges>('/api/v1/admin/expected-bridges'), retry: false });
 export const useSdnStatus = (node: string) => useQuery({ queryKey: ['sdn-status', node], queryFn: () => http.get<SdnStatus>(`/api/v1/admin/pve-sdn-status?node=${encodeURIComponent(node)}`), retry: false });
-export const useStorage = () => useQuery({ queryKey: ['storage'], queryFn: () => http.get<StorageStatus>(`/api/v1/admin/storage?_=${Date.now()}`), retry: false });
-export const useGuests = (drillOnly: boolean) =>
-  useQuery({
-    queryKey: ['guests', drillOnly],
-    queryFn: () => http.get<{ items?: Guest[]; total?: number; total_registered?: number }>(`/api/v1/admin/pve-guests?drill_only=${drillOnly}&_=${Date.now()}`),
-    retry: false,
-    refetchInterval: 30_000,
-  });
 export const useOrphans = () => useQuery({ queryKey: ['orphans'], queryFn: () => http.get<{ items?: Orphan[]; total?: number }>('/api/v1/admin/assets/orphans?grace_minutes=5'), retry: false });
 export const useHealth = () =>
   useQuery({

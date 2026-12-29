@@ -19,6 +19,7 @@ can poll it on every Refresh.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import shutil
 from datetime import UTC, datetime, timedelta
@@ -76,7 +77,7 @@ async def get_service_status(db: AsyncSession) -> dict[str, Any]:
     """
     pve: dict[str, Any] = {}
     try:
-        result = admin_svc.probe_pve()
+        result = await asyncio.to_thread(admin_svc.probe_pve)
         pve = result.to_dict()
         pve_ok = bool(pve.get("reachable"))
     except Exception as e:  # pragma: no cover -- defensive

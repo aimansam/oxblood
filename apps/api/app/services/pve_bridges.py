@@ -38,6 +38,7 @@ from __future__ import annotations
 import ipaddress
 from collections.abc import Iterable
 from dataclasses import dataclass, field
+from typing import Any
 
 import structlog
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -317,6 +318,99 @@ async def plan_bridges_from_db(session: AsyncSession) -> BridgePlan:
 
 
 # --- read-only PVE queries (no SSH) ---------------------------------------
+
+
+async def bridge_status(plan: BridgePlan, node: str) -> dict[str, Any]:
+    """Which planned bridges are up on ``node``. Never raises: ``error`` says what went wrong."""
+    from app.services.pve_sdn import (
+        SdnError,
+        SdnPermissionError,
+        get_active_auth,
+        list_node_ifaces,
+    )
+
+    expected = [b.name for b in plan.bridges]
+
+    try:
+        auth = get_active_auth(node=node)
+    except SdnError as exc:
+        # No creds configured -- operator must complete Step -1 first.
+        return {
+            "reachable": False,
+            "zone_present": False,
+            "zone_name": "oxblood",
+            "vnets_present": [],
+            "vnets_missing": expected,
+            "error": str(exc),
+            "pveum_hint": None,
+            "required_role": None,
+        }
+
+    try:
+        ifaces = await list_node_ifaces(auth)
+        by_iface = {
+            i.get("iface"): i
+            for i in ifaces
+            if i.get("iface") and (i.get("type") or "").lower() == "bridge"
+        }
+        present_set = set()
+        for bridge in plan.bridges:
+            iface = by_iface.get(bridge.name)
+            if not iface or str(iface.get("active")) != "1":
+                continue
+            # VLAN scenarios intentionally keep the shared bridge unnumbered;
+            # the guest VLAN tags, not a host gateway address, provide the
+            # isolation. An IP/CIDR check would falsely mark vmbr200 missing.
+            if bridge.network == "vlan-aware":
+                present_set.add(bridge.name)
+                continue
+            try:
+                expected_gateway = str(
+                    next(ipaddress.ip_network(bridge.cidr, strict=False).hosts())
+                )
+            except (StopIteration, ValueError):
+                expected_gateway = ""
+            pve_cidr = str(iface.get("cidr") or "")
+            pve_address = str(iface.get("address") or "")
+            if (
+                not expected_gateway
+                or pve_address == expected_gateway
+                or pve_cidr.startswith(f"{expected_gateway}/")
+            ):
+                present_set.add(bridge.name)
+        return {
+            "reachable": True,
+            "zone_present": True,
+            "zone_name": "direct",
+            "vnets_present": [n for n in expected if n in present_set],
+            "vnets_missing": [n for n in expected if n not in present_set],
+            "error": None,
+            "pveum_hint": None,
+            "required_role": None,
+        }
+    except SdnPermissionError as exc:
+        return {
+            "reachable": True,
+            "zone_present": False,
+            "zone_name": "direct",
+            "vnets_present": [],
+            "vnets_missing": expected,
+            "error": str(exc),
+            "pveum_hint": exc.pveum_hint,
+            "required_role": exc.required_role,
+        }
+    except SdnError as exc:
+        log.warning("pve_sdn.status_failed", error=str(exc))
+        return {
+            "reachable": False,
+            "zone_present": False,
+            "zone_name": "direct",
+            "vnets_present": [],
+            "vnets_missing": expected,
+            "error": str(exc),
+            "pveum_hint": None,
+            "required_role": None,
+        }
 
 
 def _iface_is_active(iface: dict) -> bool:

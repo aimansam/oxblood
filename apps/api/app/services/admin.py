@@ -169,7 +169,7 @@ def probe_pve() -> PveProbeResult:
         client = get_proxmox_client()
         for n in client.nodes.get():
             nodes.append(n.get("node", "?"))
-    except (ProxmoxAPIError, ProxmoxNotConfiguredError) as exc:
+    except Exception as exc:  # noqa: BLE001 - asked directly, so the client's own errors arrive
         if error is None:
             error = f"nodes probe failed: {exc}"
 
@@ -352,7 +352,9 @@ async def upload_qcow2(
                         client = get_proxmox_client()
                         deadline = time.time() + 600
                         while True:
-                            task = client.nodes(node).tasks(volid).status.get()
+                            task = await asyncio.to_thread(
+                                client.nodes(node).tasks(volid).status.get
+                            )
                             if str(task.get("status") or "").lower() == "stopped":
                                 if str(task.get("exitstatus") or "") != "OK":
                                     raise ProxmoxAPIError(
@@ -362,7 +364,9 @@ async def upload_qcow2(
                             if time.time() >= deadline:
                                 raise ProxmoxAPIError("PVE upload task timed out")
                             await asyncio.sleep(0.5)
-                        volid = resolve_uploaded_volume(client, node, storage, content, filename)
+                        volid = await asyncio.to_thread(
+                            resolve_uploaded_volume, client, node, storage, content, filename
+                        )
                     progress.status = "success"
                     progress.result_volid = volid or f"{storage}:{content}/{filename}"
                     progress.finished_at = time.time()

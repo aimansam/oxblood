@@ -51,6 +51,8 @@ from app.services.proxmox import (
     list_templates,
 )
 
+# The Proxmox client blocks until it times out when the host is silent. These are plain ``def``
+# endpoints on purpose: FastAPI runs those in worker threads, so nobody else has to wait.
 router = APIRouter()
 
 
@@ -73,7 +75,7 @@ def _is_configured() -> bool:
 
 
 @router.get("/health", summary="Proxmox reachability + version")
-async def proxmox_health() -> dict[str, Any]:
+def proxmox_health() -> dict[str, Any]:
     """Return PVE version/release/repoid. Verifies the token works."""
     if not _is_configured():
         raise HTTPException(
@@ -111,7 +113,7 @@ async def proxmox_health() -> dict[str, Any]:
 
 
 @router.get("/nodes", summary="List Proxmox cluster nodes")
-async def list_proxmox_nodes() -> dict[str, Any]:
+def list_proxmox_nodes() -> dict[str, Any]:
     if not _is_configured():
         raise HTTPException(status_code=503, detail="Proxmox not configured")
     try:
@@ -124,7 +126,7 @@ async def list_proxmox_nodes() -> dict[str, Any]:
 
 
 @router.get("/storage", summary="List Proxmox storage pools")
-async def list_proxmox_storage() -> dict[str, Any]:
+def list_proxmox_storage() -> dict[str, Any]:
     if not _is_configured():
         raise HTTPException(status_code=503, detail="Proxmox not configured")
     try:
@@ -137,7 +139,7 @@ async def list_proxmox_storage() -> dict[str, Any]:
 
 
 @router.get("/templates", summary="List VM templates (optionally by node)")
-async def list_proxmox_templates(
+def list_proxmox_templates(
     node: str | None = Query(
         default=None, description="Restrict to this node (default: all nodes)"
     ),
@@ -154,7 +156,7 @@ async def list_proxmox_templates(
 
 
 @router.get("/acl", summary="List Proxmox ACL entries")
-async def list_proxmox_acl(
+def list_proxmox_acl(
     user: str | None = Query(
         default=None,
         description="Filter by ugid (e.g. 'oxblood@pam'). Default: all entries.",
@@ -183,7 +185,7 @@ async def list_proxmox_acl(
     "/permissions",
     summary="List privileges the current Proxmox token inherits, by path",
 )
-async def get_proxmox_permissions() -> dict[str, Any]:
+def get_proxmox_permissions() -> dict[str, Any]:
     """Return the privileges the current token has, grouped by path.
 
     Calls ``GET /access/permissions`` on PVE, which every authenticated

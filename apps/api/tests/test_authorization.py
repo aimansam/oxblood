@@ -80,6 +80,10 @@ MATRIX: list = [
     _Cell("GET", "/api/v1/admin/drill-template-status", Role.LEADER, 403),
     _Cell("GET", "/api/v1/admin/storage", None, 401),
     _Cell("GET", "/api/v1/admin/storage", Role.LEADER, 403),
+    # --- /api/v2/infrastructure (admin, leader) --------------------------
+    _Cell("GET", "/api/v2/infrastructure", None, 401),
+    _Cell("GET", "/api/v2/infrastructure", Role.RED, 403),
+    _Cell("GET", "/api/v2/infrastructure", Role.BLUE, 403),
     # --- POST /api/v1/drills (admin, leader, red) ------------------------
     _Cell("POST", "/api/v1/drills", None, 401),
     _Cell("POST", "/api/v1/drills", Role.BLUE, 403),

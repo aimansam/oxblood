@@ -666,7 +666,7 @@ async def collect_readiness(
         )
 
     # --- PVE probe / node / privileges -----------------------------------
-    probe = _probe_pve()
+    probe = await asyncio.to_thread(_probe_pve)
     if probe.reachable:
         report.add(
             "pve",
@@ -696,7 +696,7 @@ async def collect_readiness(
     online_nodes: list[str] = []
     if client is not None:
         try:
-            raw_nodes = client.nodes.get() or []
+            raw_nodes = await asyncio.to_thread(client.nodes.get) or []
             online_nodes = sorted(
                 str(item.get("node"))
                 for item in raw_nodes
@@ -754,7 +754,7 @@ async def collect_readiness(
     present_templates: list[str] = []
     if client is not None and node:
         try:
-            template_records = _list_pve_templates(node)
+            template_records = await asyncio.to_thread(_list_pve_templates, node)
             present_templates = _snapshot_present_templates(template_records)
         except Exception as exc:  # noqa: BLE001
             report.add(
@@ -810,7 +810,9 @@ async def collect_readiness(
         clone_storage = _configured_clone_storage()
         max_storage = max(scenario_caps, key=lambda item: item["storage_bytes"], default=None)
         try:
-            storage_status = _get_storage_status(client, node, clone_storage)
+            storage_status = await asyncio.to_thread(
+                _get_storage_status, client, node, clone_storage
+            )
         except Exception as exc:  # noqa: BLE001
             report.add(
                 "storage-clone",
@@ -883,7 +885,9 @@ async def collect_readiness(
             details = []
             for storage_name, needed in sorted(needs_by_storage.items()):
                 try:
-                    storage_status = _get_storage_status(client, node, storage_name)
+                    storage_status = await asyncio.to_thread(
+                        _get_storage_status, client, node, storage_name
+                    )
                 except Exception as exc:  # noqa: BLE001
                     all_ok = False
                     details.append(f"cannot read {storage_name}: {exc}")
@@ -906,8 +910,8 @@ async def collect_readiness(
 
         # Node memory.
         try:
-            node_status = _get_node_status(client, node)
-            resources = client.cluster.resources.get(type="vm") or []
+            node_status = await asyncio.to_thread(_get_node_status, client, node)
+            resources = await asyncio.to_thread(client.cluster.resources.get, type="vm") or []
         except Exception as exc:  # noqa: BLE001
             report.add(
                 "memory",
@@ -1019,8 +1023,8 @@ async def collect_readiness(
                     continue
                 if storage_name not in content_cache:
                     try:
-                        content_cache[storage_name] = _get_storage_content(
-                            client, node, storage_name
+                        content_cache[storage_name] = await asyncio.to_thread(
+                            _get_storage_content, client, node, storage_name
                         )
                     except Exception:  # noqa: BLE001
                         content_cache[storage_name] = None

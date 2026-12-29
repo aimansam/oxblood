@@ -1484,6 +1484,82 @@
         "title": "HealthResponse",
         "type": "object"
       },
+      "InfrastructureOut": {
+        "properties": {
+          "checked_at": {
+            "title": "Checked At",
+            "type": "string"
+          },
+          "machines": {
+            "items": {
+              "$ref": "#/components/schemas/MachineOut"
+            },
+            "title": "Machines",
+            "type": "array"
+          },
+          "networks": {
+            "$ref": "#/components/schemas/NetworkListOut"
+          },
+          "node": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Node"
+          },
+          "nodes": {
+            "items": {
+              "$ref": "#/components/schemas/NodeOut"
+            },
+            "title": "Nodes",
+            "type": "array"
+          },
+          "nodes_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nodes Error"
+          },
+          "proxmox": {
+            "enum": [
+              "connected",
+              "not_set_up",
+              "refused",
+              "unreachable"
+            ],
+            "title": "Proxmox",
+            "type": "string"
+          },
+          "storage": {
+            "$ref": "#/components/schemas/StorageListOut"
+          },
+          "templates": {
+            "$ref": "#/components/schemas/TemplateListOut"
+          }
+        },
+        "required": [
+          "proxmox",
+          "node",
+          "checked_at",
+          "nodes",
+          "nodes_error",
+          "machines",
+          "storage",
+          "templates",
+          "networks"
+        ],
+        "title": "InfrastructureOut",
+        "type": "object"
+      },
       "IssueResetLinkResponse": {
         "description": "Body for ``POST /auth/users/{sub}/issue-reset`` (admin only).\n\nThe ``reset_token`` is the raw token (in case the admin\nwants to construct their own link); ``magic_link`` is a\nfully-formed URL the admin can paste into Slack / email /\nwhatever.\n\nNote: the token is sensitive. The portal's UserListCard\nimmediately copies it to clipboard and never persists it.",
         "properties": {
@@ -1669,6 +1745,105 @@
         "title": "LoginResponse",
         "type": "object"
       },
+      "MachineOut": {
+        "properties": {
+          "container": {
+            "title": "Container",
+            "type": "boolean"
+          },
+          "cores": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cores"
+          },
+          "cpu": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cpu"
+          },
+          "memory_total": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Memory Total"
+          },
+          "memory_used": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Memory Used"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "node": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Node"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "used_for": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UsedForOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "vmid": {
+            "title": "Vmid",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "vmid",
+          "name",
+          "node",
+          "container",
+          "status",
+          "cpu",
+          "cores",
+          "memory_used",
+          "memory_total",
+          "used_for"
+        ],
+        "title": "MachineOut",
+        "type": "object"
+      },
       "MatchModeUpdate": {
         "properties": {
           "mode": {
@@ -1777,6 +1952,79 @@
         "title": "MyTeamOut",
         "type": "object"
       },
+      "NetworkListOut": {
+        "properties": {
+          "conflicts": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Conflicts",
+            "type": "array"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/NetworkOut"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items",
+          "conflicts",
+          "error"
+        ],
+        "title": "NetworkListOut",
+        "type": "object"
+      },
+      "NetworkOut": {
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "present": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Present"
+          },
+          "used_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Used By"
+          }
+        },
+        "required": [
+          "name",
+          "used_by",
+          "present"
+        ],
+        "title": "NetworkOut",
+        "type": "object"
+      },
       "NewPasswordOut": {
         "properties": {
           "password": {
@@ -1793,6 +2041,72 @@
           "password"
         ],
         "title": "NewPasswordOut",
+        "type": "object"
+      },
+      "NodeOut": {
+        "properties": {
+          "cores": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cores"
+          },
+          "cpu": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cpu"
+          },
+          "memory_total": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Memory Total"
+          },
+          "memory_used": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Memory Used"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "online": {
+            "title": "Online",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "online",
+          "cpu",
+          "cores",
+          "memory_used",
+          "memory_total"
+        ],
+        "title": "NodeOut",
         "type": "object"
       },
       "ObjectiveCreate": {
@@ -3666,6 +3980,84 @@
         "title": "StartFirstDrillRequest",
         "type": "object"
       },
+      "StorageListOut": {
+        "properties": {
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/StorageOut"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items",
+          "error"
+        ],
+        "title": "StorageListOut",
+        "type": "object"
+      },
+      "StorageOut": {
+        "properties": {
+          "free": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Free"
+          },
+          "holds": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Holds",
+            "type": "array"
+          },
+          "low": {
+            "title": "Low",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "total": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total"
+          }
+        },
+        "required": [
+          "name",
+          "holds",
+          "free",
+          "total",
+          "low"
+        ],
+        "title": "StorageOut",
+        "type": "object"
+      },
       "TeamCreate": {
         "properties": {
           "count": {
@@ -3818,6 +4210,67 @@
           }
         },
         "title": "TeamUpdate",
+        "type": "object"
+      },
+      "TemplateListOut": {
+        "properties": {
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/TemplateOut"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items",
+          "error"
+        ],
+        "title": "TemplateListOut",
+        "type": "object"
+      },
+      "TemplateOut": {
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "needed_by": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Needed By",
+            "type": "array"
+          },
+          "present": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Present"
+          }
+        },
+        "required": [
+          "name",
+          "present",
+          "needed_by"
+        ],
+        "title": "TemplateOut",
         "type": "object"
       },
       "TimelineNote": {
@@ -4121,6 +4574,31 @@
           }
         },
         "title": "UpdateUserRequest",
+        "type": "object"
+      },
+      "UsedForOut": {
+        "properties": {
+          "drill_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Drill Id"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "drill_id"
+        ],
+        "title": "UsedForOut",
         "type": "object"
       },
       "UserPublic": {
@@ -13369,6 +13847,56 @@
         "summary": "Post Timeline Note",
         "tags": [
           "Drills v2"
+        ]
+      }
+    },
+    "/api/v2/infrastructure": {
+      "get": {
+        "description": "Admins see every machine on the host; operators see the ones OxBlood uses.",
+        "operationId": "get_infrastructure_api_v2_infrastructure_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Oxblood-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Oxblood-Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InfrastructureOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Proxmox, machines, storage, templates and networks at a glance",
+        "tags": [
+          "Infrastructure"
         ]
       }
     },

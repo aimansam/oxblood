@@ -43,6 +43,7 @@ Audit:
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -211,7 +212,7 @@ async def list_orphans(
     if out:
         # A VM that is gone stays listed: cleaning it up only closes the record.
         mark = await load_mark(session)
-        tags_by_vmid = {vm["vmid"]: vm["tags"] for vm in _list_pve_vms()}
+        tags_by_vmid = {vm["vmid"]: vm["tags"] for vm in await asyncio.to_thread(_list_pve_vms)}
         out = [c for c in out if mark in tags_by_vmid.get(int(c.pve_vmid or 0), {mark})]
     out.sort(key=lambda c: c.orphaned_at or now, reverse=False)
     return out
@@ -271,7 +272,7 @@ async def list_pve_unused_vms(
     mark = await load_mark(session)
     vms = [
         vm
-        for vm in _list_pve_vms()
+        for vm in await asyncio.to_thread(_list_pve_vms)
         # Marked machines get their short name (DC01) once saved, so the name is no guide here.
         if mark in vm["tags"] and not vm["template"]
     ]

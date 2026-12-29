@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from typing import Annotated, Any
 
 import structlog
@@ -16,6 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.auth import Role, TokenData, require_role
 from app.db.session import get_session
+from app.services import proxmox as proxmox_svc
 from app.services import pve_config as pve_config_svc
 from app.services.proxmox import (
     ProxmoxAPIError,
@@ -187,6 +189,7 @@ async def post_pve_config(
         or "local"
     )
 
+    previous = proxmox_svc._DB_OVERLAY
     set_db_overlay(
         {
             "host": body.host,
@@ -203,13 +206,11 @@ async def post_pve_config(
     from app.services.proxmox import get_version
 
     try:
-        get_version()
-        storages = list_storage()
+        await asyncio.to_thread(get_version)
+        storages = await asyncio.to_thread(list_storage)
     except (ProxmoxNotConfiguredError, ProxmoxAPIError) as exc:
-        # Probe failed. Roll overlay back to None so the next call
-        # goes to env vars (whichever was active before). Better than
-        # leaving a partial overlay hanging around.
-        set_db_overlay(None)
+        # Probe failed: go back to the connection that was in use before.
+        set_db_overlay(previous)
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
             detail=f"PVE rejected the supplied credentials: {exc}",
@@ -220,7 +221,7 @@ async def post_pve_config(
             "seed_snippet_storage": _storage_check(storages, seed_snippet_storage, "snippets"),
         }
     except HTTPException:
-        set_db_overlay(None)
+        set_db_overlay(previous)
         raise
     # Probe ok. Persist.
     try:

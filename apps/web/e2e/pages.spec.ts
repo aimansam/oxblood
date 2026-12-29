@@ -45,7 +45,10 @@ test('settings: create and disable a user (admin only tabs)', async ({ page }) =
 test('infrastructure and maintenance degrade gracefully without Proxmox', async ({ page }) => {
   await signInAsAdmin(page);
   await page.goto('/app/infrastructure');
-  await expect(page.getByText('Unavailable').first()).toBeVisible();
+  await expect(page.getByText('OxBlood is not connected to Proxmox yet')).toBeVisible();
+  await expect(page.getByText('Missing', { exact: true })).toHaveCount(0);
+  await page.getByRole('link', { name: 'Open the Proxmox settings' }).click();
+  await expect(page.getByLabel('Token secret')).toBeVisible();
   await page.goto('/app/settings?tab=updates');
   await expect(page.getByText('This copy was built from source')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Update now' })).toHaveCount(0);

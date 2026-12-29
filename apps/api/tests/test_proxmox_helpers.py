@@ -57,6 +57,7 @@ class FakeClient:
         storage=None,
         qemu_per_node=None,
         resources=None,
+        storage_per_node=None,
         fail_nodes=False,
     ):
         self._version = version
@@ -64,6 +65,7 @@ class FakeClient:
         self._storage = storage or []
         self._qemu_per_node = qemu_per_node or {}
         self._resources = resources or []
+        self._storage_per_node = storage_per_node or {}
         self._fail_nodes = fail_nodes
 
     @property
@@ -98,10 +100,13 @@ class FakeClient:
             def __call__(self, name):
                 # Return an object with .qemu attribute
                 class _Node:
-                    def __init__(self, q):
+                    def __init__(self, q, s):
                         self.qemu = FakeQemuAPI(q)
+                        self.storage = FakeQemuAPI(s)
 
-                return _Node(outer._qemu_per_node.get(name, []))
+                return _Node(
+                    outer._qemu_per_node.get(name, []), outer._storage_per_node.get(name, [])
+                )
 
         return _Nodes()
 
@@ -203,25 +208,24 @@ def test_list_virtual_machines_returns_live_guests_and_excludes_templates():
     assert guests[0]["max_memory_bytes"] == 4096
 
 
-def test_list_storage_parses_free_and_total():
+def test_list_storage_adds_the_sizes_proxmox_reports_per_node():
+    """``GET /storage`` never has sizes; every node reports its own."""
     raw = [
-        {
-            "storage": "local-lvm",
-            "type": "lvmthin",
-            "content": "images,rootdir",
-            "avail": 500_000_000_000,
-            "total": 1_000_000_000_000,
-            "active": 1,
-        },
-        {"storage": "local", "type": "dir", "content": "iso,vztmpl,backup", "active": 1},
+        {"storage": "local-lvm", "type": "lvmthin", "content": "images,rootdir"},
+        {"storage": "local", "type": "dir", "content": "iso,vztmpl,backup"},
     ]
-    client = FakeClient(storage=raw)
+    sizes = [
+        {"storage": "local-lvm", "avail": 500_000_000_000, "total": 1_000_000_000_000},
+        {"storage": "local", "active": 0},
+    ]
+    client = FakeClient(nodes=[{"node": "pve"}], storage=raw, storage_per_node={"pve": sizes})
     with patch("app.services.proxmox.get_proxmox_client", return_value=client):
         items = list_storage()
     assert items[0]["storage"] == "local-lvm"
     assert items[0]["content"] == ["images", "rootdir"]
     assert items[0]["free_bytes"] == 500_000_000_000
-    assert items[1]["total_bytes"] is None  # missing field
+    assert items[0]["total_bytes"] == 1_000_000_000_000
+    assert items[1]["free_bytes"] is None and items[1]["total_bytes"] is None
 
 
 def test_list_templates_filters_templates_only():

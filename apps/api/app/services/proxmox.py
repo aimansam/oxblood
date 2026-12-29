@@ -256,6 +256,7 @@ def list_nodes() -> list[dict]:
                 "level": n.get("level"),
                 "ip": n.get("ip") or n.get("localip") or None,
                 "cpu_pct": _float_or_none(n.get("cpu")),
+                "cores": _int_or_none(n.get("maxcpu")),
                 "mem_total_bytes": _int_or_none(n.get("maxmem")),
                 "mem_used_bytes": _int_or_none(n.get("mem")),
             }
@@ -291,18 +292,50 @@ def list_virtual_machines() -> list[dict[str, Any]]:
     ]
 
 
+def _storage_sizes() -> dict[str, tuple[int, int]]:
+    """Free and total bytes by storage name. ``GET /storage`` lists the settings only, never sizes.
+
+    Each node reports what it can really use (``avail`` leaves out the disk's own reserve, which the
+    cluster-wide summary does not). The configured node wins: that is where ranges are built.
+    """
+    node = (get_configured_node() or "").strip()
+
+    def fetch() -> list[dict]:
+        client = get_proxmox_client()
+        rows: list[dict] = []
+        for name in [node] if node else [n["node"] for n in client.nodes.get()]:
+            try:
+                rows.extend(client.nodes(name).storage.get())
+            except Exception:  # noqa: BLE001, S112 - a node that is off has no sizes to give
+                continue
+        return rows
+
+    sizes: dict[str, tuple[int, int]] = {}
+    try:
+        raw = _call("storage-sizes", fetch)
+    except ProxmoxAPIError:
+        return sizes  # the list itself is still useful without sizes
+    for row in raw:
+        free, total = _int_or_none(row.get("avail")), _int_or_none(row.get("total"))
+        if total and free is not None and row.get("storage"):
+            sizes.setdefault(str(row["storage"]), (free, total))
+    return sizes
+
+
 def list_storage() -> list[dict]:
     """List storage pools (free/total/content type)."""
     raw = _call("storage", lambda: get_proxmox_client().storage.get())
+    sizes = _storage_sizes()
     out: list[dict] = []
     for s in raw:
+        free, total = sizes.get(str(s.get("storage")), (None, None))
         out.append(
             {
                 "storage": s.get("storage"),
                 "type": s.get("type"),
                 "content": (s.get("content") or "").split(",") if s.get("content") else [],
-                "free_bytes": _int_or_none(s.get("avail")),
-                "total_bytes": _int_or_none(s.get("total")),
+                "free_bytes": free,
+                "total_bytes": total,
                 "active": bool(s.get("active", True)),
             }
         )
