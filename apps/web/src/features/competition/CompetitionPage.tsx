@@ -1,60 +1,105 @@
 import { Link, useSearchParams } from 'react-router-dom';
 import { useDrills } from '@/api/hooks';
+import type { Drill } from '@/api/types';
 import { EmptyState } from '@/components/EmptyState';
+import { ErrorNote } from '@/components/ErrorNote';
 import { PageHeader } from '@/components/PageHeader';
+import { drillStatusTone } from '@/components/StatusChip';
 import { Button } from '@/components/ui/button';
 import { Select } from '@/components/ui/field';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { RefereeTab } from './RefereeTab';
 import { RoundsTab } from './RoundsTab';
+import { useTeams } from './api';
 
-/** Referee console for a team competition: teams, rounds and the score ledger. */
+const live = (d: Drill) => d.status === 'active' || d.status === 'paused';
+const team = (d: Drill) => d.drill_type === 'team';
+
+/** The exercise a referee most likely came for: the competition that runs, then the next one. */
+const likely = (list: Drill[]) => list.find((d) => team(d) && live(d)) ?? list.find((d) => team(d) && d.status === 'scheduled') ?? list.find(live) ?? list.find(team) ?? list[0];
+
+/** Referee console for a team competition: rounds, the scoreboard and the score ledger. */
 export function CompetitionPage() {
+  return (
+    <>
+      <PageHeader title="Competition" description="Run the rounds of a team competition, and give or take points as its referee." />
+      <Exercises />
+    </>
+  );
+}
+
+function Exercises() {
   const drills = useDrills();
   const [params, setParams] = useSearchParams();
-  const list = (drills.data ?? []).filter((d) => d.status !== 'cancelled');
-  const requested = Number(params.get('drill')) || null;
-  const selected = list.find((d) => d.id === requested) ?? list.find((d) => d.status === 'scheduled' || d.status === 'active') ?? list[0];
-  const tab = params.get('tab') === 'referee' ? 'referee' : 'rounds';
 
   if (drills.isLoading) return <Skeleton className="h-64 w-full" />;
-  if (!selected) return <EmptyState title="No exercises yet" hint="Create an exercise first, then run its rounds here." />;
+  if (!drills.data) return <ErrorNote title="The exercises could not be loaded." error={drills.error} onRetry={() => void drills.refetch()} />;
+  const asked = params.get('drill');
+  const list = drills.data.filter((d) => d.status !== 'cancelled' || String(d.id) === asked);
+  if (list.length === 0) return <EmptyState title="No exercises yet" hint="Create an exercise as a team competition first, then run its rounds here." />;
 
-  const update = (patch: Record<string, string>) => setParams({ drill: String(selected.id), tab, ...patch }, { replace: true });
+  // An address that names an exercise opens that one or none: points must not go to another by mistake.
+  const selected = asked === null ? likely(list) : list.find((d) => String(d.id) === asked);
+  const tab = params.get('tab') === 'referee' ? 'referee' : 'rounds';
+  const open = (drill: number | string, next: string) => setParams({ drill: String(drill), tab: next }, { replace: true });
 
   return (
     <>
-      <PageHeader
-        title="Competition"
-        description="Rounds, scoring and referee tools for a team competition."
-        actions={
-          <Button variant="outline" asChild>
-            <Link to={`/players?drill=${selected.id}`}>Teams and players</Link>
-          </Button>
-        }
-      />
-      <div className="mb-6 max-w-md">
-        <Select aria-label="Exercise" value={selected.id} onChange={(e) => update({ drill: e.target.value })}>
+      <div className="mb-6 flex flex-wrap items-center gap-3">
+        <Select aria-label="Exercise" className="max-w-md" value={selected?.id ?? ''} onChange={(e) => open(e.target.value, tab)}>
+          {!selected && <option value="">Choose an exercise…</option>}
           {list.map((d) => (
             <option key={d.id} value={d.id}>
-              {d.title} #{d.id} · {d.status}
+              {d.title} #{d.id} · {drillStatusTone(d.status).label.toLowerCase()}
+              {team(d) ? '' : ' · no teams'}
             </option>
           ))}
         </Select>
+        {selected && team(selected) && (
+          <Button variant="outline" asChild>
+            <Link to={`/players?drill=${selected.id}`}>Teams and players</Link>
+          </Button>
+        )}
       </div>
-      <Tabs value={tab} onValueChange={(t) => update({ tab: t })}>
-        <TabsList className="mb-6">
-          <TabsTrigger value="rounds">Rounds</TabsTrigger>
-          <TabsTrigger value="referee">Scoreboard and referee</TabsTrigger>
-        </TabsList>
-        <TabsContent value="rounds">
-          <RoundsTab drillId={selected.id} />
-        </TabsContent>
-        <TabsContent value="referee">
-          <RefereeTab drillId={selected.id} />
-        </TabsContent>
-      </Tabs>
+      {/* By exercise: a half-filled form must not follow to another one. */}
+      {selected ? <Console key={selected.id} drill={selected} tab={tab} onTab={(next) => open(selected.id, next)} /> : <EmptyState title="This exercise was not found" hint="It may have been deleted. Choose another one above." />}
     </>
+  );
+}
+
+function Console({ drill, tab, onTab }: { drill: Drill; tab: string; onTab: (tab: string) => void }) {
+  const teams = useTeams(drill.id);
+  if (teams.isLoading) return <Skeleton className="h-40 w-full" />;
+  if (!teams.data) return <ErrorNote title="The teams could not be loaded." error={teams.error} onRetry={() => void teams.refetch()} />;
+  if (teams.data.length < 2) {
+    const early = drill.status === 'scheduled';
+    return (
+      <EmptyState
+        title="This exercise has no teams"
+        hint={early ? 'It is plain Red against Blue. Create teams on the Players page to play it in rounds.' : 'It is plain Red against Blue, so it has no rounds. Teams can only be created before an exercise starts.'}
+        action={
+          early && (
+            <Button asChild>
+              <Link to={`/players?drill=${drill.id}`}>Create teams</Link>
+            </Button>
+          )
+        }
+      />
+    );
+  }
+  return (
+    <Tabs value={tab} onValueChange={onTab}>
+      <TabsList className="mb-6">
+        <TabsTrigger value="rounds">Rounds</TabsTrigger>
+        <TabsTrigger value="referee">Scoreboard and referee</TabsTrigger>
+      </TabsList>
+      <TabsContent value="rounds">
+        <RoundsTab drill={drill} teams={teams.data} />
+      </TabsContent>
+      <TabsContent value="referee">
+        <RefereeTab drillId={drill.id} teams={teams.data} />
+      </TabsContent>
+    </Tabs>
   );
 }

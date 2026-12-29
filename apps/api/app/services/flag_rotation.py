@@ -9,11 +9,13 @@ its old value, so the database and the machines never disagree.
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import hmac
 import logging
 import re
 import secrets
+from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy import delete, select
@@ -26,6 +28,9 @@ from app.runners.flag_files import build_flag_seed
 from app.services import matches as match_svc
 
 log = logging.getLogger("app.services.flag_rotation")
+
+#: A guest that just booted after a reset may not answer yet: failed flags get one more try.
+RETRY_AFTER_S = 5.0
 
 _SAFE_NAME = re.compile(r"[^A-Za-z0-9_.-]")
 
@@ -92,16 +97,56 @@ async def _plant(
     return None
 
 
+async def _plant_with_retry(
+    adapter: Any, machines: list[Any], spec: dict, name: str, value: str, old: str, dead: set[int]
+) -> str | None:
+    """Try twice, but wait only once for each machine: ``dead`` holds those that failed twice."""
+    error = await _plant(adapter, machines, spec, name, value, old)
+    if error and not dead & {m.pve_vmid for m in machines}:
+        await asyncio.sleep(RETRY_AFTER_S)
+        error = await _plant(adapter, machines, spec, name, value, old)
+        if error:
+            dead |= {m.pve_vmid for m in machines}
+    return error
+
+
+def _reset_since(env: dict[str, Any], previous: dict[str, Any]) -> bool:
+    """Whether the machines went back to their clean state after flags were last planted."""
+    reset_at = str((env.get("range_reset") or {}).get("at") or "")
+    return bool(reset_at) and reset_at > str(previous.get("at") or "")
+
+
+async def _save_report(db: AsyncSession, drill_id: int, report: dict[str, Any]) -> None:
+    """Keep the report of a rotation that broke off, so the page can say so and offer a retry."""
+    try:
+        drill = await db.get(Drill, drill_id)
+        if drill is not None:
+            await db.refresh(drill)
+            drill.environment_config = {**(drill.environment_config or {}), "flag_rotation": report}
+            await db.commit()
+    except Exception:  # noqa: BLE001 - the round goes on
+        log.exception("flag_rotation.report_not_saved drill=%s", drill_id)
+        await db.rollback()
+
+
 async def rotate_round_flags(
     db: AsyncSession, drill: Drill, round_number: int, adapter: Any
 ) -> dict[str, Any]:
-    """Plant and save this round's flag values. Returns a report; never raises."""
+    """Plant and save this round's flag values. Returns a report; never raises.
+
+    A flag that failed keeps its value. ``lost`` names those whose machine holds another value than
+    the one that counts, so nobody can score them until they are planted again: after a reset the
+    machine is back to the scenario's value, while the flag still has the last round's.
+    """
     report: dict[str, Any] = {
         "round": round_number,
         "status": "skipped",
         "rotated": [],
         "failed": [],
+        "lost": [],
+        "at": datetime.now(UTC).isoformat(),
     }
+    drill_id = drill.id
     try:
         run_id = provision_run_id(drill)
         if run_id is None or drill.scenario_id is None:
@@ -132,16 +177,32 @@ async def rotate_round_flags(
             assets_by_run[asset.run_id].append(asset)
         env = dict(drill.environment_config or {})
         seed = str(env.get("flag_seed") or secrets.token_hex(16))
+        previous = env.get("flag_rotation") or {}
+        reset = _reset_since(env, previous)
+        # Failed last time too, and nothing touched the machine since: still in the same state.
+        unchanged = set() if reset else {f["flag"] for f in previous.get("failed") or []}
+
+        dead: set[int] = set()
+
+        def is_lost(label: str, otherwise: bool) -> bool:
+            return label in (previous.get("lost") or []) if label in unchanged else otherwise
+
         flags = (
             (await db.execute(select(DrillFlag).where(DrillFlag.drill_id == drill.id)))
             .scalars()
             .all()
         )
         teams: list[DrillTeam] = []
+        team_flags: list[DrillTeamFlag] = []
         sides: dict[str, str] = {}
         if separate:
             teams = list(
                 (await db.execute(select(DrillTeam).where(DrillTeam.drill_id == drill.id)))
+                .scalars()
+                .all()
+            )
+            team_flags = list(
+                (await db.execute(select(DrillTeamFlag).where(DrillTeamFlag.drill_id == drill.id)))
                 .scalars()
                 .all()
             )
@@ -177,9 +238,23 @@ async def rotate_round_flags(
                         continue
                     label = f"{flag.name} (match {copy})"
                     value = derive_flag_value(seed, round_number, flag.name, owner.id)
-                    error = await _plant(adapter, machines, spec, flag.name, value, flag.value)
+                    pair = {t.id for t in teams if t.match_number == copy}
+                    planted = {
+                        r.round_number
+                        for r in team_flags
+                        if r.flag_name == flag.name and r.team_id in pair
+                    }
+                    again = round_number in planted
+                    old = value if again else flag.value
+                    error = await _plant_with_retry(
+                        adapter, machines, spec, flag.name, value, old, dead
+                    )
                     if error:
                         report["failed"].append({"flag": label, "error": error})
+                        # Without a value of its own a team scores with the scenario's, which the
+                        # machine holds until the first round's is planted, and after a reset.
+                        if is_lost(label, bool(planted) and not again and not reset):
+                            report["lost"].append(label)
                         continue
                     await db.execute(
                         delete(DrillTeamFlag).where(
@@ -205,9 +280,14 @@ async def rotate_round_flags(
             if not machines:
                 continue  # nothing to plant on: leave the value alone
             new_value = derive_flag_value(seed, round_number, flag.name)
-            error = await _plant(adapter, machines, spec, flag.name, new_value, flag.value)
+            error = await _plant_with_retry(
+                adapter, machines, spec, flag.name, new_value, flag.value, dead
+            )
             if error:
                 report["failed"].append({"flag": flag.name, "error": error})
+                rotated = flag.value in earlier_round_values(seed, round_number + 1, flag.name)
+                if is_lost(flag.name, reset and rotated):
+                    report["lost"].append(flag.name)
                 continue
             flag.value = new_value
             report["rotated"].append(flag.name)
@@ -227,7 +307,8 @@ async def rotate_round_flags(
         drill.environment_config = env
         await db.commit()
     except Exception as exc:  # noqa: BLE001 - a round must start even if this fails
-        log.exception("flag_rotation.failed drill=%s", drill.id)
+        log.exception("flag_rotation.failed drill=%s", drill_id)
         await db.rollback()
-        report.update(status="failed", detail=f"{type(exc).__name__}: {exc}")
+        report.update(status="failed", rotated=[], detail=f"{type(exc).__name__}: {exc}")
+        await _save_report(db, drill_id, report)
     return report

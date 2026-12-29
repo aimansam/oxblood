@@ -3,8 +3,8 @@ import { Check, ChevronDown, ChevronUp, Snowflake } from 'lucide-react';
 import { useState } from 'react';
 import { http } from '@/api/http';
 import { cn } from '@/lib/utils';
-import { formatElapsed, useNow } from '@/lib/useNow';
-import { useMatchMode, useMyTeam, useScoreboard } from '../competition/api';
+import { formatSeconds, useNow } from '@/lib/useNow';
+import { roundSeconds, useMatchMode, useMyTeam, useScoreboard } from '../competition/api';
 
 interface Objective {
   id: number;
@@ -50,7 +50,7 @@ export function MissionPanel({ drillId, me, role }: { drillId: number; me: strin
         </span>
         <span className="flex items-center gap-2 tabular-nums text-muted-foreground">
           {list.length > 0 && <span className="text-xs">{`${done} of ${list.length} done`}</span>}
-          {round && <span aria-label="Round time">{formatElapsed(round.started_at, now)}</span>}
+          {round && <span aria-label="Round time">{formatSeconds(roundSeconds(round, mine.dataUpdatedAt, now))}</span>}
           {open ? <ChevronDown className="h-4 w-4" /> : <ChevronUp className="h-4 w-4" />}
         </span>
       </button>

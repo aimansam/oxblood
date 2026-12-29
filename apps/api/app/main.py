@@ -258,10 +258,14 @@ async def lifespan(app: FastAPI):
 
     try:
         from app.db.session import get_sessionmaker
-        from app.routers.drills_v2.provisioning import recover_interrupted_cleanups
+        from app.routers.drills_v2.provisioning import (
+            recover_interrupted_cleanups,
+            recover_interrupted_resets,
+        )
 
         async with get_sessionmaker()() as recovery_session:
             interrupted = await recover_interrupted_cleanups(recovery_session)
+            interrupted += await recover_interrupted_resets(recovery_session)
             if interrupted > 0:
                 log.info("oxblood_api.cleanup_recovery.completed", interrupted=interrupted)
     except Exception as exc:  # pragma: no cover - best-effort

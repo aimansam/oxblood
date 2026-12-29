@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { api, unwrap } from '@/api/client';
 import { http } from '@/api/http';
 import type { components } from '@/api/schema';
@@ -25,6 +25,7 @@ export const competitionApi = {
   rotateFlags: (drillId: number, n: number) => http.post<FlagRotation>(`${base(drillId)}/rounds/${n}/rotate-flags`),
   resetRange: (drillId: number) => http.post<{ status: string }>(`${base(drillId)}/range/reset`),
   freeze: (drillId: number, n: number, at: string | null) => http.put<Round>(`${base(drillId)}/rounds/${n}/freeze`, { freeze_at: at }),
+  undoScore: (drillId: number, eventId: number) => http.post<{ id: number }>(`${base(drillId)}/score-events/${eventId}/undo`),
   scoreEvent: (drillId: number, body: { team_id: number; points: number; reason: string; kind: string }) =>
     http.post<{ id: number }>(`${base(drillId)}/score-events`, body),
 };
@@ -61,6 +62,8 @@ export interface FlagRotation {
   status: 'rotated' | 'partial' | 'failed' | 'skipped';
   rotated: string[];
   failed: { flag: string; error: string }[];
+  /** Failed flags that nobody can score until they are planted: the machine holds another value. */
+  lost?: string[];
   detail?: string;
 }
 
@@ -110,21 +113,33 @@ export interface ScoreEvent {
   id: number;
   round_id: number | null;
   team_id: number | null;
-  user_id: number | null;
+  player: string | null;
   kind: string;
   points: number;
   reason: string;
   created_by: string | null;
   created_at: string | null;
+  undone: boolean;
+  can_undo: boolean;
 }
 
-export const useScoreEvents = (drillId: number | null) =>
+/** The latest changes, newest first, with the number there are in all. */
+export const useScoreEvents = (drillId: number, limit: number) =>
   useQuery({
-    queryKey: ['score-events', drillId],
-    enabled: drillId !== null,
+    queryKey: ['score-events', drillId, limit],
     refetchInterval: 8_000,
-    queryFn: async () => (await http.get<{ events: ScoreEvent[] }>(`${base(drillId as number)}/score-events`)).events,
+    placeholderData: keepPreviousData,
+    queryFn: () => http.get<{ events: ScoreEvent[]; total: number }>(`${base(drillId)}/score-events?limit=${limit}`),
   });
+
+/** Seconds a round has run at `now`, from an answer fetched at `fetchedAt`. The clock stops in a pause. */
+export const roundSeconds = (round: Round, fetchedAt: number, now: number): number =>
+  (round.played_seconds ?? 0) + (round.clock_running ? Math.max(0, (now - fetchedAt) / 1000) : 0);
+
+/** Whether players see an old scoreboard right now. */
+export const isFrozen = (round: { status: string; freeze_at?: string | null }, now: number) => round.status === 'active' && !!round.freeze_at && new Date(round.freeze_at).getTime() <= now;
+
+export const players = (n: number) => `${n} player${n === 1 ? '' : 's'}`;
 
 /** "Round 1: Alpha, Bravo red / Charlie, Delta blue" for the schedule list. */
 export function describeAssignments(round: Round, teams: Team[]): { red: string[]; blue: string[] } {

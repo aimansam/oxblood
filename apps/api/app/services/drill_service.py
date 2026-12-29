@@ -8,7 +8,7 @@ from __future__ import annotations
 import re
 from datetime import UTC, datetime
 
-from sqlalchemy import delete, func, or_, select
+from sqlalchemy import delete, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db import models as catalog_models
@@ -337,6 +337,15 @@ async def resume_drill(db: AsyncSession, drill_id: int, actor: str | None = None
     return drill
 
 
+async def _finish_running_round(db: AsyncSession, drill_id: int, now: datetime) -> None:
+    """The exercise ends, so its round does too: a frozen scoreboard then shows the final points."""
+    await db.execute(
+        update(DrillRound)
+        .where(DrillRound.drill_id == drill_id, DrillRound.status == "active")
+        .values(status="finished", ended_at=now)
+    )
+
+
 async def stop_drill(db: AsyncSession, drill_id: int, actor: str | None = None) -> Drill | None:
     """Stop a drill."""
     drill = await get_drill(db, drill_id)
@@ -346,6 +355,7 @@ async def stop_drill(db: AsyncSession, drill_id: int, actor: str | None = None) 
         raise ValueError(f"Cannot stop drill in {drill.status} state")
     drill.status = DrillStatus.COMPLETED
     drill.actual_end_at = datetime.now(UTC)
+    await _finish_running_round(db, drill.id, drill.actual_end_at)
     db.add(DrillEvent(drill_id=drill.id, kind="lifecycle", title="Drill completed", actor=actor))
     await db.commit()
     await db.refresh(drill)
@@ -366,6 +376,7 @@ async def timeout_drill(db: AsyncSession, drill_id: int) -> Drill | None:
     drill.environment_config = env
     drill.status = DrillStatus.COMPLETED
     drill.actual_end_at = now
+    await _finish_running_round(db, drill.id, now)
     db.add(
         DrillEvent(
             drill_id=drill.id,
@@ -399,6 +410,7 @@ async def timeout_overdue_drills(db: AsyncSession) -> list[Drill]:
         drill.environment_config = env
         drill.status = DrillStatus.COMPLETED
         drill.actual_end_at = datetime.now(UTC)
+        await _finish_running_round(db, drill.id, drill.actual_end_at)
         db.add(
             DrillEvent(
                 drill_id=drill.id,

@@ -469,6 +469,30 @@ async def recover_interrupted_cleanups(db: AsyncSession) -> int:
     return count
 
 
+async def recover_interrupted_resets(db: AsyncSession) -> int:
+    """The same for a range reset: left at ``resetting``, no round could start and no reset either."""
+    drills = (
+        await db.execute(
+            select(Drill).where(
+                Drill.deleted_at.is_(None),
+                Drill.environment_config["range_reset"]["status"].as_string() == "resetting",
+            )
+        )
+    ).scalars()
+    count = 0
+    for drill in drills:
+        env = dict(drill.environment_config or {})
+        env["range_reset"] = {
+            "status": "failed",
+            "error": "The server restarted before the reset finished.",
+            "at": datetime.now(UTC).isoformat(),
+        }
+        drill.environment_config = env
+        count += 1
+    await db.commit()
+    return count
+
+
 async def _purge_if_finished(db: AsyncSession, drill) -> None:
     """The exercise is over and its VMs are gone: destroy the accounts created for it.
 

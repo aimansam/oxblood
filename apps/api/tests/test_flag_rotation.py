@@ -13,6 +13,7 @@ from app.db.models_drill import Drill, DrillFlag
 from app.runners.flag_files import build_flag_seed
 from app.runners.mock_adapter import MockProxmoxAdapter
 from app.runners.runner import Runner, RunRequest
+from app.services import flag_rotation
 from app.services.flag_rotation import derive_flag_value, earlier_round_values, rotate_round_flags
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -32,6 +33,11 @@ def test_values_are_stable_and_differ_by_round_flag_and_drill_secret() -> None:
         derive_flag_value("seed", 1, "red-web"),
         derive_flag_value("seed", 2, "red-web"),
     }
+
+
+@pytest.fixture(autouse=True)
+def no_waiting(monkeypatch):
+    monkeypatch.setattr(flag_rotation, "RETRY_AFTER_S", 0)
 
 
 @pytest.fixture

@@ -2595,7 +2595,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get Score Events */
+        /**
+         * Get Score Events
+         * @description The latest score changes, newest first, and how many there are in all.
+         */
         get: operations["get_score_events_api_v2_drills__drill_id__score_events_get"];
         put?: never;
         /**
@@ -2603,6 +2606,26 @@ export interface paths {
          * @description A referee adds or removes points. A written reason is mandatory and kept in the ledger.
          */
         post: operations["post_score_event_api_v2_drills__drill_id__score_events_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/drills/{drill_id}/score-events/{event_id}/undo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Undo Score Event
+         * @description Cancel a referee's change with an opposite entry; both stay in the ledger.
+         */
+        post: operations["undo_score_event_api_v2_drills__drill_id__score_events__event_id__undo_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4232,6 +4255,8 @@ export interface components {
             assignments: {
                 [key: string]: unknown;
             };
+            /** Clock Running */
+            clock_running?: boolean | null;
             /** Ended At */
             ended_at?: string | null;
             /** Freeze At */
@@ -4242,6 +4267,8 @@ export interface components {
             name: string;
             /** Number */
             number: number;
+            /** Played Seconds */
+            played_seconds?: number | null;
             /** Started At */
             started_at?: string | null;
             /** Status */
@@ -9212,7 +9239,9 @@ export interface operations {
     };
     get_score_events_api_v2_drills__drill_id__score_events_get: {
         parameters: {
-            query?: never;
+            query?: {
+                limit?: number;
+            };
             header?: {
                 "X-Oxblood-Token"?: string | null;
             };
@@ -9259,6 +9288,40 @@ export interface operations {
                 "application/json": components["schemas"]["ScoreEventCreate"];
             };
         };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    undo_score_event_api_v2_drills__drill_id__score_events__event_id__undo_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Oxblood-Token"?: string | null;
+            };
+            path: {
+                drill_id: number;
+                event_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             201: {

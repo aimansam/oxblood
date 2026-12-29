@@ -65,7 +65,8 @@ test('a referee runs a two-team round and the scoreboard follows', async ({ page
   // --- referee: penalty needs a reason, then shows in the ledger and the totals
   await page.getByRole('tab', { name: 'Scoreboard and referee' }).click();
   await expect(page.getByText('Top players')).toBeVisible(); // the scoreboard has loaded
-  await expect(page.getByText(reds.sub)).toBeHidden(); // players are listed there, collapsed
+  await expect(page.getByText(`1. ${reds.sub}`)).toBeHidden(); // players are listed there, collapsed
+  await expect(page.getByText(`Flag · ${reds.sub}`)).toBeVisible(); // the ledger says who captured it
   await page.getByLabel('Team', { exact: true }).selectOption({ label: 'Alpha' });
   await page.getByLabel('Type', { exact: true }).selectOption('penalty');
   await page.getByLabel('Points', { exact: true }).fill('20');
@@ -77,15 +78,34 @@ test('a referee runs a two-team round and the scoreboard follows', async ({ page
   const total = page.getByRole('row', { name: /Alpha/ }).locator('td').last();
   await expect(total).toHaveText(String(first.points_earned + first.first_blood_bonus - 20));
 
+  // --- referee: a mistake is taken back, and the ledger says so
+  await page.getByRole('button', { name: 'Undo broke the shared DNS for Alpha' }).click();
+  await expect(page.getByText('Score change undone')).toBeVisible();
+  await expect(total).toHaveText(String(first.points_earned + first.first_blood_bonus));
+
   // --- freeze: late points are hidden from players, visible to the referee
   const headers = { 'X-Oxblood-Token': await adminToken(request) };
-  await request.put(`/api/v2/drills/${drill}/rounds/1/freeze`, { headers, data: { freeze_at: new Date(Date.now() - 60_000).toISOString() } });
+  const teamId = (await (await request.get(`/api/v2/drills/${drill}/teams`, { headers })).json()).teams[0].id;
+  await page.getByRole('tab', { name: 'Rounds' }).click();
+  await page.getByRole('button', { name: 'Freeze now' }).click();
+  await expect(page.getByText(/Scoreboard frozen: players see the points of/)).toBeVisible();
+  expect((await request.post(`/api/v2/drills/${drill}/score-events`, { headers, data: { team_id: teamId, points: 40, reason: 'late report' } })).ok()).toBeTruthy();
   const player = await (await request.get(`/api/v2/drills/${drill}/scoreboard`, { headers: { 'X-Oxblood-Token': token } })).json();
   const referee = await (await request.get(`/api/v2/drills/${drill}/scoreboard`, { headers })).json();
   expect(player.frozen).toBe(true);
   expect(referee.frozen).toBe(false);
   const alpha = (b: { teams: { name: string; total: number }[] }) => b.teams.find((t) => t.name === 'Alpha')?.total ?? 0;
-  expect(alpha(player)).toBeLessThan(alpha(referee) + 1); // the frozen view never shows more than the live one
+  expect(alpha(player)).toBe(alpha(referee) - 40);
+
+  // --- the exercise ends during the freeze: its round ends too, and everyone sees the final points
+  await stopDrill(request, drill);
+  live = 0;
+  const final = await (await request.get(`/api/v2/drills/${drill}/scoreboard`, { headers: { 'X-Oxblood-Token': token } })).json();
+  expect(final.frozen).toBe(false);
+  expect(alpha(final)).toBe(alpha(referee));
+  await page.reload();
+  await expect(page.getByText('This exercise is over, so its rounds can no longer be changed.')).toBeVisible();
+  await expect(page.getByRole('button', { name: /Finish round|Start round|Reset range/ })).toHaveCount(0);
 });
 
 test('a player sees their team, side and the standings on the mission screen', async ({ page, request }) => {

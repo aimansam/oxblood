@@ -72,6 +72,17 @@ def outsider():  # has an account, not enrolled
     return tok("outsider", "red")
 
 
+def go_live(maker, status=DrillStatus.ACTIVE):
+    """Rounds run only while the exercise does."""
+
+    async def go():
+        async with maker() as db:
+            (await db.get(Drill, 1)).status = status
+            await db.commit()
+
+    run(go())
+
+
 def setup_four_teams(client):
     r = client.post("/api/v2/drills/1/teams", json={"count": 4}, headers=ref())
     assert r.status_code == 200, r.text
@@ -124,7 +135,7 @@ def test_team_setup_assignment_and_visibility(api):
 
 
 def test_rounds_flow_and_the_swap_shows_in_my_team(api):
-    client, _ = api
+    client, maker = api
     teams = setup_four_teams(client)
     alpha, charlie = teams[0]["id"], teams[2]["id"]
     client.put(f"/api/v2/drills/1/teams/{alpha}/members/1", headers=ref())
@@ -132,6 +143,7 @@ def test_rounds_flow_and_the_swap_shows_in_my_team(api):
 
     plan = client.post("/api/v2/drills/1/rounds/plan", json={"rounds": 2}, headers=ref())
     assert [r["status"] for r in plan.json()["rounds"]] == ["pending", "pending"]
+    go_live(maker)
     assert client.post("/api/v2/drills/1/rounds/2/start", headers=ref()).status_code == 409
     started = client.post("/api/v2/drills/1/rounds/1/start", headers=ref())
     assert started.status_code == 200
@@ -211,8 +223,9 @@ def test_frozen_board_hides_late_points_from_players_but_not_referees(api):
     teams = setup_four_teams(client)
     alpha = teams[0]["id"]
     client.post("/api/v2/drills/1/rounds/plan", json={"rounds": 2}, headers=ref())
+    go_live(maker)
     client.post("/api/v2/drills/1/rounds/1/start", headers=ref())
-    freeze = datetime.now(UTC) - timedelta(minutes=5)
+    freeze = datetime.now(UTC) - timedelta(seconds=1)
     assert (
         client.put(
             "/api/v2/drills/1/rounds/1/freeze",
@@ -304,6 +317,7 @@ def test_range_reset_needs_a_prepared_range_and_no_running_round(api, reset_call
     for name in ("A", "B"):
         client.post("/api/v2/drills/1/teams", json={"name": name}, headers=ref())
     client.post("/api/v2/drills/1/rounds/plan", json={"rounds": 2}, headers=ref())
+    go_live(maker)
     client.post("/api/v2/drills/1/rounds/1/start", headers=ref())
     assert client.post("/api/v2/drills/1/range/reset", headers=ref()).status_code == 409
     assert reset_calls == []
@@ -315,6 +329,7 @@ def test_next_round_waits_for_a_healthy_range(api, reset_calls):
     for name in ("A", "B"):
         client.post("/api/v2/drills/1/teams", json={"name": name}, headers=ref())
     client.post("/api/v2/drills/1/rounds/plan", json={"rounds": 2}, headers=ref())
+    go_live(maker)
     client.post("/api/v2/drills/1/rounds/1/start", headers=ref())
     client.post("/api/v2/drills/1/rounds/1/finish", headers=ref())
 

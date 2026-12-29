@@ -1,6 +1,6 @@
 import { cn } from '@/lib/utils';
-import { formatElapsed, useNow } from '@/lib/useNow';
-import { useFlagRotation, useMatchMode, useRangeReset, useRounds, useTeams } from '../competition/api';
+import { formatSeconds, useNow } from '@/lib/useNow';
+import { roundSeconds, useFlagRotation, useMatchMode, useRangeReset, useRounds, useTeams } from '../competition/api';
 
 const RESET = { resetting: 'Resetting the range…', ready: 'Range was reset', failed: 'Range could not be reset' };
 
@@ -14,7 +14,8 @@ export function RefereeStrip({
   match: number;
   onMatch: (n: number) => void;
 }) {
-  const rounds = useRounds(drillId).data ?? [];
+  const schedule = useRounds(drillId);
+  const rounds = schedule.data ?? [];
   const teams = useTeams(drillId).data ?? [];
   const reset = useRangeReset(drillId).data;
   const rotation = useFlagRotation(drillId).data;
@@ -31,7 +32,7 @@ export function RefereeStrip({
       <span className={chip}>
         {active ? (
           <>
-            {active.name} · <span className="tabular-nums">{formatElapsed(active.started_at, now)}</span>
+            {active.name} · <span className="tabular-nums">{formatSeconds(roundSeconds(active, schedule.dataUpdatedAt, now))}</span>
           </>
         ) : (
           'No round running'

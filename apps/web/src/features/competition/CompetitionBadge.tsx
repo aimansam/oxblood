@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogBody, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
-import { ScoreboardView } from './ScoreboardView';
+import { ScoreboardView, hasScored } from './ScoreboardView';
 import { useMyTeam, useScoreboard } from './api';
 
 /** The player's team, side and standing for the running round, with the scoreboard one click away. */
@@ -27,7 +27,8 @@ export function CompetitionBadge({ drillId, className }: { drillId: number; clas
         {mine.data?.round && <span className="text-xs text-muted-foreground">{mine.data.round.name}</span>}
         {row && (
           <span className="text-xs tabular-nums text-muted-foreground">
-            #{row.rank} · {row.total} pts
+            {hasScored(row) && `#${row.rank} · `}
+            {row.total} pts
           </span>
         )}
         <Button size="sm" variant="outline" onClick={() => setOpen(true)}>

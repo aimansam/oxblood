@@ -280,11 +280,14 @@ class DrillScoreEvent(Base):
     reason: Mapped[str] = mapped_column(Text, nullable=False, default="")
     flag_id: Mapped[int | None] = mapped_column(Integer)
     created_by: Mapped[str | None] = mapped_column(String(64))
+    # Set on a row that cancels an earlier one (a referee's mistake): the id of that row.
+    undoes_id: Mapped[int | None] = mapped_column(Integer)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
 
     __table_args__ = (
+        UniqueConstraint("undoes_id", name="uq_drill_score_events_undoes"),
         Index("ix_drill_score_events_drill_round", "drill_id", "round_id"),
         Index("ix_drill_score_events_team", "drill_id", "team_id"),
     )

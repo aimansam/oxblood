@@ -31,6 +31,7 @@ from app.db.models_drill import (
 )
 from app.services import matches as match_svc
 from app.services import teams as team_service
+from app.services.exercise_clock import seconds_between
 from app.services.flag_rotation import earlier_round_values
 from app.services.submission_service import calculate_flag_points, calculate_time_decay
 
@@ -237,7 +238,7 @@ async def submit_team_flag(
     if scoring is not None and already is None:
         started = team_service._utc(ctx.round.started_at) or now
         decay = calculate_time_decay(
-            int((now - started).total_seconds()), scoring.decay_window_seconds
+            await seconds_between(db, ctx.drill_id, started, now), scoring.decay_window_seconds
         )
         points = calculate_flag_points(scoring, decay, hints_used)
 
@@ -272,12 +273,14 @@ async def submit_team_flag(
 
     if foreign_team is not None:
         # Zero points, but the referees see who handed a flag to whom.
+        other = await db.get(DrillTeam, foreign_team)
         await team_service.add_score_event(
             db,
             ctx.drill_id,
             kind="report",
             points=0,
-            reason=f"Possible flag sharing: submitted the value planted for team {foreign_team}",
+            reason="Possible flag sharing: submitted the value planted for "
+            + (other.name if other else f"team {foreign_team}"),
             team_id=ctx.team_id,
             user_id=ctx.user_id,
             round_id=ctx.round.id,

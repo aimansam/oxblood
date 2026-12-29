@@ -10,7 +10,8 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import delete, select, update
+from sqlalchemy import delete, func, select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import User
@@ -19,6 +20,7 @@ from app.db.models_drill import (
     DrillParticipant,
     DrillRound,
     DrillScoreEvent,
+    DrillStatus,
     DrillTeam,
 )
 from app.services.account_cleanup import final_roster
@@ -35,7 +37,11 @@ TEAM_PALETTE = [
 MAX_TEAMS = len(TEAM_PALETTE)
 MAX_TEAM_NAME = 40
 SIDES = ("red", "blue")
-KINDS = {"flag", "first_blood", "objective", "detection", "report", "award", "penalty"}
+# What a referee records by hand, and may undo. Other points come from the submission flow.
+MANUAL_KINDS = {"award", "penalty", "report", "detection"}
+KINDS = {"flag", "first_blood", "objective", "undo"} | MANUAL_KINDS
+#: More than any exercise needs, and far from what a total can hold.
+MAX_POINTS = 10_000
 
 
 class TeamError(ValueError):
@@ -315,8 +321,12 @@ async def start_round(db: AsyncSession, drill_id: int, number: int) -> DrillRoun
     earlier = [r for r in await list_rounds(db, drill_id) if r.number < number]
     if any(r.status != "finished" for r in earlier):
         raise TeamError("Finish the earlier rounds first.")
+    now = datetime.now(UTC)
+    freeze = _utc(target.freeze_at)
+    if freeze is not None and freeze <= now:
+        target.freeze_at = None  # planned for a moment that passed: the round would start frozen
     target.status = "active"
-    target.started_at = datetime.now(UTC)
+    target.started_at = now
     await db.commit()
     return target
 
@@ -335,7 +345,9 @@ async def set_freeze(
     db: AsyncSession, drill_id: int, number: int, freeze_at: datetime | None
 ) -> DrillRound:
     target = await _round(db, drill_id, number)
-    target.freeze_at = freeze_at
+    if target.status == "finished":
+        raise TeamError(f"Round {number} is finished, so there is nothing to freeze.")
+    target.freeze_at = _utc(freeze_at)
     await db.commit()
     return target
 
@@ -379,6 +391,7 @@ async def add_score_event(
     round_id: int | None = None,
     flag_id: int | None = None,
     created_by: str | None = None,
+    undoes_id: int | None = None,
     commit: bool = True,
 ) -> DrillScoreEvent:
     if kind not in KINDS:
@@ -395,6 +408,7 @@ async def add_score_event(
         reason=reason,
         flag_id=flag_id,
         created_by=created_by,
+        undoes_id=undoes_id,
     )
     db.add(event)
     if commit:
@@ -404,32 +418,75 @@ async def add_score_event(
     return event
 
 
+async def undo_score_event(
+    db: AsyncSession, drill_id: int, event_id: int, actor: str | None = None
+) -> DrillScoreEvent:
+    """Cancel a change a referee made by hand. Both rows stay in the ledger."""
+    event = await db.get(DrillScoreEvent, event_id)
+    if event is None or event.drill_id != drill_id:
+        raise TeamError("Score change not found in this exercise.")
+    if event.kind not in MANUAL_KINDS or event.points == 0:
+        raise TeamError("Only points a referee gave or took by hand can be undone.")
+    try:
+        return await add_score_event(
+            db,
+            drill_id,
+            kind="undo",
+            points=-event.points,
+            reason=event.reason,
+            team_id=event.team_id,
+            round_id=event.round_id,  # so the round it was counted in is right again
+            created_by=actor,
+            undoes_id=event.id,
+        )
+    except IntegrityError as exc:
+        await db.rollback()
+        raise TeamError("That change was already undone.") from exc
+
+
+async def count_score_events(db: AsyncSession, drill_id: int) -> int:
+    count = select(func.count(DrillScoreEvent.id)).where(DrillScoreEvent.drill_id == drill_id)
+    return int((await db.execute(count)).scalar() or 0)
+
+
 async def list_score_events(db: AsyncSession, drill_id: int, limit: int = 200) -> list[dict]:
-    rows = await db.execute(
-        select(DrillScoreEvent)
-        .where(DrillScoreEvent.drill_id == drill_id)
-        .order_by(DrillScoreEvent.id.desc())
-        .limit(limit)
-    )
+    """The latest changes, newest first."""
+    rows = (
+        await db.execute(
+            select(DrillScoreEvent, User.sub)
+            .outerjoin(User, User.id == DrillScoreEvent.user_id)
+            .where(DrillScoreEvent.drill_id == drill_id)
+            .order_by(DrillScoreEvent.id.desc())
+            .limit(limit)
+        )
+    ).all()
+    undone = {
+        e.undoes_id for e, _ in rows if e.undoes_id
+    }  # an undo is always newer than its change
     return [
         {
             "id": e.id,
             "round_id": e.round_id,
             "team_id": e.team_id,
             "user_id": e.user_id,
+            "player": player,
             "kind": e.kind,
             "points": e.points,
             "reason": e.reason,
             "flag_id": e.flag_id,
             "created_by": e.created_by,
+            "undoes_id": e.undoes_id,
             "created_at": e.created_at.isoformat() if e.created_at else None,
+            "undone": e.id in undone,
+            "can_undo": e.kind in MANUAL_KINDS and e.points != 0 and e.id not in undone,
         }
-        for e in rows.scalars().all()
+        for e, player in rows
     ]
 
 
 def _visible(event: DrillScoreEvent, rounds: dict[int, DrillRound], privileged: bool) -> bool:
     """A frozen round hides events after its freeze time from the public until it finishes."""
+    # ``privileged`` is also set once the exercise is over: the final points are for everybody.
     if privileged or event.round_id is None:
         return True
     round_ = rounds.get(event.round_id)
@@ -445,6 +502,9 @@ async def scoreboard(
 ) -> dict[str, Any]:
     """Team and player standings. ``privileged`` viewers (referees) see through any freeze."""
     now = now or datetime.now(UTC)
+    drill = await db.get(Drill, drill_id)
+    if drill is not None and drill.status in {DrillStatus.COMPLETED, DrillStatus.CANCELLED}:
+        privileged = True
     teams = await list_teams(db, drill_id)
     rounds = await list_rounds(db, drill_id)
     rounds_by_id = {r.id: r for r in rounds}
@@ -455,7 +515,7 @@ async def scoreboard(
     )
     shown = [e for e in events if _visible(e, rounds_by_id, privileged)]
     frozen = not privileged and any(
-        (freeze := _utc(r.freeze_at)) is not None and freeze <= now and r.status != "finished"
+        (freeze := _utc(r.freeze_at)) is not None and freeze <= now and r.status == "active"
         for r in rounds
     )
 
@@ -485,13 +545,14 @@ async def scoreboard(
         for t in teams
     }
     players: dict[int, dict[str, Any]] = {}
+    undone = {e.undoes_id for e in shown if e.undoes_id}
     for event in shown:
         if event.team_id in team_rows:
             row = team_rows[event.team_id]
             row["total"] += event.points
             key = str(event.round_id) if event.round_id is not None else "none"
             row["by_round"][key] = row["by_round"].get(key, 0) + event.points
-            if event.points > 0:
+            if event.points > 0 and event.kind != "undo" and event.id not in undone:
                 stamp = _utc(event.created_at)
                 if stamp and (row["last_scored_at"] is None or stamp > row["last_scored_at"]):
                     row["last_scored_at"] = stamp
@@ -511,7 +572,7 @@ async def scoreboard(
 
     # Accounts destroyed after the exercise: their team keeps its size and they keep their points.
     team_ids = {t.name: t.id for t in teams}
-    for row in final_roster(await db.get(Drill, drill_id)):
+    for row in final_roster(drill):
         team_id = team_ids.get(row["team"])
         if team_id is None:
             continue
@@ -524,13 +585,17 @@ async def scoreboard(
                 "total": row["points"],
             }
 
-    # Ties go to the team that reached its score first.
+    # Ties go to the team that reached its score first; teams that never scored share a place.
     ordered = sorted(
         team_rows.values(),
         key=lambda r: (-r["total"], r["last_scored_at"] or datetime.max.replace(tzinfo=UTC)),
     )
-    for rank, row in enumerate(ordered, start=1):
-        row["rank"] = rank
+    previous: tuple[int, datetime | None] | None = None
+    for place, row in enumerate(ordered, start=1):
+        result = (row["total"], row["last_scored_at"])
+        row["rank"] = ordered[place - 2]["rank"] if result == previous else place
+        previous = result
+    for row in ordered:
         row["last_scored_at"] = row["last_scored_at"].isoformat() if row["last_scored_at"] else None
 
     return {

@@ -13,7 +13,7 @@ export function RankBadge({ rank }: { rank: number }) {
 
 /** Thin proportional score bar, decorative. */
 export function ScoreBar({ value, max, color }: { value: number; max: number; color?: string | null }) {
-  const pct = max > 0 ? Math.max(3, Math.round((value / max) * 100)) : 0;
+  const pct = max > 0 && value > 0 ? Math.max(3, Math.round((value / max) * 100)) : 0;
   return (
     <span aria-hidden className="mt-2 block h-2 w-full max-w-[14rem] overflow-hidden rounded-full bg-muted">
       <span className="block h-full rounded-full bg-primary" style={{ width: `${pct}%`, ...(color ? { background: color } : null) }} />

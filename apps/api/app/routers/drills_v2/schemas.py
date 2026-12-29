@@ -6,7 +6,9 @@ import logging
 from datetime import datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+from app.services.teams import MAX_POINTS
 
 log = logging.getLogger("app.routers.drills_v2")
 
@@ -304,6 +306,9 @@ class RoundOut(BaseModel):
     started_at: str | None = None
     ended_at: str | None = None
     freeze_at: str | None = None
+    # How long it has run, without the pauses, and whether that is counting now. Not before it starts.
+    played_seconds: int | None = None
+    clock_running: bool | None = None
 
 
 class RoundListOut(BaseModel):
@@ -372,12 +377,21 @@ class RoundPlan(BaseModel):
     rounds: int = 2
 
 
+# What a pasted text can hold but the database cannot.
+_NUL = "\x00"
+
+
 class FreezeUpdate(BaseModel):
     freeze_at: datetime | None = None
 
 
 class ScoreEventCreate(BaseModel):
     team_id: int
-    points: int
-    reason: str
+    points: int = Field(ge=-MAX_POINTS, le=MAX_POINTS)
+    reason: str = Field(max_length=500)
     kind: str = "award"
+
+    @field_validator("reason")
+    @classmethod
+    def _clean(cls, value: str) -> str:
+        return " ".join(value.replace(_NUL, "").split())

@@ -10,8 +10,8 @@ export interface TimelineEvent {
   created_at?: string | null;
 }
 
-/** The moments worth reading in a report: captures, first blood, objectives and milestones. Not every lifecycle tick. */
-const KEY_KINDS = new Set(['flag', 'first-blood', 'objective', 'milestone', 'announcement']);
+/** The moments worth reading in a report: captures, first blood, objectives, milestones and rounds. Not every lifecycle tick. */
+const KEY_KINDS = new Set(['flag', 'first-blood', 'objective', 'milestone', 'announcement', 'round']);
 
 export function keyEvents(events: TimelineEvent[]): TimelineEvent[] {
   return events.filter((e) => KEY_KINDS.has(e.kind)).sort((a, b) => (a.created_at ?? '').localeCompare(b.created_at ?? ''));

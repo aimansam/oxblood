@@ -18,7 +18,7 @@ export interface StoryEvent {
 
 /** More than fit a normal exercise; the server returns the latest. */
 const SHOWN = 200;
-const KIND: Record<string, string> = { lifecycle: 'Range', roster: 'Players', 'first-blood': 'First blood' };
+const KIND: Record<string, string> = { lifecycle: 'Range', roster: 'Players', round: 'Round', 'first-blood': 'First blood' };
 
 /** The recorded events of the exercise, newest at the bottom, with a replay that walks the map through them. */
 export function StoryFeed({ drillId, roles, onFocusRole, onNoMatch }: { drillId: number; roles: string[]; onFocusRole: (role: string) => void; onNoMatch: () => void }) {

@@ -2,23 +2,30 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Literal
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.auth import Role, TokenData, current_token, require_role
 from app.db.models import User
-from app.db.models_drill import DrillParticipant, DrillRound, DrillStatus, DrillTeam
+from app.db.models_drill import (
+    DrillEvent,
+    DrillParticipant,
+    DrillRound,
+    DrillStatus,
+    DrillTeam,
+)
 from app.db.session import get_session
 from app.modules.drills.lifecycle import provision_run_id
 from app.services import matches
 from app.services import teams as svc
 from app.services.drill_quality import build_quality_report
 from app.services.drill_service import get_drill
+from app.services.exercise_clock import seconds_between, time_is_up
 from app.services.flag_rotation import rotate_round_flags
 
 from .access import _get_runner, _is_operator, _require_viewer
@@ -40,14 +47,28 @@ from .schemas import (
 router = APIRouter()
 
 _OPERATORS = (Role.ADMIN, Role.LEADER)
-# What a referee may record by hand. Flag and first-blood points come from the submission flow.
-_MANUAL_KINDS = {"award", "penalty", "report", "detection"}
+_NO_ROUND = {
+    DrillStatus.SCHEDULED: "Start the exercise first, then its rounds.",
+    DrillStatus.PAUSED: "The exercise is paused. Resume it first, then start the round.",
+}
+_OVER = "The exercise is over, so its rounds can no longer be changed."
 _ROSTER_EDITABLE_STATUSES = {DrillStatus.SCHEDULED, DrillStatus.ACTIVE, DrillStatus.PAUSED}
 
 
 def _require_roster_editable(drill) -> None:
     if drill.status not in _ROSTER_EDITABLE_STATUSES:
         raise HTTPException(status_code=409, detail="Roster is locked after the drill ends.")
+
+
+def _require_not_over(drill) -> None:
+    if drill.status not in _ROSTER_EDITABLE_STATUSES:
+        raise HTTPException(status_code=409, detail=_OVER)
+
+
+async def _record(db: AsyncSession, drill_id: int, title: str, token: TokenData) -> None:
+    """Put a round change in the exercise's timeline, which players see too."""
+    db.add(DrillEvent(drill_id=drill_id, kind="round", title=title, actor=token.sub))
+    await db.commit()
 
 
 async def _drill_or_404(db: AsyncSession, drill_id: int):
@@ -94,6 +115,16 @@ def _round_out(r: DrillRound) -> dict:
         "ended_at": iso(r.ended_at),
         "freeze_at": iso(r.freeze_at),
     }
+
+
+async def _round_with_clock(db: AsyncSession, drill, r: DrillRound) -> dict:
+    """A round with how long it has run. Pauses do not count, just as they cost no points."""
+    out = _round_out(r)
+    if r.started_at is not None:
+        end = r.ended_at or datetime.now(UTC)
+        out["played_seconds"] = await seconds_between(db, drill.id, r.started_at, end)
+        out["clock_running"] = r.status == "active" and drill.status == DrillStatus.ACTIVE
+    return out
 
 
 async def _viewer_user_id(db: AsyncSession, token: TokenData | None) -> int | None:
@@ -359,7 +390,7 @@ async def my_team(
     token: TokenData | None = Depends(current_token),
 ):
     """The caller's team and the side it plays in the running round."""
-    await _drill_or_404(db, drill_id)
+    drill = await _drill_or_404(db, drill_id)
     await _require_viewer(db, drill_id, token)
     uid = await _viewer_user_id(db, token)
     row = await db.execute(
@@ -377,7 +408,7 @@ async def my_team(
             team = _team_out(found, mates, True)
     return {
         "team": team,
-        "round": _round_out(current) if current else None,
+        "round": await _round_with_clock(db, drill, current) if current else None,
         "side": svc.side_for_team(current, team_id),
     }
 
@@ -393,10 +424,13 @@ async def get_rounds(
 ):
     await _require_viewer(db, drill_id, token)
     drill = await _drill_or_404(db, drill_id)
+    rounds = [await _round_with_clock(db, drill, r) for r in await svc.list_rounds(db, drill_id)]
+    env = drill.environment_config or {}
+    operator = _is_operator(token)  # flag names and machine errors are not for players
     return {
-        "rounds": [_round_out(r) for r in await svc.list_rounds(db, drill_id)],
-        "range_reset": (drill.environment_config or {}).get("range_reset"),
-        "flag_rotation": (drill.environment_config or {}).get("flag_rotation"),
+        "rounds": rounds,
+        "range_reset": env.get("range_reset") if operator else None,
+        "flag_rotation": env.get("flag_rotation") if operator else None,
     }
 
 
@@ -409,7 +443,7 @@ async def plan_rounds(
     db: AsyncSession = Depends(get_session),
     token: TokenData = Depends(require_role(*_OPERATORS)),
 ):
-    await _drill_or_404(db, drill_id)
+    _require_not_over(await _drill_or_404(db, drill_id))
     try:
         rounds = await svc.plan_rounds(db, drill_id, body.rounds)
     except svc.TeamError as exc:
@@ -425,6 +459,8 @@ async def start_round(
     token: TokenData = Depends(require_role(*_OPERATORS)),
 ):
     drill = await _drill_or_404(db, drill_id)
+    if drill.status != DrillStatus.ACTIVE or await time_is_up(db, drill):
+        raise HTTPException(status_code=409, detail=_NO_ROUND.get(drill.status, _OVER))
     reset = (drill.environment_config or {}).get("range_reset") or {}
     if reset.get("status") == "resetting":
         raise HTTPException(status_code=409, detail="The range is still being reset.")
@@ -437,6 +473,7 @@ async def start_round(
         started = _round_out(await svc.start_round(db, drill_id, number))
     except svc.TeamError as exc:
         raise _fail(exc) from exc
+    await _record(db, drill_id, f"{started['name']} started", token)
     await db.refresh(drill)
     started["flag_rotation"] = await rotate_round_flags(db, drill, number, _adapter_for(drill))
     return started
@@ -468,9 +505,11 @@ async def finish_round(
 ):
     await _drill_or_404(db, drill_id)
     try:
-        return _round_out(await svc.finish_round(db, drill_id, number))
+        finished = _round_out(await svc.finish_round(db, drill_id, number))
     except svc.TeamError as exc:
         raise _fail(exc) from exc
+    await _record(db, drill_id, f"{finished['name']} finished", token)
+    return finished
 
 
 @router.post("/{drill_id}/range/reset", status_code=202)
@@ -482,12 +521,19 @@ async def reset_range(
 ):
     """Roll every range VM back to its clean snapshot, between rounds."""
     drill = await _drill_or_404(db, drill_id)
+    env = drill.environment_config or {}
+    if drill.status not in _ROSTER_EDITABLE_STATUSES or env.get("cleanup_status") == "stopping":
+        raise HTTPException(
+            status_code=409, detail="The exercise is over, so its range is not reset any more."
+        )
+    if env.get("provision_status") in {"waiting", "starting", "validating"}:
+        raise HTTPException(status_code=409, detail="The range is still being prepared.")
     copies = sorted(matches.run_ids(drill).items())
     if not copies:
         raise HTTPException(status_code=409, detail="This drill has no prepared range to reset.")
     if await svc.active_round(db, drill_id) is not None:
         raise HTTPException(status_code=409, detail="Finish the running round before resetting.")
-    if ((drill.environment_config or {}).get("range_reset") or {}).get("status") == "resetting":
+    if (env.get("range_reset") or {}).get("status") == "resetting":
         raise HTTPException(status_code=409, detail="A range reset is already running.")
     await _set_range_reset(drill_id, "resetting")
     background_tasks.add_task(_reset_range_background, drill_id, [run for _copy, run in copies])
@@ -502,9 +548,15 @@ async def freeze_round(
     db: AsyncSession = Depends(get_session),
     token: TokenData = Depends(require_role(*_OPERATORS)),
 ):
-    await _drill_or_404(db, drill_id)
+    _require_not_over(await _drill_or_404(db, drill_id))
+    freeze_at = svc._utc(body.freeze_at)
+    # A little slack: "now" is a moment ago when it gets here.
+    if freeze_at is not None and freeze_at < datetime.now(UTC) - timedelta(minutes=1):
+        raise HTTPException(
+            status_code=422, detail="That time has already passed. Choose a later one."
+        )
     try:
-        return _round_out(await svc.set_freeze(db, drill_id, number, body.freeze_at))
+        return _round_out(await svc.set_freeze(db, drill_id, number, freeze_at))
     except svc.TeamError as exc:
         raise _fail(exc) from exc
 
@@ -529,11 +581,32 @@ async def get_scoreboard(
 @router.get("/{drill_id}/score-events")
 async def get_score_events(
     drill_id: int,
+    limit: int = Query(200, ge=1, le=10_000),
     db: AsyncSession = Depends(get_session),
     token: TokenData = Depends(require_role(*_OPERATORS)),
 ):
+    """The latest score changes, newest first, and how many there are in all."""
     await _drill_or_404(db, drill_id)
-    return {"events": await svc.list_score_events(db, drill_id)}
+    return {
+        "events": await svc.list_score_events(db, drill_id, limit),
+        "total": await svc.count_score_events(db, drill_id),
+    }
+
+
+@router.post("/{drill_id}/score-events/{event_id}/undo", status_code=201)
+async def undo_score_event(
+    drill_id: int,
+    event_id: int,
+    db: AsyncSession = Depends(get_session),
+    token: TokenData = Depends(require_role(*_OPERATORS)),
+):
+    """Cancel a referee's change with an opposite entry; both stay in the ledger."""
+    await _drill_or_404(db, drill_id)
+    try:
+        event = await svc.undo_score_event(db, drill_id, event_id, token.sub)
+    except svc.TeamError as exc:
+        raise _fail(exc) from exc
+    return {"id": event.id, "points": event.points}
 
 
 @router.post("/{drill_id}/score-events", status_code=201)
@@ -545,15 +618,18 @@ async def post_score_event(
 ):
     """A referee adds or removes points. A written reason is mandatory and kept in the ledger."""
     await _drill_or_404(db, drill_id)
-    reason = body.reason.strip()
+    reason = body.reason
     if len(reason) < 3:
         raise HTTPException(status_code=422, detail="A reason is required for every score change.")
-    if body.kind not in _MANUAL_KINDS:
+    if body.kind not in svc.MANUAL_KINDS:
         raise HTTPException(
-            status_code=422, detail=f"Referees can record: {', '.join(sorted(_MANUAL_KINDS))}."
+            status_code=422,
+            detail=f"Referees can record: {', '.join(sorted(svc.MANUAL_KINDS))}.",
         )
     if body.points == 0:
         raise HTTPException(status_code=422, detail="Points cannot be zero.")
+    if body.points < 0 and body.kind != "penalty":
+        raise HTTPException(status_code=422, detail="Record a penalty to take points away.")
     try:
         await svc.get_team(db, drill_id, body.team_id)
     except svc.TeamError as exc:

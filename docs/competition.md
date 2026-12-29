@@ -29,21 +29,28 @@ team attacks once and defends once; points from all rounds are added up.
    Existing accounts can still be added from the team cards.
    On a plain Red against Blue exercise, **Create teams** on the Players page makes the teams and plans both
    rounds; **Remove the teams** undoes it until the exercise starts.
-3. **Competition → Rounds**: *Plan 2 rounds*. Round 1 has the first half of the teams as red and the
-   second half as blue; round 2 swaps them. Optionally set a **freeze time** for each round.
+3. **Competition → Rounds** shows the plan. Round 1 has the first half of the teams as red and the
+   second half as blue; round 2 swaps them. Until the first round starts you can change the **number of
+   rounds**. Optionally set a **freeze time** for each round.
 4. When the range is ready, press **Start exercise** in the same window, or later from Exercises
    (Prepare range, then Start).
 
 ## During a round
+- Rounds start only while the exercise is running, not before its start, in a pause or after the end.
 - **Start round** makes the team sides live: each player sees the machines of their team's side.
 - Players submit flags on the live map. A flag scores **once per team per round**, only for the side
   the team plays, with the usual time decay. The first team to capture a flag in a round gets a
   25% bonus. More than 10 attempts a minute are refused.
-- Referees use **Scoreboard and referee** to add or remove points. A written reason is mandatory and
-  every change stays in the ledger with the referee's name and time.
-- After a round's **freeze time**, players see the scoreboard as it was at that moment. Referees
-  always see live points. Finishing the round reveals everything.
-- Ties are broken by whichever team reached its score first.
+- A pause stops the round clock too: flags lose no points while the exercise is paused.
+- Referees use **Scoreboard and referee** to add or remove points (1 to 10,000 at a time). A written reason
+  is mandatory and every change stays in the ledger with the referee's name and time. **Undo** cancels a
+  referee's change with an opposite entry, in the round it was counted in; both stay in the ledger. Points
+  given while no round is running are in the total and in the *Other* column.
+- After a round's **freeze time** (or **Freeze now**), players see the scoreboard as it was at that moment.
+  Referees always see live points. Finishing the round reveals everything, and so does the end of the
+  exercise, which finishes the running round.
+- Ties are broken by whichever team reached its score first. Teams without points share a place.
+- Starting and finishing a round is recorded in the exercise's timeline.
 
 ## One range per match
 By default every team shares one range. With 4 or 6 teams the Players page offers **One range per match**
@@ -65,7 +72,9 @@ no machine, and flags that are not red/blue, keep one value for everyone.
 ## Flags per round
 Starting a round gives every flag that lives on a machine a new value, `FLAG{<name>_r<round>_<hex>}`,
 derived from a per-drill secret. The value is written to the machine first and saved only when that
-worked, so a flag whose planting failed keeps its old value (the card then offers **Re-plant flags**).
+worked, so a flag whose planting failed (it is tried twice) keeps its old value, and the page asks you to
+**Re-plant flags**. It also names flags that *nobody can score* until then: after a reset the machine is back to
+the scenario's value while the server still expects the last round's.
 The value goes where players find it: `C:\oxblood\flags\<name>.txt` on Windows, `/opt/oxblood/flags/<name>.txt`
 on Linux, and for the Bank Harimau web machine the challenge containers (`user.txt`, a few seconds
 while they restart) and `/root/root.txt`.
@@ -109,7 +118,8 @@ applies). A team without a valid captain has no restriction.
 ## Between rounds
 Finish the round, then press **Reset range** on the Rounds tab (or `POST /api/v2/drills/{id}/range/reset`).
 Every machine rolls back to its `clean-baseline` snapshot, boots, and is checked; the drill stays as it
-is. The next round cannot start while the reset is running or after it failed. Starting a round also
+is. The next round cannot start while the reset is running or after it failed. A restart of the server cuts a
+reset off: it then counts as failed, so run it again. Starting a round also
 requires the earlier ones to be finished.
 
 Reset needs snapshot baselines for every machine. Set `provisioning.auto_baseline: true` in the

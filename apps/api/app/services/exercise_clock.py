@@ -32,12 +32,18 @@ async def played_seconds(db: AsyncSession, drill: Drill, now: datetime | None = 
     """Seconds played so far (or in total, once it ended), without the pauses. None: never started."""
     if drill.actual_start_at is None:
         return None
-    start = _utc(drill.actual_start_at)
-    end = _utc(drill.actual_end_at) if drill.actual_end_at else now or datetime.now(UTC)
+    end = drill.actual_end_at or now or datetime.now(UTC)
+    return await seconds_between(db, drill.id, drill.actual_start_at, end)
+
+
+async def seconds_between(db: AsyncSession, drill_id: int, start: datetime, end: datetime) -> int:
+    """Seconds from ``start`` to ``end`` in which the exercise was not paused."""
+    start, end = _utc(start), _utc(end)
     rows = await db.execute(
         select(DrillEvent.title, DrillEvent.created_at)
         .where(
-            DrillEvent.drill_id == drill.id,
+            DrillEvent.drill_id == drill_id,
+            DrillEvent.created_at <= end,
             DrillEvent.kind == "lifecycle",
             DrillEvent.title.in_((PAUSED, RESUMED)),
         )
@@ -49,6 +55,7 @@ async def played_seconds(db: AsyncSession, drill: Drill, now: datetime | None = 
         if title == PAUSED:
             since = since or max(start, _utc(at))
         elif since is not None:
+            # A pause that was over before ``start`` does not count.
             paused += max(timedelta(), _utc(at) - since)
             since = None
     if since is not None:

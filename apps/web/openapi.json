@@ -2953,6 +2953,17 @@
             "title": "Assignments",
             "type": "object"
           },
+          "clock_running": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Clock Running"
+          },
           "ended_at": {
             "anyOf": [
               {
@@ -2986,6 +2997,17 @@
           "number": {
             "title": "Number",
             "type": "integer"
+          },
+          "played_seconds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Played Seconds"
           },
           "started_at": {
             "anyOf": [
@@ -3404,10 +3426,13 @@
             "type": "string"
           },
           "points": {
+            "maximum": 10000.0,
+            "minimum": -10000.0,
             "title": "Points",
             "type": "integer"
           },
           "reason": {
+            "maxLength": 500,
             "title": "Reason",
             "type": "string"
           },
@@ -12031,6 +12056,7 @@
     },
     "/api/v2/drills/{drill_id}/score-events": {
       "get": {
+        "description": "The latest score changes, newest first, and how many there are in all.",
         "operationId": "get_score_events_api_v2_drills__drill_id__score_events_get",
         "parameters": [
           {
@@ -12039,6 +12065,18 @@
             "required": true,
             "schema": {
               "title": "Drill Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 200,
+              "maximum": 10000,
+              "minimum": 1,
+              "title": "Limit",
               "type": "integer"
             }
           },
@@ -12145,6 +12183,72 @@
           }
         },
         "summary": "Post Score Event",
+        "tags": [
+          "Drills v2"
+        ]
+      }
+    },
+    "/api/v2/drills/{drill_id}/score-events/{event_id}/undo": {
+      "post": {
+        "description": "Cancel a referee's change with an opposite entry; both stay in the ledger.",
+        "operationId": "undo_score_event_api_v2_drills__drill_id__score_events__event_id__undo_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "drill_id",
+            "required": true,
+            "schema": {
+              "title": "Drill Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "event_id",
+            "required": true,
+            "schema": {
+              "title": "Event Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Oxblood-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Oxblood-Token"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Undo Score Event",
         "tags": [
           "Drills v2"
         ]
