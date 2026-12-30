@@ -18,6 +18,7 @@ from app.db.models_drill import (
 from app.services import blue_answers as ans
 from app.services import teams as svc
 from app.services.competition_flags import CompetitionError
+from app.services.skills import practised, records
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
@@ -89,7 +90,7 @@ def maker():
 
 
 async def _world(db, *, blue_members=1):
-    drill = Drill(title="Bank", max_participants=20)
+    drill = Drill(title="Bank", max_participants=20, actual_start_at=datetime.now(UTC))
     db.add(drill)
     await db.flush()
     subs = ["red1"] + [f"blue{i}" for i in range(1, blue_members + 1)]
@@ -233,6 +234,26 @@ def test_an_unseen_event_cannot_be_answered_and_spends_no_try(maker):
     r1, r2 = run(go())
     assert r1["is_correct"] is False and r1["tries_left"] == 3
     assert r2["tries_left"] == 3  # still three: nothing was spent
+
+
+def test_a_right_answer_shows_up_as_a_log_analyst_skill(maker):
+    async def go():
+        async with maker() as db:
+            drill_id, round_id, _blue, users = await _world(db)
+            qid = await _question(
+                db, drill_id, round_id, field="source_ip",
+                accept=["10.30.40.40"], value="10.30.40.40", nice=["S0866"],
+            )
+            ctx = await ans.answer_context(db, drill_id, users["blue1"], fallback_side="blue")
+            await ans.submit_answer(db, ctx, question_id=qid, answer_text="10.30.40.40")
+            shown = await practised(db, drill_id, users["blue1"])
+            recs = await records(db, drill_id=drill_id, user_ids=[users["blue1"]])
+            return shown, recs
+
+    shown, recs = run(go())
+    assert shown  # the mission page now lists a skill for the Blue player
+    assert recs and recs[0].states().get("S0866") in {"shown", "team"}
+    assert any("S0866" in p.codes for p in recs[0].proofs)
 
 
 def test_only_the_blue_captain_answers_for_a_team(maker):

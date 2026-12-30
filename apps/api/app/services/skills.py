@@ -294,10 +294,15 @@ def _best(a: str | None, b: str) -> str:
     return b if a is None or _RANK[b] < _RANK[a] else a
 
 
-def _flag_side(flag: DrillFlag) -> str | None:
-    codes = nice().known(flag.nice)
+def _side_of_nice(nice_codes: list) -> str | None:
+    """The side a task trains, from the job of its first known NICE code."""
+    codes = nice().known(nice_codes)
     job = nice().statements[codes[0]].job if codes else None
     return next((j.side for j in nice().jobs if j.code == job), None)
+
+
+def _flag_side(flag: DrillFlag) -> str | None:
+    return _side_of_nice(flag.nice)
 
 
 async def records(
@@ -332,6 +337,17 @@ async def records(
         if nice().known(flag.nice):
             flags[flag.id] = flag
             steps[flag.id] = title or flag.name
+    # Blue questions carry skills too: a right answer is proof like a captured flag.
+    questions: dict[int, DrillQuestion] = {}
+    for question in (
+        await db.execute(
+            select(DrillQuestion)
+            .where(DrillQuestion.drill_id.in_(drills))
+            .order_by(DrillQuestion.sort_order, DrillQuestion.id)
+        )
+    ).scalars():
+        if nice().known(question.nice):
+            questions[question.id] = question
     rounds = {
         r.id: r
         for r in (
@@ -343,7 +359,7 @@ async def records(
     if user_ids is not None:
         wanted = wanted.where(DrillSkillCredit.user_id.in_(user_ids))
     for credit in (await db.execute(wanted.order_by(DrillSkillCredit.id))).scalars():
-        if credit.flag_id in flags:
+        if credit.flag_id in flags or credit.question_id in questions:
             credits.setdefault((credit.drill_id, credit.user_id), []).append(credit)
 
     out = []
@@ -351,7 +367,16 @@ async def records(
         own = credits.get((drill.id, person.user_id), [])
         if person.status in {"removed", "left"} and not own:
             continue
-        sides = {s for c in own if c.flag_id is not None and (s := _flag_side(flags[c.flag_id]))}
+        sides: set[str] = set()
+        for c in own:
+            if c.flag_id in flags:
+                s = _flag_side(flags[c.flag_id])
+            elif c.question_id in questions:
+                s = _side_of_nice(questions[c.question_id].nice)
+            else:
+                s = None
+            if s:
+                sides.add(s)
         if team is not None:
             for r in rounds.values():
                 side = side_for_team(r, team.id) if r.drill_id == drill.id else None
@@ -360,6 +385,24 @@ async def records(
         elif person.role in SIDES:
             sides.add(person.role)
         mine = [f for f in flags.values() if f.drill_id == drill.id and _flag_side(f) in sides]
+        mine_questions = [
+            q
+            for q in questions.values()
+            if q.drill_id == drill.id and _side_of_nice(q.nice) in sides
+        ]
+        proofs: list[Proof] = []
+        for c in own:
+            round_number = rounds[c.round_id].number if c.round_id in rounds else None
+            if (fid := c.flag_id) in flags:
+                proofs.append(
+                    Proof(steps[fid], c.created_at, c.worked, nice().known(flags[fid].nice),
+                          round_number)
+                )
+            elif (qid := c.question_id) in questions:
+                q = questions[qid]
+                proofs.append(
+                    Proof(q.prompt, c.created_at, c.worked, nice().known(q.nice), round_number)
+                )
         out.append(
             Record(
                 user_id=person.user_id,
@@ -372,18 +415,12 @@ async def records(
                 )
                 if team
                 else [],
-                offered=_ordered(code for f in mine for code in nice().known(f.nice)),
-                proofs=[
-                    Proof(
-                        step=steps[fid],
-                        at=c.created_at,
-                        worked=c.worked,
-                        codes=nice().known(flags[fid].nice),
-                        round=rounds[c.round_id].number if c.round_id in rounds else None,
-                    )
-                    for c in own
-                    if (fid := c.flag_id) is not None
-                ],
+                offered=_ordered(
+                    code
+                    for task in (*mine, *mine_questions)
+                    for code in nice().known(task.nice)
+                ),
+                proofs=proofs,
             )
         )
     return out
