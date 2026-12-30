@@ -17,12 +17,14 @@ Behaviour
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 
 from .adapter import (
     ClonedVM,
     CloneSpec,
     ConsoleTicket,
+    GuestExecResult,
     NetworkSpec,
     ProxmoxAdapter,
     SeedSpec,
@@ -86,6 +88,10 @@ class MockProxmoxAdapter(ProxmoxAdapter):
         self.bridges_removed: list[str] = []
         self.nic_attached: list[tuple[int, str, int]] = []
         self.nic_attached_trunks: list[tuple[int, str, int, list[int]]] = []
+        # Blue scoring reader: recorded (vmid, script, windows) calls, and a
+        # programmable responder tests set to return log output. Default: empty, exit 0.
+        self.guest_commands: list[tuple[int, str, bool]] = []
+        self.guest_responder: Callable[[int, str, bool], GuestExecResult] | None = None
 
     # --- inventory -------------------------------------------------------
 
@@ -179,6 +185,22 @@ class MockProxmoxAdapter(ProxmoxAdapter):
     ) -> None:
         del expected_ip, domain, controller
         self._require_vm(vmid, node)
+
+    async def run_guest_command(
+        self,
+        vmid: int,
+        node: str,
+        script: str,
+        *,
+        windows: bool = False,
+        timeout_s: float = 60.0,
+    ) -> GuestExecResult:
+        del timeout_s
+        self._require_vm(vmid, node)
+        self.guest_commands.append((vmid, script, windows))
+        if self.guest_responder is not None:
+            return self.guest_responder(vmid, script, windows)
+        return GuestExecResult(exit_code=0, stdout="", stderr="")
 
     async def stop_vm(self, vmid: int, node: str, force: bool = False) -> None:
         self.stopped.append((vmid, node, force))

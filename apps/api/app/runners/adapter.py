@@ -109,6 +109,15 @@ class VmState:
 
 
 @dataclass(frozen=True)
+class GuestExecResult:
+    """The result of a read-only command run through the guest agent."""
+
+    exit_code: int
+    stdout: str
+    stderr: str
+
+
+@dataclass(frozen=True)
 class ConsoleTicket:
     """Short-lived Proxmox console ticket for a VM."""
 
@@ -205,6 +214,24 @@ class ProxmoxAdapter(ABC):
         controller: str = "member",
     ) -> None:
         """Verify Windows networking, services, and directory role readiness."""
+
+    @abstractmethod
+    async def run_guest_command(
+        self,
+        vmid: int,
+        node: str,
+        script: str,
+        *,
+        windows: bool = False,
+        timeout_s: float = 60.0,
+    ) -> GuestExecResult:
+        """Run a read-only command through the guest agent and return its output.
+
+        ``script`` is a shell script on Linux (run with ``/bin/bash -lc``) or a PowerShell
+        script on Windows (``windows=True``). Used by the Blue scoring reader to read logs;
+        it must not change the guest. Raises on a transport failure so the caller can decide
+        to skip scoring this round rather than penalise anyone.
+        """
 
     @abstractmethod
     async def stop_vm(self, vmid: int, node: str, force: bool = False) -> None:

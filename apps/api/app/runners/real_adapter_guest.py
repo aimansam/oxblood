@@ -9,6 +9,7 @@ import re
 from typing import Any
 
 from app.runners.adapter import (
+    GuestExecResult,
     SeedSpec,
 )
 from app.runners.real_adapter_core import _AdapterCore, _guest_error
@@ -508,6 +509,53 @@ class GuestSeedMixin(_AdapterCore):
             if asyncio.get_running_loop().time() >= deadline:
                 raise ProxmoxAPIError(f"Windows readiness check timed out for VM {vmid}")
             await asyncio.sleep(2)
+
+    async def run_guest_command(  # type: ignore[override]
+        self,
+        vmid: int,
+        node: str,
+        script: str,
+        *,
+        windows: bool = False,
+        timeout_s: float = 60.0,
+    ) -> GuestExecResult:
+        """Run a read-only command through the guest agent and return its output."""
+        if windows:
+            encoded = base64.b64encode(script.encode("utf-16le")).decode("ascii")
+            command = [
+                "powershell.exe",
+                "-NoProfile",
+                "-NonInteractive",
+                "-ExecutionPolicy",
+                "Bypass",
+                "-EncodedCommand",
+                encoded,
+            ]
+        else:
+            command = ["/bin/bash", "-lc", script]
+
+        def _start_exec() -> Any:
+            return self._get_client().nodes(node).qemu(vmid).agent("exec").post(command=command)
+
+        result = await self._call(_start_exec)
+        pid = result.get("pid") if isinstance(result, dict) else None
+        if pid is None:
+            raise ProxmoxAPIError(f"guest exec returned no PID for VM {vmid}")
+
+        deadline = asyncio.get_running_loop().time() + timeout_s
+        while True:
+            status = await self._call(
+                lambda: self._get_client().nodes(node).qemu(vmid).agent("exec-status").get(pid=pid)
+            )
+            if status.get("exited"):
+                return GuestExecResult(
+                    exit_code=int(status.get("exitcode") or 0),
+                    stdout=str(status.get("out-data") or ""),
+                    stderr=str(status.get("err-data") or ""),
+                )
+            if asyncio.get_running_loop().time() >= deadline:
+                raise ProxmoxAPIError(f"guest command timed out after {timeout_s}s on VM {vmid}")
+            await asyncio.sleep(1)
 
     async def _reboot_guest_and_wait(self, vmid: int, node: str) -> None:
         """Reboot a Windows guest and wait for QEMU Guest Agent recovery."""
