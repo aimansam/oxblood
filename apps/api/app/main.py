@@ -496,6 +496,34 @@ async def lifespan(app: FastAPI):
 
         pve_sync_task = asyncio.create_task(_pve_sync_loop())
 
+    # Blue-scoring reader. Reads each running round's logs every minute and records the
+    # first time of every question's event. Stops on a pause, during a reset and at the end
+    # (it only ever reads ACTIVE drills with a running round). A read failure penalises nobody.
+    blue_reader_task = None
+    blue_reader_interval_sec = getattr(settings, "blue_reader_interval_sec", 60) or 0
+    if blue_reader_interval_sec > 0:
+
+        async def _blue_reader_loop() -> None:
+            from app.db.session import get_sessionmaker
+            from app.runners.runner import _default_adapter
+            from app.services.blue_reader_job import read_running_rounds
+
+            sm = get_sessionmaker()
+            log.info("oxblood_api.blue_reader.started", interval_sec=blue_reader_interval_sec)
+            while True:
+                try:
+                    async with sm() as session:
+                        read = await read_running_rounds(session, adapter=_default_adapter())
+                    if read:
+                        log.info("oxblood_api.blue_reader.tick", drills=read)
+                except asyncio.CancelledError:
+                    raise
+                except Exception as exc:  # noqa: BLE001
+                    log.warning("oxblood_api.blue_reader.error", error=str(exc))
+                await asyncio.sleep(blue_reader_interval_sec)
+
+        blue_reader_task = asyncio.create_task(_blue_reader_loop())
+
     yield
 
     # Cancel the janitor (if running) before tearing down other
@@ -525,6 +553,14 @@ async def lifespan(app: FastAPI):
         except (asyncio.CancelledError, Exception):  # noqa: BLE001
             pass
         log.info("oxblood_api.oxblood_timeout.stopped")
+
+    if blue_reader_task is not None:
+        blue_reader_task.cancel()
+        try:
+            await blue_reader_task
+        except (asyncio.CancelledError, Exception):  # noqa: BLE001
+            pass
+        log.info("oxblood_api.blue_reader.stopped")
 
     log.info("oxblood_api.stop")
 

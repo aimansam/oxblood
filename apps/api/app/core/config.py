@@ -152,6 +152,10 @@ class Settings(BaseSettings):
     # Syncs RUNNING drills with actual PVE state to detect VM deletion.
     pve_sync_interval_sec: int = 30
 
+    # Blue-scoring reader interval in seconds. Set to 0 to disable.
+    # Reads each running round's logs and records the first time of every question's event.
+    blue_reader_interval_sec: int = 60
+
     # F3-prep credential login. Lifetime of the HMAC token minted by
     # POST /api/v1/auth/login, in seconds. Default 8h covers a working
     # day; override for shorter demos. Clamped to a positive int at the
