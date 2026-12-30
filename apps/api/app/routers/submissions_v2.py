@@ -18,11 +18,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.auth import Role, TokenData, current_token, require_role
 from app.db.models import User
-from app.db.models_drill import DrillFix, DrillFlag, DrillQuestion
+from app.db.models_drill import DrillFix, DrillFlag, DrillQuestion, DrillStatus
 from app.db.session import get_session
 from app.routers.drills_v2.access import _is_operator, _player_side, _require_viewer
-from app.services import blue_answers, blue_fixes, blue_report, blue_report_review
+from app.services import blue_answers, blue_fixes, blue_report, blue_report_review, blue_timeline
 from app.services import competition_flags as comp_flags
+from app.services import teams as team_service
 from app.services.drill_service import get_drill, record_drill_event
 from app.services.exercise_clock import require_live
 from app.services.submission_service import (
@@ -694,6 +695,43 @@ async def mark_report(
         )
     except comp_flags.CompetitionError as exc:
         raise HTTPException(status_code=exc.status, detail=exc.detail) from exc
+
+
+class TimelineStep(BaseModel):
+    step: str
+    at: datetime | None = None
+    value: str | None = None
+    evidence: str | None = None
+
+
+class TimelineOut(BaseModel):
+    #: The timeline is held back until play is over, unless a referee is asking.
+    available: bool
+    steps: list[TimelineStep]
+
+
+@router.get("/drills/{drill_id}/timeline", response_model=TimelineOut)
+async def get_timeline(
+    drill_id: int,
+    session: AsyncSession = Depends(get_session),
+    token: TokenData = Depends(_any_role),
+):
+    """The attack timeline from Blue's findings, shown once the last round is over (referees anytime)."""
+    drill = await get_drill(session, drill_id)
+    if drill is None:
+        raise HTTPException(status_code=404, detail="Drill not found")
+    await _require_viewer(session, drill_id, token)
+    operator = _is_operator(token)
+    over = drill.status in {DrillStatus.COMPLETED, DrillStatus.CANCELLED}
+    if not over and not operator:
+        # A team drill is "over" for this once every round has finished.
+        active = await team_service.active_round(session, drill_id)
+        rounds = await team_service.list_rounds(session, drill_id)
+        over = bool(rounds) and active is None and any(r.status == "finished" for r in rounds)
+    if not (over or operator):
+        return TimelineOut(available=False, steps=[])
+    steps = await blue_timeline.attack_timeline(session, drill_id)
+    return TimelineOut(available=True, steps=[TimelineStep(**s) for s in steps])
 
 
 @router.get("/submissions")

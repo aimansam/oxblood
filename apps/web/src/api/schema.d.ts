@@ -2976,7 +2976,7 @@ export interface paths {
         };
         /**
          * Get Timeline
-         * @description The latest events of one drill, oldest first. Players do not see the other side's.
+         * @description The attack timeline from Blue's findings, shown once the last round is over (referees anytime).
          */
         get: operations["get_timeline_api_v2_drills__drill_id__timeline_get"];
         put?: never;
@@ -5525,6 +5525,24 @@ export interface components {
             side?: string | null;
             /** Title */
             title: string;
+        };
+        /** TimelineOut */
+        TimelineOut: {
+            /** Available */
+            available: boolean;
+            /** Steps */
+            steps: components["schemas"]["TimelineStep"][];
+        };
+        /** TimelineStep */
+        TimelineStep: {
+            /** At */
+            at?: string | null;
+            /** Evidence */
+            evidence?: string | null;
+            /** Step */
+            step: string;
+            /** Value */
+            value?: string | null;
         };
         /** TrainedOut */
         TrainedOut: {
@@ -11212,9 +11230,7 @@ export interface operations {
     };
     get_timeline_api_v2_drills__drill_id__timeline_get: {
         parameters: {
-            query?: {
-                limit?: number;
-            };
+            query?: never;
             header?: {
                 "X-Oxblood-Token"?: string | null;
             };
@@ -11231,7 +11247,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["TimelineOut"];
                 };
             };
             /** @description Validation Error */

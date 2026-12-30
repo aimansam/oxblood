@@ -6302,6 +6302,74 @@
         "title": "TimelineNote",
         "type": "object"
       },
+      "TimelineOut": {
+        "properties": {
+          "available": {
+            "title": "Available",
+            "type": "boolean"
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/TimelineStep"
+            },
+            "title": "Steps",
+            "type": "array"
+          }
+        },
+        "required": [
+          "available",
+          "steps"
+        ],
+        "title": "TimelineOut",
+        "type": "object"
+      },
+      "TimelineStep": {
+        "properties": {
+          "at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "At"
+          },
+          "evidence": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evidence"
+          },
+          "step": {
+            "title": "Step",
+            "type": "string"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "required": [
+          "step"
+        ],
+        "title": "TimelineStep",
+        "type": "object"
+      },
       "TrainedOut": {
         "properties": {
           "code": {
@@ -16653,7 +16721,7 @@
     },
     "/api/v2/drills/{drill_id}/timeline": {
       "get": {
-        "description": "The latest events of one drill, oldest first. Players do not see the other side's.",
+        "description": "The attack timeline from Blue's findings, shown once the last round is over (referees anytime).",
         "operationId": "get_timeline_api_v2_drills__drill_id__timeline_get",
         "parameters": [
           {
@@ -16662,16 +16730,6 @@
             "required": true,
             "schema": {
               "title": "Drill Id",
-              "type": "integer"
-            }
-          },
-          {
-            "in": "query",
-            "name": "limit",
-            "required": false,
-            "schema": {
-              "default": 100,
-              "title": "Limit",
               "type": "integer"
             }
           },
@@ -16696,7 +16754,9 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/TimelineOut"
+                }
               }
             },
             "description": "Successful Response"
@@ -16714,7 +16774,7 @@
         },
         "summary": "Get Timeline",
         "tags": [
-          "Drills v2"
+          "Submissions & Scoring v2"
         ]
       },
       "post": {
