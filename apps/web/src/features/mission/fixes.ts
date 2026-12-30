@@ -11,6 +11,7 @@ export interface CheckResult {
   awarded: boolean;
   already: boolean;
   points_earned: number;
+  first_blood_bonus: number;
   detail?: string | null;
 }
 

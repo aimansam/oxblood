@@ -97,7 +97,7 @@ async def _awarded_round(db):
 def _fix_points(db, drill_id):
     return db.execute(
         select(func.coalesce(func.sum(DrillScoreEvent.points), 0)).where(
-            DrillScoreEvent.drill_id == drill_id, DrillScoreEvent.kind == "fix"
+            DrillScoreEvent.drill_id == drill_id, DrillScoreEvent.kind.in_(["fix", "first_blood"])
         )
     )
 
@@ -112,13 +112,13 @@ def test_a_fix_undone_before_round_end_loses_its_points(maker):
             reversed_ = await fixes.recheck_round(
                 db, drill_id=drill.id, round_id=round_.id, run_id=run_id, adapter=_adapter("CRED_VALID")
             )
-            assert len(reversed_) == 1 and reversed_[0][1] == f1.id and reversed_[0][2] == -60
+            assert len(reversed_) == 1 and reversed_[0][1] == f1.id and reversed_[0][2] == -75
             assert (await _fix_points(db, drill.id)).scalar_one() == 0  # net zero: given then taken back
 
             final = (await db.execute(
                 select(DrillFixCheck).where(DrillFixCheck.fix_id == f1.id, DrillFixCheck.final.is_(True))
             )).scalars().all()
-            assert len(final) == 1 and final[0].passed is False and final[0].points_earned == -60
+            assert len(final) == 1 and final[0].passed is False and final[0].points_earned == -75
 
             # Idempotent: a second sweep does nothing.
             again = await fixes.recheck_round(
@@ -140,7 +140,7 @@ def test_a_fix_that_still_holds_at_round_end_keeps_its_points(maker):
                 db, drill_id=drill.id, round_id=round_.id, run_id=run_id, adapter=_adapter("CRED_REJECTED")
             )
             assert reversed_ == []
-            assert (await _fix_points(db, drill.id)).scalar_one() == 60  # kept
+            assert (await _fix_points(db, drill.id)).scalar_one() == 75  # kept
             final = (await db.execute(
                 select(DrillFixCheck).where(DrillFixCheck.fix_id == f1.id, DrillFixCheck.final.is_(True))
             )).scalars().all()
@@ -159,7 +159,7 @@ def test_a_check_that_cannot_run_at_round_end_keeps_the_points(maker):
                 db, drill_id=drill.id, round_id=round_.id, run_id=None, adapter=_adapter("CRED_VALID")
             )
             assert reversed_ == []
-            assert (await _fix_points(db, drill.id)).scalar_one() == 60
+            assert (await _fix_points(db, drill.id)).scalar_one() == 75
 
     run(go())
 
@@ -172,7 +172,7 @@ def test_the_job_sweeps_finished_rounds_but_not_running_ones(maker):
 
             # The round is still running: the job does not sweep it, so the points stand.
             assert await job.sweep_finished_rounds(db, adapter=adapter) == []
-            assert (await _fix_points(db, drill.id)).scalar_one() == 60
+            assert (await _fix_points(db, drill.id)).scalar_one() == 75
 
             # Once the round is finished, the next tick sweeps it and reverses the undone fix.
             await svc.finish_round(db, drill.id, 1)

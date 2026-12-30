@@ -15,7 +15,7 @@ from sqlalchemy import ColumnElement, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models_drill import Drill, DrillReport, DrillRound, DrillScoreEvent, DrillTeam
-from app.services import skills
+from app.services import skills, submission_service
 from app.services import teams as team_service
 from app.services.blue_report import PART_KEYS, PARTS, writing_is_over
 from app.services.competition_flags import CompetitionError
@@ -133,6 +133,10 @@ async def mark_report(
             created_by=MARK_ACTOR,
             commit=False,
         )
+        if report.team_id is None and report.submitted_by is not None:
+            await submission_service.update_user_score(
+                db, report.submitted_by, drill_id, delta, action="report"
+            )
     # A marked report shows the incident lead's skills, like a passed fix or a right answer.
     lead = report.submitted_by
     if lead is None and report.team_id is not None:

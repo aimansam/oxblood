@@ -33,6 +33,7 @@ from app.modules.drills.lifecycle import provision_run_id
 from app.runners.adapter import ProxmoxAdapter
 from app.services import blue_services
 from app.services import teams as team_service
+from app.services.blue_format import blue_format
 
 log = logging.getLogger("app.services.blue_service_monitor")
 
@@ -227,6 +228,8 @@ async def monitor_running_rounds(db: AsyncSession, *, adapter: ProxmoxAdapter) -
         run_id = provision_run_id(drill)
         if run_id is None or _resetting(drill):
             continue
+        if not (await blue_format(db, drill.id)).fixes:
+            continue  # several Blue teams on the same machines: nobody to charge
         rounds = (
             await db.execute(
                 select(DrillRound.id, DrillRound.status).where(DrillRound.drill_id == drill.id)

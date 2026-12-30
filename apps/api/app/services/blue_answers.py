@@ -36,8 +36,9 @@ from app.db.models_drill import (
     DrillTeam,
 )
 from app.services import competition_flags as comp_flags
-from app.services import skills
+from app.services import skills, submission_service
 from app.services import teams as team_service
+from app.services.blue_format import blue_format
 from app.services.competition_flags import CompetitionError
 
 MAX_TRIES = 3
@@ -167,6 +168,14 @@ def _scoring_config(drill: Drill | None) -> tuple[int, int, int]:
     )
 
 
+async def credit_player(db: AsyncSession, ctx: AnswerContext, points: int, action: str) -> None:
+    """Without teams the scoreboard adds up the players, so the points go to who did the work."""
+    if ctx.team_id is None and points:
+        await submission_service.update_user_score(
+            db, ctx.user_id, ctx.drill_id, points, action=action
+        )
+
+
 # --- the answer flow -----------------------------------------------------------------------
 
 
@@ -249,7 +258,8 @@ async def submit_answer(
         factor = decay_factor(
             observation.observed_at, now, full_seconds=full_seconds, half_seconds=half_seconds
         )
-        points = max(0, round(question.points * factor))
+        worth = (await blue_format(db, ctx.drill_id)).worth(question.points)
+        points = max(0, round(worth * factor))
 
     answer = DrillQuestionAnswer(
         drill_id=ctx.drill_id,
@@ -313,6 +323,7 @@ async def submit_answer(
                 round_id=round_id,
                 commit=False,
             )
+        await credit_player(db, ctx, points + bonus, "answer")
     await db.commit()
 
     return {

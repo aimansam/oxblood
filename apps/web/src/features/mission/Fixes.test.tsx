@@ -55,15 +55,15 @@ it('lists the fixes with points, a Fixed chip, and a check button only where it 
 
 it('reports a fix that holds with its points', async () => {
   fixes = [f()];
-  checkReply = [200, { passed: true, ran: true, awarded: true, already: false, points_earned: 60, detail: 'The stolen password is refused.' }];
+  checkReply = [200, { passed: true, ran: true, awarded: true, already: false, points_earned: 60, first_blood_bonus: 15, detail: 'The stolen password is refused.' }];
   show(mission());
   fireEvent.click(await screen.findByRole('button', { name: 'Check my fix' }));
-  expect(await screen.findByText('Fixed. +60 points.')).toBeInTheDocument();
+  expect(await screen.findByText('Fixed. +60 points (+15 first-team bonus).')).toBeInTheDocument();
 });
 
 it('shows the server reason for a fix that does not hold yet', async () => {
   fixes = [f()];
-  checkReply = [200, { passed: false, ran: true, awarded: false, already: false, points_earned: 0, detail: 'The stolen password still works.' }];
+  checkReply = [200, { passed: false, ran: true, awarded: false, already: false, points_earned: 0, first_blood_bonus: 0, detail: 'The stolen password still works.' }];
   show(mission());
   fireEvent.click(await screen.findByRole('button', { name: 'Check my fix' }));
   expect(await screen.findByText('The stolen password still works.')).toBeInTheDocument();

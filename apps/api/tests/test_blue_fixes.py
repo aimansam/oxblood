@@ -143,7 +143,7 @@ def test_a_fix_scores_once_and_shows_the_responder_skill(maker):
             first = await fixes.check_fix(db, ctx, fix_id=f1.id, run_id=run_id, adapter=adapter)
             assert first == {
                 "passed": True, "ran": True, "awarded": True, "already": False,
-                "points_earned": 60, "detail": "The stolen password is refused.",
+                "points_earned": 60, "first_blood_bonus": 15, "detail": "The stolen password is refused.",
                 "learned": first["learned"],
             }
             assert first["learned"] is not None

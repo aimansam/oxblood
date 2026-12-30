@@ -11,6 +11,9 @@ Rules, from ``docs/blue-scoring-plan.md``:
 * Only the Blue side fixes; any Blue player may run the check (the hands-on work is the
   Responder's, not a team vote like the questions).
 * Fixing opens thirty minutes into the round; a referee can open it earlier.
+* Only with one Blue team (:mod:`app.services.blue_format`): more would share the same machines.
+* The first team to make a fix hold gets the same 25% bonus a first flag gets; with one Blue team
+  that is every fix, as it is for Red's flags.
 * A fix scores once. Pressing check again after it holds changes nothing, and a check that
   does not hold costs nothing. Every press is recorded in ``drill_fix_checks`` for the audit.
 * A check the server could not run (machine unreachable) is not recorded and costs nothing.
@@ -24,14 +27,20 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import ColumnElement, select
+from sqlalchemy import ColumnElement, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.models_drill import Drill, DrillFix, DrillFixCheck
+from app.db.models_drill import Drill, DrillFix, DrillFixCheck, DrillScoreEvent
 from app.runners.adapter import ProxmoxAdapter
-from app.services import blue_fixer, skills
+from app.services import blue_fixer, skills, submission_service
 from app.services import teams as team_service
-from app.services.blue_answers import AnswerContext, answer_context
+from app.services.blue_answers import (
+    FIRST_BLOOD_FRACTION,
+    AnswerContext,
+    answer_context,
+    credit_player,
+)
+from app.services.blue_format import blue_format
 from app.services.competition_flags import CompetitionError
 
 __all__ = [
@@ -169,10 +178,12 @@ async def check_fix(
         raise CompetitionError(404, "Fix not found in this exercise.")
     if ctx.side != "blue":
         raise CompetitionError(409, "Only the Blue side runs the fixes.")
+    if not (await blue_format(db, ctx.drill_id)).fixes:
+        raise CompetitionError(409, "There are no fixes with more than two teams.")
     drill = await db.get(Drill, ctx.drill_id)
     if not fixing_is_open(drill, ctx.round, now=now):
         raise CompetitionError(
-            409, "Fixing is not open yet. It opens thirty minutes into the round, or when a referee opens it."
+            409, "Fixing is not open yet. It opens thirty minutes into the round, or when the operator opens it."
         )
     round_id = ctx.round.id if ctx.round else None
 
@@ -187,6 +198,7 @@ async def check_fix(
             "awarded": False,
             "already": False,
             "points_earned": 0,
+            "first_blood_bonus": 0,
             "detail": result.detail,
             "learned": None,
         }
@@ -210,6 +222,7 @@ async def check_fix(
     )
 
     learned = None
+    bonus = max(1, points // FIRST_BLOOD_FRACTION) if awarded and points else 0
     if awarded:
         learned = await skills.record_fix(
             db, fix, user_id=ctx.user_id, side="blue", team_id=ctx.team_id, round_id=round_id
@@ -225,6 +238,19 @@ async def check_fix(
             round_id=round_id,
             commit=False,
         )
+        if bonus:
+            await team_service.add_score_event(
+                db,
+                ctx.drill_id,
+                kind="first_blood",
+                points=bonus,
+                reason=_bonus_reason(fix),
+                team_id=ctx.team_id,
+                user_id=ctx.user_id,
+                round_id=round_id,
+                commit=False,
+            )
+        await credit_player(db, ctx, points + bonus, "fix")
     await db.commit()
 
     return {
@@ -233,9 +259,48 @@ async def check_fix(
         "awarded": awarded,
         "already": already,
         "points_earned": points,
+        "first_blood_bonus": bonus,
         "detail": result.detail,
         "learned": learned,
     }
+
+
+def _bonus_reason(fix: DrillFix) -> str:
+    return f"First to fix {fix.fix_key}"
+
+
+async def _bonus_given(
+    db: AsyncSession, drill_id: int, round_id: int | None, team_id: int | None, fix: DrillFix
+) -> int:
+    """The first-team bonus this fix earned, to take back with the fix."""
+    total = await db.execute(
+        select(func.coalesce(func.sum(DrillScoreEvent.points), 0)).where(
+            DrillScoreEvent.drill_id == drill_id,
+            _eq(DrillScoreEvent.round_id, round_id),
+            _eq(DrillScoreEvent.team_id, team_id),
+            DrillScoreEvent.kind == "first_blood",
+            DrillScoreEvent.reason == _bonus_reason(fix),
+        )
+    )
+    return int(total.scalar_one())
+
+
+async def _fixed_by(db: AsyncSession, drill_id: int, fix_id: int) -> int | None:
+    """Who earned a fix in an exercise without teams."""
+    return (
+        await db.execute(
+            select(DrillFixCheck.user_id)
+            .where(
+                DrillFixCheck.drill_id == drill_id,
+                DrillFixCheck.fix_id == fix_id,
+                DrillFixCheck.team_id.is_(None),
+                DrillFixCheck.passed.is_(True),
+                DrillFixCheck.final.is_(False),
+            )
+            .order_by(DrillFixCheck.id)
+            .limit(1)
+        )
+    ).scalar_one_or_none()
 
 
 async def _awarded_pairs(
@@ -302,7 +367,8 @@ async def recheck_round(
             db, drill_id=drill_id, fix=fix, run_id=run_id, adapter=adapter
         )
         undone = result.ran and not result.passed
-        points = -fix.points if undone else 0
+        lost = fix.points + await _bonus_given(db, drill_id, round_id, team_id, fix) if undone else 0
+        points = -lost
         db.add(
             DrillFixCheck(
                 drill_id=drill_id,
@@ -321,14 +387,19 @@ async def recheck_round(
                 db,
                 drill_id,
                 kind="fix",
-                points=-fix.points,
+                points=points,
                 reason=f"{fix.fix_key} undone before round end",
                 team_id=team_id,
                 round_id=round_id,
                 created_by=SWEEP_ACTOR,
                 commit=False,
             )
-            reversed_.append((team_id, fix_id, -fix.points))
+            earner = await _fixed_by(db, drill_id, fix_id) if team_id is None else None
+            if earner is not None:
+                await submission_service.update_user_score(
+                    db, earner, drill_id, points, action="fix undone"
+                )
+            reversed_.append((team_id, fix_id, points))
     if commit:
         await db.commit()
     return reversed_

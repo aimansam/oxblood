@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import User
 from app.db.models_drill import DrillParticipant
+from app.services.blue_format import fixes_apply
 from app.services.nice import Position, nice
 from app.services.teams import SIDES, TeamError, list_teams, team_captain
 
@@ -47,10 +48,12 @@ async def set_positions(
     return row.positions
 
 
-def _wanted(side: str, players: int) -> dict[str, int]:
+def _wanted(side: str, players: int, fixing: bool) -> dict[str, int]:
     """How many players of a team of this size take each position."""
     if side == "red":
         return {"external_tester": (players + 1) // 2, "internal_tester": players // 2}
+    if not fixing:
+        return {"log_analyst": players}
     # From three players on the captain only leads.
     return {"log_analyst": 1 if players < 3 else players - 2, "responder": 1}
 
@@ -61,17 +64,21 @@ def plan(
     captain: int | None,
     chosen: Mapping[int, Sequence[str]],
     prefer: Mapping[int, str],
+    *,
+    fixing: bool = True,
 ) -> dict[int, list[str]]:
     """Positions for the members that have none on this side yet. What was chosen stays.
 
     ``prefer``: what a player should try next, from the exercises they played before.
+    ``fixing``: False when Blue has nothing to fix, so there is no work for a responder.
     """
     if not members:
         return {}
-    order = [p.id for p in nice().positions_of(side) if not p.captain]
+    wanted = _wanted(side, len(members), fixing)
+    order = [p.id for p in nice().positions_of(side) if not p.captain and p.id in wanted]
     if len(members) == 1:
         return {} if chosen.get(members[0]) else {members[0]: order}
-    left = _wanted(side, len(members))
+    left = wanted
     for taken in chosen.values():
         for position in taken:
             left[position] = left.get(position, 0) - 1
@@ -79,7 +86,7 @@ def plan(
     if side == "blue":
         if len(members) > 2:
             open_members = [m for m in open_members if m != captain]
-        elif captain is not None:
+        elif captain is not None and fixing:
             prefer = {**prefer, captain: "responder"}
     given: dict[int, list[str]] = {}
     for member in sorted(open_members, key=lambda m: m != captain):
@@ -101,7 +108,9 @@ async def fill_positions(
     """Give everyone in a team who has no position one. Returns how many players got something."""
     side_of = {p.id: p.side for p in nice().positions.values()}
     changed: set[int] = set()
-    for team in await list_teams(db, drill_id):
+    teams = await list_teams(db, drill_id)
+    fixing = fixes_apply(len(teams))
+    for team in teams:
         rows = {
             row.user_id: row
             for row in (
@@ -123,7 +132,8 @@ async def fill_positions(
                 uid: [p for p in row.positions or [] if side_of.get(p) == side]
                 for uid, row in rows.items()
             }
-            for uid, new in plan(side, list(rows), captain, chosen, prefer.get(side, {})).items():
+            given = plan(side, list(rows), captain, chosen, prefer.get(side, {}), fixing=fixing)
+            for uid, new in given.items():
                 rows[uid].positions = [*(rows[uid].positions or []), *new]
                 changed.add(uid)
     await db.commit()

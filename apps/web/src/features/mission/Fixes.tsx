@@ -89,7 +89,7 @@ function FixItem({ drillId, fix: f, live }: { drillId: number; fix: Fix; live: b
 
 function reply(result: CheckResult): string {
   if (!result.ran) return result.detail ?? 'The check could not be run. Try again.';
-  if (result.awarded) return `Fixed. +${result.points_earned} points.`;
+  if (result.awarded) return `Fixed. +${result.points_earned} points${result.first_blood_bonus ? ` (+${result.first_blood_bonus} first-team bonus)` : ''}.`;
   if (result.passed) return 'Still holding.';
   return result.detail ?? 'Not fixed yet.';
 }

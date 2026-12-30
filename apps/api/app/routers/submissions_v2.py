@@ -24,6 +24,7 @@ from app.routers.drills_v2.access import _is_operator, _player_side, _require_vi
 from app.services import blue_answers, blue_fixes, blue_report, blue_report_review, blue_timeline
 from app.services import competition_flags as comp_flags
 from app.services import teams as team_service
+from app.services.blue_format import blue_format
 from app.services.drill_service import get_drill, record_drill_event
 from app.services.exercise_clock import require_live
 from app.services.submission_service import (
@@ -387,6 +388,7 @@ async def list_questions(
         return []
     if ctx.side != "blue":
         return []
+    fmt = await blue_format(session, drill_id)
     out: list[QuestionOut] = []
     for question in questions:
         tries = await blue_answers._attempts(session, ctx, question.id)
@@ -397,7 +399,7 @@ async def list_questions(
                 key=question.question_key,
                 prompt=question.prompt,
                 field=question.field,
-                points=question.points,
+                points=fmt.worth(question.points),
                 tries_left=max(0, blue_answers.MAX_TRIES - len(tries)),
                 answered=correct is not None,
                 correct=correct is not None,
@@ -497,7 +499,7 @@ async def list_fixes(
         ctx = await blue_fixes.answer_context(session, drill_id, user.id, fallback_side=side)
     except comp_flags.CompetitionError:
         return []
-    if ctx.side != "blue":
+    if ctx.side != "blue" or not (await blue_format(session, drill_id)).fixes:
         return []
     is_open = blue_fixes.fixing_is_open(drill, ctx.round, now=datetime.now(UTC))
     status = await blue_fixes.team_fix_status(session, ctx)

@@ -6,7 +6,7 @@ answered during play (:mod:`app.services.blue_answers` makes it a no-op), so at 
 team of the round is given half its points. A question Red *did* reach is not settled: a team that
 missed it simply scored nothing.
 
-This only imports models, so both finish paths can call it without an import cycle: the referee's
+This imports no other service that scores, so both finish paths can call it without an import cycle: the referee's
 :func:`app.services.teams.finish_round` and the automatic end in
 :func:`app.services.drill_service._finish_running_round`. It adds ledger rows but does not commit;
 the caller's own commit persists them. It is idempotent: a second call on an already-settled round
@@ -26,6 +26,7 @@ from app.db.models_drill import (
     DrillRound,
     DrillScoreEvent,
 )
+from app.services.blue_format import blue_format
 
 log = logging.getLogger("app.services.blue_settlement")
 
@@ -81,6 +82,7 @@ async def settle_round(
         .all()
     )
 
+    fmt = await blue_format(db, drill_id)
     awarded: list[tuple[int, int, int]] = []
     for question in questions:
         reached = (
@@ -96,7 +98,7 @@ async def settle_round(
         ).scalar()
         if reached:
             continue  # Red got here; a team that missed the question earns nothing for it
-        half = question.points // 2
+        half = fmt.worth(question.points) // 2
         if half <= 0:
             continue
         for team_id in blue_team_ids:
