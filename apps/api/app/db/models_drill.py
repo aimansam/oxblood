@@ -563,6 +563,79 @@ class DrillFixCheck(Base):
     )
 
 
+class DrillService(Base):
+    """A bank service the server keeps watch on, copied onto the drill from the scenario.
+
+    ``check_kind`` picks how a user-like check confirms it works; ``check_params`` holds the test's
+    arguments (the target machine, a URL, or an account and its known password).
+    """
+
+    __tablename__ = "drill_services"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    drill_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("drills.id", ondelete="CASCADE"), nullable=False
+    )
+    service_key: Mapped[str] = mapped_column(String(64), nullable=False)
+    name: Mapped[str] = mapped_column(String(120), nullable=False)
+    check_kind: Mapped[str] = mapped_column(String(32), nullable=False)
+    check_params: Mapped[dict] = mapped_column(
+        JSON, nullable=False, default=dict, server_default=text("'{}'")
+    )
+    sort_order: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+    __table_args__ = (
+        UniqueConstraint("drill_id", "service_key", name="uq_drill_services"),
+        Index("ix_drill_services_drill", "drill_id"),
+    )
+
+
+class DrillServiceSample(Base):
+    """One minute's reading of the watched services in a round, for the uptime penalty.
+
+    The first sample of a round is the ``baseline``: services already down then are excluded for
+    the rest of the round. Each later minute in which a service that was up at the start is now down
+    costs Blue points (the loss rides on ``drill_score_events`` as kind ``service``). One sample per
+    ``(drill, round, minute)`` keeps the penalty to once a minute even if the job runs twice.
+    """
+
+    __tablename__ = "drill_service_samples"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    drill_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("drills.id", ondelete="CASCADE"), nullable=False
+    )
+    round_id: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("drill_rounds.id", ondelete="CASCADE")
+    )
+    # The minute bucket this sample is for: Unix time // 60.
+    minute: Mapped[int] = mapped_column(Integer, nullable=False)
+    checked_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    # True for the round-start reading, whose down set is excluded from the penalty.
+    baseline: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    # Service keys down this minute, and whether any of those count toward the penalty.
+    down: Mapped[list] = mapped_column(
+        JSON, nullable=False, default=list, server_default=text("'[]'")
+    )
+    any_down: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+
+    __table_args__ = (
+        Index(
+            "uq_drill_service_samples",
+            "drill_id",
+            "round_id",
+            "minute",
+            unique=True,
+            postgresql_nulls_not_distinct=True,
+        ),
+    )
+
+
 class DrillEvent(Base):
     """Unified per-drill exercise timeline.
 

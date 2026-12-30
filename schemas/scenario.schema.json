@@ -1277,6 +1277,34 @@
                   }
                 }
               }
+            },
+            "services": {
+              "description": "The bank services the server keeps watch on. Each minute any watched service is down costs Blue a few points, capped per round; a service already down when the round began does not count. Each check acts like a real user.",
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["id", "name", "check"],
+                "properties": {
+                  "id": { "type": "string", "pattern": "^[a-z][a-z0-9_-]{1,62}$" },
+                  "name": { "type": "string", "minLength": 2, "maxLength": 120 },
+                  "check": {
+                    "description": "How the server confirms the service works for a user. http_ok: a page returns 200. domain_signin: a staff account still signs in. file_readable: a staff account still reads the share. backup_pull: the backup account still pulls the module.",
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["kind", "target"],
+                    "properties": {
+                      "kind": { "type": "string", "enum": ["http_ok", "domain_signin", "file_readable", "backup_pull"] },
+                      "target": { "type": "string", "pattern": "^[a-z][a-z0-9_]{1,62}$" },
+                      "url": { "type": "string", "minLength": 1, "maxLength": 300 },
+                      "account": { "type": "string", "minLength": 1, "maxLength": 128 },
+                      "secret": { "type": "string", "minLength": 1, "maxLength": 128 },
+                      "share": { "type": "string", "minLength": 1, "maxLength": 128 },
+                      "module": { "type": "string", "minLength": 1, "maxLength": 128 }
+                    }
+                  }
+                }
+              }
             }
           }
         },

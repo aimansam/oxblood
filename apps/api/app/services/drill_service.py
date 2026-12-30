@@ -24,6 +24,7 @@ from app.db.models_drill import (
     DrillQuestion,
     DrillRound,
     DrillScenario,
+    DrillService,
     DrillStatus,
     DrillTeam,
 )
@@ -872,6 +873,44 @@ async def seed_drill_from_scenario(
         created_fixes += 1
         existing_fix_keys.add(key)
 
+    scenario_services = blue.get("services") or []
+    existing_service_keys = set(
+        (
+            await db.execute(
+                select(DrillService.service_key).where(DrillService.drill_id == drill.id)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    created_services = 0
+    service_sort = len(existing_service_keys)
+    for service in scenario_services:
+        if not isinstance(service, dict):
+            continue
+        key = str(service.get("id") or "").strip()
+        name = str(service.get("name") or "").strip()
+        check = service.get("check") or {}
+        check_kind = str(check.get("kind") or "").strip()
+        if not key or not name or not check_kind:
+            continue
+        if key in existing_service_keys:
+            continue
+        check_params = {k: v for k, v in check.items() if k != "kind"}
+        db.add(
+            DrillService(
+                drill_id=drill.id,
+                service_key=key,
+                name=_sanitize_text(name),
+                check_kind=check_kind,
+                check_params=check_params,
+                sort_order=service_sort,
+            )
+        )
+        service_sort += 1
+        created_services += 1
+        existing_service_keys.add(key)
+
     env = dict(drill.environment_config or {})
     if scenario_questions:
         env["blue_scoring"] = {
@@ -888,6 +927,7 @@ async def seed_drill_from_scenario(
         "flags": created_flags,
         "questions": created_questions,
         "fixes": created_fixes,
+        "services": created_services,
     }
     drill.environment_config = env
     await db.commit()
@@ -897,6 +937,7 @@ async def seed_drill_from_scenario(
         "flags": created_flags,
         "questions": created_questions,
         "fixes": created_fixes,
+        "services": created_services,
     }
 
 
