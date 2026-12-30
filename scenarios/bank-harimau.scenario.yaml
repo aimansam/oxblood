@@ -8,7 +8,7 @@ metadata:
     Bank Harimau web challenges, escapes the CMDI container via the Docker socket
     to read the host root flag, then pivots through a normal workstation into AD while
     Blue traces and contains the movement.
-  version: 13
+  version: 14
   difficulty: advanced
   duration_min: 120
   tags:

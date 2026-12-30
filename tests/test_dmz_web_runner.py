@@ -108,7 +108,7 @@ def test_scenarios_use_shared_dmz_web_template_and_dns() -> None:
         ("hospital-pantai-damai", "pantaidamai.lab"),
     ):
         scenario = _load(name)
-        assert scenario["metadata"]["version"] in (2, 13)
+        assert scenario["metadata"]["version"] in (2, 14)
         dmz = next(asset for asset in scenario["spec"]["assets"] if asset["role"] == "dmz_gateway")
         assert dmz["template"] == TEMPLATE
         assert scenario["spec"]["entry"]["red"]["dns"] == ["10.30.10.40"]
