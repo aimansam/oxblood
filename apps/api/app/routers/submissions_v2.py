@@ -8,6 +8,8 @@ and scores, and the standings of drills they are enrolled in; admins and leaders
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
+
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
@@ -15,10 +17,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.auth import Role, TokenData, current_token, require_role
 from app.db.models import User
-from app.db.models_drill import DrillFlag, DrillQuestion
+from app.db.models_drill import DrillFix, DrillFlag, DrillQuestion
 from app.db.session import get_session
 from app.routers.drills_v2.access import _is_operator, _player_side, _require_viewer
-from app.services import blue_answers
+from app.services import blue_answers, blue_fixes
 from app.services import competition_flags as comp_flags
 from app.services.drill_service import get_drill, record_drill_event
 from app.services.exercise_clock import require_live
@@ -401,6 +403,135 @@ async def list_questions(
             )
         )
     return out
+
+
+# ============================================================================
+# Blue fixes
+# ============================================================================
+
+
+class FixOut(BaseModel):
+    id: int
+    key: str
+    prompt: str
+    points: int
+    position: str | None = None
+    #: Has this team made the fix hold this round (the points are theirs).
+    passed: bool
+    #: The latest check's plain-words note (never a secret), or None if never checked.
+    detail: str | None = None
+    #: Is Blue allowed to run the checks yet (opens thirty minutes in, or when a referee opens it).
+    open: bool
+
+
+class OpenFixingOut(BaseModel):
+    opened_rounds: list[int] = []
+    opened_drill: bool = False
+
+
+def _fixing_adapter_and_run(drill):
+    """The adapter and provisioned run id to check a fix against the live range."""
+    from app.modules.drills.lifecycle import provision_run_id
+    from app.runners.runner import _default_adapter
+
+    return _default_adapter(), provision_run_id(drill)
+
+
+@router.post("/drills/{drill_id}/fixes/{fix_id}/check")
+async def check_fix(
+    drill_id: int,
+    fix_id: int,
+    session: AsyncSession = Depends(get_session),
+    token: TokenData = Depends(_any_role),
+):
+    """Run one Blue fix's check against the range. Scores it the first time it holds."""
+    drill = await get_drill(session, drill_id)
+    if drill is None:
+        raise HTTPException(status_code=404, detail="Drill not found")
+    await _require_viewer(session, drill_id, token)
+    await require_live(session, drill)
+    user = await _answering_user(session, token)
+    side = await _player_side(session, drill_id, token)
+    adapter, run_id = _fixing_adapter_and_run(drill)
+    try:
+        ctx = await blue_fixes.answer_context(session, drill_id, user.id, fallback_side=side)
+        return await blue_fixes.check_fix(
+            session, ctx, fix_id=fix_id, run_id=run_id, adapter=adapter
+        )
+    except comp_flags.CompetitionError as exc:
+        raise HTTPException(status_code=exc.status, detail=exc.detail) from exc
+
+
+@router.get("/drills/{drill_id}/fixes", response_model=list[FixOut])
+async def list_fixes(
+    drill_id: int,
+    session: AsyncSession = Depends(get_session),
+    token: TokenData = Depends(_any_role),
+):
+    """The drill's Blue fixes with this team's status and whether fixing is open.
+
+    A player who is not Blue in a running round sees an empty list.
+    """
+    drill = await get_drill(session, drill_id)
+    if drill is None:
+        raise HTTPException(status_code=404, detail="Drill not found")
+    await _require_viewer(session, drill_id, token)
+    fixes = list(
+        (
+            await session.execute(
+                select(DrillFix)
+                .where(DrillFix.drill_id == drill_id)
+                .order_by(DrillFix.sort_order, DrillFix.id)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    if not fixes:
+        return []
+    user = await _answering_user(session, token)
+    side = await _player_side(session, drill_id, token)
+    try:
+        ctx = await blue_fixes.answer_context(session, drill_id, user.id, fallback_side=side)
+    except comp_flags.CompetitionError:
+        return []
+    if ctx.side != "blue":
+        return []
+    is_open = blue_fixes.fixing_is_open(drill, ctx.round, now=datetime.now(UTC))
+    status = await blue_fixes.team_fix_status(session, ctx)
+    return [
+        FixOut(
+            id=fix.id,
+            key=fix.fix_key,
+            prompt=fix.prompt,
+            points=fix.points,
+            position=fix.position,
+            passed=bool(status.get(fix.id, {}).get("passed")),
+            detail=status.get(fix.id, {}).get("detail"),
+            open=is_open,
+        )
+        for fix in fixes
+    ]
+
+
+@router.post(
+    "/drills/{drill_id}/fixes/open",
+    response_model=OpenFixingOut,
+    dependencies=[Depends(_operator)],
+)
+async def open_fixing(
+    drill_id: int,
+    round_id: int | None = Query(None, description="Open only this round; omit for a roundless drill"),
+    session: AsyncSession = Depends(get_session),
+):
+    """Referee action: open Blue fixing now, before the usual thirty-minute mark."""
+    try:
+        cfg = await blue_fixes.open_fixing(session, drill_id, round_id=round_id)
+    except comp_flags.CompetitionError as exc:
+        raise HTTPException(status_code=exc.status, detail=exc.detail) from exc
+    return OpenFixingOut(
+        opened_rounds=cfg.get("opened_rounds", []), opened_drill=bool(cfg.get("opened_drill"))
+    )
 
 
 @router.get("/submissions")

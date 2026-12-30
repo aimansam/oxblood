@@ -19,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.models import User
 from app.db.models_drill import (
     Drill,
+    DrillFix,
     DrillFlag,
     DrillObjective,
     DrillParticipant,
@@ -193,6 +194,80 @@ async def record_question(
     return out
 
 
+async def record_fix(
+    db: AsyncSession,
+    fix: DrillFix,
+    *,
+    user_id: int,
+    side: str | None = None,
+    team_id: int | None = None,
+    round_id: int | None = None,
+) -> dict[str, Any] | None:
+    """Write who has a held fix to show, the way :func:`record_question` does for an answer.
+
+    The proof is a fix the team made hold rather than a question they answered; the credit rows
+    carry ``fix_id``. The player who ran the passing check is ticked as having worked on it (the
+    responder does the hands-on fixing). The caller commits.
+    """
+    if not nice().known(fix.nice):
+        return None
+    out: dict[str, Any] = {"skills": nice().labels(fix.nice)}
+    members, worked = [user_id], {user_id}
+    if team_id is not None:
+        team = await db.get(DrillTeam, team_id)
+        if team is None:
+            return None
+        members = await _active_member_ids(db, team)
+        # The one who confirmed the fix worked it; teammates are credited to the team.
+        worked = {user_id}
+        if len(members) > 1:
+            captain = await team_captain(db, team)
+            rows = await db.execute(
+                select(DrillParticipant.user_id, DrillParticipant.positions, User.sub)
+                .join(User, User.id == DrillParticipant.user_id)
+                .where(
+                    DrillParticipant.drill_id == fix.drill_id,
+                    DrillParticipant.user_id.in_(members),
+                )
+                .order_by(User.sub)
+            )
+            out["ask"] = {
+                "fix_id": fix.id,
+                "round_id": round_id,
+                "team_id": team_id,
+                "members": [
+                    {
+                        "user_id": uid,
+                        "name": name,
+                        "ticked": uid in worked
+                        or any(
+                            p.id == fix.position
+                            for p in position_service.held(stored, captain=uid == captain)
+                        ),
+                    }
+                    for uid, stored, name in rows
+                ],
+            }
+    await db.execute(
+        insert(DrillSkillCredit)
+        .values(
+            [
+                {
+                    "drill_id": fix.drill_id,
+                    "fix_id": fix.id,
+                    "round_id": round_id,
+                    "team_id": team_id,
+                    "user_id": uid,
+                    "worked": uid in worked,
+                }
+                for uid in members
+            ]
+        )
+        .on_conflict_do_nothing()
+    )
+    return out
+
+
 async def set_workers(
     db: AsyncSession,
     drill_id: int,
@@ -348,6 +423,17 @@ async def records(
     ).scalars():
         if nice().known(question.nice):
             questions[question.id] = question
+    # Blue fixes carry skills too: a held fix is proof like a captured flag or a right answer.
+    fixes: dict[int, DrillFix] = {}
+    for fix in (
+        await db.execute(
+            select(DrillFix)
+            .where(DrillFix.drill_id.in_(drills))
+            .order_by(DrillFix.sort_order, DrillFix.id)
+        )
+    ).scalars():
+        if nice().known(fix.nice):
+            fixes[fix.id] = fix
     rounds = {
         r.id: r
         for r in (
@@ -359,7 +445,7 @@ async def records(
     if user_ids is not None:
         wanted = wanted.where(DrillSkillCredit.user_id.in_(user_ids))
     for credit in (await db.execute(wanted.order_by(DrillSkillCredit.id))).scalars():
-        if credit.flag_id in flags or credit.question_id in questions:
+        if credit.flag_id in flags or credit.question_id in questions or credit.fix_id in fixes:
             credits.setdefault((credit.drill_id, credit.user_id), []).append(credit)
 
     out = []
@@ -373,6 +459,8 @@ async def records(
                 s = _flag_side(flags[c.flag_id])
             elif c.question_id in questions:
                 s = _side_of_nice(questions[c.question_id].nice)
+            elif c.fix_id in fixes:
+                s = _side_of_nice(fixes[c.fix_id].nice)
             else:
                 s = None
             if s:
@@ -390,6 +478,11 @@ async def records(
             for q in questions.values()
             if q.drill_id == drill.id and _side_of_nice(q.nice) in sides
         ]
+        mine_fixes = [
+            f
+            for f in fixes.values()
+            if f.drill_id == drill.id and _side_of_nice(f.nice) in sides
+        ]
         proofs: list[Proof] = []
         for c in own:
             round_number = rounds[c.round_id].number if c.round_id in rounds else None
@@ -402,6 +495,11 @@ async def records(
                 q = questions[qid]
                 proofs.append(
                     Proof(q.prompt, c.created_at, c.worked, nice().known(q.nice), round_number)
+                )
+            elif (fxid := c.fix_id) in fixes:
+                fx = fixes[fxid]
+                proofs.append(
+                    Proof(fx.prompt, c.created_at, c.worked, nice().known(fx.nice), round_number)
                 )
         out.append(
             Record(
@@ -417,7 +515,7 @@ async def records(
                 else [],
                 offered=_ordered(
                     code
-                    for task in (*mine, *mine_questions)
+                    for task in (*mine, *mine_questions, *mine_fixes)
                     for code in nice().known(task.nice)
                 ),
                 proofs=proofs,

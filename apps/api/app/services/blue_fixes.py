@@ -1,0 +1,234 @@
+"""Score a Blue team's fixes to the range.
+
+A Blue fix is work on the range, not a log to read: the defender disables a stolen account or
+closes a share, then presses "Check my fix". This module runs the fix's check
+(:mod:`app.services.blue_fixer`) against the live range and, the first time it holds, puts the
+points on the ledger (``drill_score_events`` with the new kind ``fix``) and writes the skill
+credit, exactly as a right answer does.
+
+Rules, from ``docs/blue-scoring-plan.md``:
+
+* Only the Blue side fixes; any Blue player may run the check (the hands-on work is the
+  Responder's, not a team vote like the questions).
+* Fixing opens thirty minutes into the round; a referee can open it earlier.
+* A fix scores once. Pressing check again after it holds changes nothing, and a check that
+  does not hold costs nothing. Every press is recorded in ``drill_fix_checks`` for the audit.
+* A check the server could not run (machine unreachable) is not recorded and costs nothing.
+
+The round-end re-check that reverses a fix undone before the round ends is built separately; it
+re-runs these same checks with the referee's adapter and writes a final ``drill_fix_checks`` row.
+"""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime, timedelta
+from typing import Any
+
+from sqlalchemy import ColumnElement, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.db.models_drill import Drill, DrillFix, DrillFixCheck
+from app.runners.adapter import ProxmoxAdapter
+from app.services import blue_fixer, skills
+from app.services import teams as team_service
+from app.services.blue_answers import AnswerContext, answer_context
+from app.services.competition_flags import CompetitionError
+
+__all__ = [
+    "AnswerContext",
+    "answer_context",
+    "check_fix",
+    "fixing_is_open",
+    "open_fixing",
+    "team_fix_status",
+]
+
+#: Fixing opens this long after the round starts, unless a referee opens it earlier.
+FIXING_OPENS_AFTER = timedelta(minutes=30)
+
+
+def _eq(column: ColumnElement, value: int | None) -> ColumnElement:
+    """A NULL-safe equality, so a round or team of ``None`` scopes correctly."""
+    return column.is_(None) if value is None else column == value
+
+
+def _opens_after(drill: Drill | None) -> timedelta:
+    """How long after the round start fixing opens, from blue_scoring config or the plan default."""
+    cfg = (drill.environment_config or {}).get("blue_scoring") if drill else None
+    minutes = cfg.get("fixing_opens_minutes") if isinstance(cfg, dict) else None
+    try:
+        return timedelta(minutes=int(minutes)) if minutes is not None else FIXING_OPENS_AFTER
+    except (TypeError, ValueError):
+        return FIXING_OPENS_AFTER
+
+
+def _referee_opened(drill: Drill | None, round_) -> bool:
+    """Whether a referee has opened fixing for this round (or the whole drill when roundless)."""
+    cfg = (drill.environment_config or {}).get("blue_fixing") if drill else None
+    cfg = cfg if isinstance(cfg, dict) else {}
+    if round_ is not None:
+        opened = set()
+        for r in cfg.get("opened_rounds") or []:
+            try:
+                opened.add(int(r))
+            except (TypeError, ValueError):
+                continue
+        return round_.id in opened
+    return bool(cfg.get("opened_drill"))
+
+
+def fixing_is_open(drill: Drill | None, round_, *, now: datetime) -> bool:
+    """Whether Blue may run the fix checks: a referee opened it, or the round is far enough in."""
+    if _referee_opened(drill, round_):
+        return True
+    start = round_.started_at if round_ is not None else (drill.actual_start_at if drill else None)
+    if start is None:
+        return False
+    if start.tzinfo is None:
+        start = start.replace(tzinfo=UTC)
+    return now >= start + _opens_after(drill)
+
+
+async def open_fixing(
+    db: AsyncSession, drill_id: int, *, round_id: int | None = None, commit: bool = True
+) -> dict[str, Any]:
+    """Referee action: open fixing now, for one round or (roundless) the whole drill."""
+    drill = await db.get(Drill, drill_id)
+    if drill is None:
+        raise CompetitionError(404, "Drill not found.")
+    env = dict(drill.environment_config or {})
+    cfg = dict(env.get("blue_fixing") or {})
+    if round_id is not None:
+        opened = {int(r) for r in (cfg.get("opened_rounds") or []) if str(r).lstrip("-").isdigit()}
+        opened.add(int(round_id))
+        cfg["opened_rounds"] = sorted(opened)
+    else:
+        cfg["opened_drill"] = True
+    env["blue_fixing"] = cfg
+    drill.environment_config = env
+    if commit:
+        await db.commit()
+    return cfg
+
+
+async def _passed_before(db: AsyncSession, ctx: AnswerContext, fix_id: int, round_id: int | None) -> bool:
+    """Whether this team already made this fix hold in this round, so the points are already theirs."""
+    row = (
+        await db.execute(
+            select(DrillFixCheck.id).where(
+                DrillFixCheck.drill_id == ctx.drill_id,
+                DrillFixCheck.fix_id == fix_id,
+                _eq(DrillFixCheck.round_id, round_id),
+                _eq(DrillFixCheck.team_id, ctx.team_id),
+                DrillFixCheck.passed.is_(True),
+            )
+        )
+    ).first()
+    return row is not None
+
+
+async def team_fix_status(db: AsyncSession, ctx: AnswerContext) -> dict[int, dict[str, Any]]:
+    """Per fix for this team in this round: whether it has ever held, and the latest check's note."""
+    round_id = ctx.round.id if ctx.round else None
+    rows = (
+        await db.execute(
+            select(DrillFixCheck)
+            .where(
+                DrillFixCheck.drill_id == ctx.drill_id,
+                _eq(DrillFixCheck.round_id, round_id),
+                _eq(DrillFixCheck.team_id, ctx.team_id),
+            )
+            .order_by(DrillFixCheck.id)
+        )
+    ).scalars().all()
+    out: dict[int, dict[str, Any]] = {}
+    for row in rows:
+        status = out.setdefault(row.fix_id, {"passed": False, "detail": None})
+        status["detail"] = row.detail  # ordered by id, so the latest note wins
+        if row.passed:
+            status["passed"] = True
+    return out
+
+
+async def check_fix(
+    db: AsyncSession,
+    ctx: AnswerContext,
+    *,
+    fix_id: int,
+    run_id: int | None,
+    adapter: ProxmoxAdapter,
+) -> dict[str, Any]:
+    """Run one fix's check on the range and, the first time it holds, score it for the team."""
+    now = datetime.now(UTC)
+    fix = await db.get(DrillFix, fix_id)
+    if fix is None or fix.drill_id != ctx.drill_id:
+        raise CompetitionError(404, "Fix not found in this exercise.")
+    if ctx.side != "blue":
+        raise CompetitionError(409, "Only the Blue side runs the fixes.")
+    drill = await db.get(Drill, ctx.drill_id)
+    if not fixing_is_open(drill, ctx.round, now=now):
+        raise CompetitionError(
+            409, "Fixing is not open yet. It opens thirty minutes into the round, or when a referee opens it."
+        )
+    round_id = ctx.round.id if ctx.round else None
+
+    result = await blue_fixer.run_fix_check(
+        db, drill_id=ctx.drill_id, fix=fix, run_id=run_id, adapter=adapter
+    )
+    if not result.ran:
+        # The check could not run: nothing recorded, nothing lost.
+        return {
+            "passed": False,
+            "ran": False,
+            "awarded": False,
+            "already": False,
+            "points_earned": 0,
+            "detail": result.detail,
+            "learned": None,
+        }
+
+    already = await _passed_before(db, ctx, fix_id, round_id)
+    awarded = result.passed and not already
+    points = fix.points if awarded else 0
+
+    db.add(
+        DrillFixCheck(
+            drill_id=ctx.drill_id,
+            fix_id=fix_id,
+            round_id=round_id,
+            team_id=ctx.team_id,
+            user_id=ctx.user_id,
+            passed=result.passed,
+            detail=result.detail[:1000] if result.detail else None,
+            points_earned=points,
+            final=False,
+        )
+    )
+
+    learned = None
+    if awarded:
+        learned = await skills.record_fix(
+            db, fix, user_id=ctx.user_id, side="blue", team_id=ctx.team_id, round_id=round_id
+        )
+        await team_service.add_score_event(
+            db,
+            ctx.drill_id,
+            kind="fix",
+            points=points,
+            reason=f"Fixed {fix.fix_key}",
+            team_id=ctx.team_id,
+            user_id=ctx.user_id,
+            round_id=round_id,
+            commit=False,
+        )
+    await db.commit()
+
+    return {
+        "passed": result.passed,
+        "ran": True,
+        "awarded": awarded,
+        "already": already,
+        "points_earned": points,
+        "detail": result.detail,
+        "learned": learned,
+    }

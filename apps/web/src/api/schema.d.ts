@@ -1894,6 +1894,68 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v2/drills/{drill_id}/fixes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Fixes
+         * @description The drill's Blue fixes with this team's status and whether fixing is open.
+         *
+         *     A player who is not Blue in a running round sees an empty list.
+         */
+        get: operations["list_fixes_api_v2_drills__drill_id__fixes_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/drills/{drill_id}/fixes/open": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Open Fixing
+         * @description Referee action: open Blue fixing now, before the usual thirty-minute mark.
+         */
+        post: operations["open_fixing_api_v2_drills__drill_id__fixes_open_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/drills/{drill_id}/fixes/{fix_id}/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check Fix
+         * @description Run one Blue fix's check against the range. Scores it the first time it holds.
+         */
+        post: operations["check_fix_api_v2_drills__drill_id__fixes__fix_id__check_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v2/drills/{drill_id}/flags": {
         parameters: {
             query?: never;
@@ -3644,6 +3706,25 @@ export interface components {
             /** Conflicts */
             conflicts: string[];
         };
+        /** FixOut */
+        FixOut: {
+            /** Detail */
+            detail?: string | null;
+            /** Id */
+            id: number;
+            /** Key */
+            key: string;
+            /** Open */
+            open: boolean;
+            /** Passed */
+            passed: boolean;
+            /** Points */
+            points: number;
+            /** Position */
+            position?: string | null;
+            /** Prompt */
+            prompt: string;
+        };
         /** FlagCreate */
         FlagCreate: {
             /**
@@ -4054,6 +4135,19 @@ export interface components {
         ObjectiveStatusUpdate: {
             /** Status */
             status: string;
+        };
+        /** OpenFixingOut */
+        OpenFixingOut: {
+            /**
+             * Opened Drill
+             * @default false
+             */
+            opened_drill: boolean;
+            /**
+             * Opened Rounds
+             * @default []
+             */
+            opened_rounds: number[];
         };
         /**
          * OrphanCandidate
@@ -8743,6 +8837,109 @@ export interface operations {
             };
             path: {
                 drill_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_fixes_api_v2_drills__drill_id__fixes_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Oxblood-Token"?: string | null;
+            };
+            path: {
+                drill_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FixOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    open_fixing_api_v2_drills__drill_id__fixes_open_post: {
+        parameters: {
+            query?: {
+                /** @description Open only this round; omit for a roundless drill */
+                round_id?: number | null;
+            };
+            header?: {
+                "X-Oxblood-Token"?: string | null;
+            };
+            path: {
+                drill_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OpenFixingOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    check_fix_api_v2_drills__drill_id__fixes__fix_id__check_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Oxblood-Token"?: string | null;
+            };
+            path: {
+                drill_id: number;
+                fix_id: number;
             };
             cookie?: never;
         };

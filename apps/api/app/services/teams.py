@@ -39,7 +39,7 @@ MAX_TEAM_NAME = 40
 SIDES = ("red", "blue")
 # What a referee records by hand, and may undo. Other points come from the submission flow.
 MANUAL_KINDS = {"award", "penalty", "report", "detection"}
-KINDS = {"flag", "answer", "first_blood", "objective", "undo"} | MANUAL_KINDS
+KINDS = {"flag", "answer", "fix", "first_blood", "objective", "undo"} | MANUAL_KINDS
 #: More than any exercise needs, and far from what a total can hold.
 MAX_POINTS = 10_000
 

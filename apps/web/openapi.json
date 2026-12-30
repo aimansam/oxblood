@@ -1327,6 +1327,66 @@
         "title": "ExpectedBridgesResponse",
         "type": "object"
       },
+      "FixOut": {
+        "properties": {
+          "detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Detail"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "open": {
+            "title": "Open",
+            "type": "boolean"
+          },
+          "passed": {
+            "title": "Passed",
+            "type": "boolean"
+          },
+          "points": {
+            "title": "Points",
+            "type": "integer"
+          },
+          "position": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Position"
+          },
+          "prompt": {
+            "title": "Prompt",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "key",
+          "prompt",
+          "points",
+          "passed",
+          "open"
+        ],
+        "title": "FixOut",
+        "type": "object"
+      },
       "FlagCreate": {
         "properties": {
           "decay_window_seconds": {
@@ -2541,6 +2601,25 @@
           "status"
         ],
         "title": "ObjectiveStatusUpdate",
+        "type": "object"
+      },
+      "OpenFixingOut": {
+        "properties": {
+          "opened_drill": {
+            "default": false,
+            "title": "Opened Drill",
+            "type": "boolean"
+          },
+          "opened_rounds": {
+            "default": [],
+            "items": {
+              "type": "integer"
+            },
+            "title": "Opened Rounds",
+            "type": "array"
+          }
+        },
+        "title": "OpenFixingOut",
         "type": "object"
       },
       "OrphanCandidate": {
@@ -12348,6 +12427,212 @@
           }
         },
         "summary": "Get Drill First Bloods Endpoint",
+        "tags": [
+          "Submissions & Scoring v2"
+        ]
+      }
+    },
+    "/api/v2/drills/{drill_id}/fixes": {
+      "get": {
+        "description": "The drill's Blue fixes with this team's status and whether fixing is open.\n\nA player who is not Blue in a running round sees an empty list.",
+        "operationId": "list_fixes_api_v2_drills__drill_id__fixes_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "drill_id",
+            "required": true,
+            "schema": {
+              "title": "Drill Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Oxblood-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Oxblood-Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/FixOut"
+                  },
+                  "title": "Response List Fixes Api V2 Drills  Drill Id  Fixes Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Fixes",
+        "tags": [
+          "Submissions & Scoring v2"
+        ]
+      }
+    },
+    "/api/v2/drills/{drill_id}/fixes/open": {
+      "post": {
+        "description": "Referee action: open Blue fixing now, before the usual thirty-minute mark.",
+        "operationId": "open_fixing_api_v2_drills__drill_id__fixes_open_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "drill_id",
+            "required": true,
+            "schema": {
+              "title": "Drill Id",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Open only this round; omit for a roundless drill",
+            "in": "query",
+            "name": "round_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Open only this round; omit for a roundless drill",
+              "title": "Round Id"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Oxblood-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Oxblood-Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpenFixingOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Open Fixing",
+        "tags": [
+          "Submissions & Scoring v2"
+        ]
+      }
+    },
+    "/api/v2/drills/{drill_id}/fixes/{fix_id}/check": {
+      "post": {
+        "description": "Run one Blue fix's check against the range. Scores it the first time it holds.",
+        "operationId": "check_fix_api_v2_drills__drill_id__fixes__fix_id__check_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "drill_id",
+            "required": true,
+            "schema": {
+              "title": "Drill Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "fix_id",
+            "required": true,
+            "schema": {
+              "title": "Fix Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Oxblood-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Oxblood-Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Check Fix",
         "tags": [
           "Submissions & Scoring v2"
         ]
