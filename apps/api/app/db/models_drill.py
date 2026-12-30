@@ -311,12 +311,15 @@ class DrillSkillCredit(Base):
     drill_id: Mapped[int] = mapped_column(
         Integer, ForeignKey("drills.id", ondelete="CASCADE"), nullable=False
     )
-    # Exactly one of flag_id / question_id is set (a red flag, or a blue question).
+    # Exactly one of flag_id / question_id / fix_id is set: a red flag, a blue question, or a blue fix.
     flag_id: Mapped[int | None] = mapped_column(
         Integer, ForeignKey("drill_flags.id", ondelete="CASCADE")
     )
     question_id: Mapped[int | None] = mapped_column(
         Integer, ForeignKey("drill_questions.id", ondelete="CASCADE")
+    )
+    fix_id: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("drill_fixes.id", ondelete="CASCADE")
     )
     round_id: Mapped[int | None] = mapped_column(
         Integer, ForeignKey("drill_rounds.id", ondelete="CASCADE")
@@ -357,8 +360,18 @@ class DrillSkillCredit(Base):
             postgresql_nulls_not_distinct=True,
             postgresql_where=text("question_id IS NOT NULL"),
         ),
+        Index(
+            "uq_drill_skill_credits_fix",
+            "fix_id",
+            "round_id",
+            "user_id",
+            unique=True,
+            postgresql_nulls_not_distinct=True,
+            postgresql_where=text("fix_id IS NOT NULL"),
+        ),
         CheckConstraint(
-            "(flag_id IS NULL) <> (question_id IS NULL)",
+            "(flag_id IS NOT NULL)::int + (question_id IS NOT NULL)::int "
+            "+ (fix_id IS NOT NULL)::int = 1",
             name="ck_drill_skill_credits_one_target",
         ),
     )
@@ -472,6 +485,81 @@ class DrillQuestionAnswer(Base):
 
     __table_args__ = (
         Index("ix_drill_question_answers_q", "drill_id", "round_id", "question_id", "team_id"),
+    )
+
+
+class DrillFix(Base):
+    """A scenario Blue fix, copied onto the drill so a later scenario edit leaves old results alone.
+
+    ``check_kind`` picks how the server tests the fix; ``check_params`` holds the test's arguments
+    (the target machine, the account and the known password, the share or backup module).
+    """
+
+    __tablename__ = "drill_fixes"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    drill_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("drills.id", ondelete="CASCADE"), nullable=False
+    )
+    fix_key: Mapped[str] = mapped_column(String(64), nullable=False)
+    prompt: Mapped[str] = mapped_column(Text, nullable=False)
+    check_kind: Mapped[str] = mapped_column(String(32), nullable=False)
+    check_params: Mapped[dict] = mapped_column(
+        JSON, nullable=False, default=dict, server_default=text("'{}'")
+    )
+    points: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    position: Mapped[str | None] = mapped_column(String(24))
+    nice: Mapped[list] = mapped_column(
+        JSON, nullable=False, default=list, server_default=text("'[]'")
+    )
+    sort_order: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+    __table_args__ = (
+        UniqueConstraint("drill_id", "fix_key", name="uq_drill_fixes"),
+        Index("ix_drill_fixes_drill", "drill_id"),
+    )
+
+
+class DrillFixCheck(Base):
+    """One run of "Check my fix": did the test pass, and what the team earned at that moment.
+
+    The round-end re-check writes another row; a fix undone before the round ends then fails and
+    loses its points. The latest row per (drill, round, team, fix) is the current state.
+    """
+
+    __tablename__ = "drill_fix_checks"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    drill_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("drills.id", ondelete="CASCADE"), nullable=False
+    )
+    fix_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("drill_fixes.id", ondelete="CASCADE"), nullable=False
+    )
+    round_id: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("drill_rounds.id", ondelete="SET NULL")
+    )
+    team_id: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("drill_teams.id", ondelete="SET NULL")
+    )
+    user_id: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("users.id", ondelete="SET NULL")
+    )
+    passed: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    # What the server saw, for the player and the audit (never a secret).
+    detail: Mapped[str | None] = mapped_column(Text)
+    points_earned: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    # True when the round-end sweep ran this check, not a player.
+    final: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+    __table_args__ = (
+        Index("ix_drill_fix_checks_q", "drill_id", "round_id", "fix_id", "team_id"),
     )
 
 

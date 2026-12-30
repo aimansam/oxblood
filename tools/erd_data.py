@@ -96,6 +96,8 @@ GROUPS: tuple[Group, ...] = (
             "drill_questions": (3, 1),
             "drill_question_observations": (4, 1),
             "drill_question_answers": (4, 2),
+            "drill_fixes": (4, 0),
+            "drill_fix_checks": (4, 3),
         },
         stubs={"submissions": (1, 3)},
         quiet=("users",),
