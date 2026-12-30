@@ -13,6 +13,7 @@ from typing import Any
 
 from sqlalchemy import ColumnElement, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import InstrumentedAttribute
 
 from app.db.models_drill import Drill, DrillReport, DrillRound, DrillScoreEvent, DrillTeam
 from app.services import skills, submission_service
@@ -25,7 +26,7 @@ MARK_ACTOR = "system:report-marking"
 ALLOWED_SCORES = {0, 10, 20}
 
 
-def _eq(column: ColumnElement, value: int | None) -> ColumnElement:
+def _eq(column: InstrumentedAttribute[int | None], value: int | None) -> ColumnElement[bool]:
     return column.is_(None) if value is None else column == value
 
 
@@ -49,7 +50,9 @@ async def list_reports(db: AsyncSession, drill_id: int) -> list[dict[str, Any]]:
                 "round": round_.name if round_ else None,
                 "status": report.status,
                 "can_mark": report.status != "draft" or writing_is_over(drill, round_),
-                "parts": [{"key": key, "title": title, "help": help_} for key, title, help_ in PARTS],
+                "parts": [
+                    {"key": key, "title": title, "help": help_} for key, title, help_ in PARTS
+                ],
                 "answers": {key: report.answers.get(key, "") for key in PART_KEYS},
                 "marks": report.marks,
                 "points": report.points,

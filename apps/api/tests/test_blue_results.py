@@ -43,16 +43,26 @@ def make(*, status=DrillStatus.ACTIVE, teams=2, started_ago=5, env=None, blue=Tr
             if not blue:
                 spec["spec"].pop("blue")
             scenario = Scenario(
-                name="bank-harimau", title="Bank", version=1, difficulty="advanced",
-                duration_min=60, tags=[], authors=[], spec=spec,
+                name="bank-harimau",
+                title="Bank",
+                version=1,
+                difficulty="advanced",
+                duration_min=60,
+                tags=[],
+                authors=[],
+                spec=spec,
             )
             db.add(scenario)
             await db.flush()
             start = datetime.now(UTC) - timedelta(minutes=started_ago)
             live = status != DrillStatus.SCHEDULED
             drill = Drill(
-                title="Blue", max_participants=20, status=status, scenario_id=scenario.id,
-                actual_start_at=start if live else None, environment_config=env or {},
+                title="Blue",
+                max_participants=20,
+                status=status,
+                scenario_id=scenario.id,
+                actual_start_at=start if live else None,
+                environment_config=env or {},
             )
             db.add(drill)
             await db.flush()
@@ -67,7 +77,9 @@ def make(*, status=DrillStatus.ACTIVE, teams=2, started_ago=5, env=None, blue=Tr
                 for n in (1, 2):
                     db.add(
                         DrillRound(
-                            drill_id=drill.id, number=n, name=f"Round {n}",
+                            drill_id=drill.id,
+                            number=n,
+                            name=f"Round {n}",
                             status="active" if n == 1 and live else "pending",
                             started_at=start if n == 1 and live else None,
                             assignments={
@@ -139,10 +151,15 @@ def test_nothing_opens_between_rounds_or_where_nothing_is_fixed(client):
     assert client.post(f"/api/v2/drills/{drill}/fixes/open", headers=auth()).status_code == 409
 
 
-@pytest.mark.parametrize("kwargs", [{"teams": 4}, {"blue": False}, {"status": DrillStatus.SCHEDULED}])
+@pytest.mark.parametrize(
+    "kwargs", [{"teams": 4}, {"blue": False}, {"status": DrillStatus.SCHEDULED}]
+)
 def test_the_control_is_hidden_where_it_means_nothing(client, kwargs):
     drill = make(**kwargs)
-    assert client.get(f"/api/v2/drills/{drill}/fixes/opening", headers=auth()).json()["applies"] is False
+    assert (
+        client.get(f"/api/v2/drills/{drill}/fixes/opening", headers=auth()).json()["applies"]
+        is False
+    )
 
 
 def test_the_report_shows_each_blue_round(client):
@@ -151,11 +168,21 @@ def test_the_report_shows_each_blue_round(client):
     async def play() -> list[str]:
         async with get_sessionmaker()() as db:
             blue = (await db.execute(select(DrillTeam).order_by(DrillTeam.id))).scalars().first()
-            round_ = (await db.execute(select(DrillRound).where(DrillRound.number == 1))).scalar_one()
+            round_ = (
+                await db.execute(select(DrillRound).where(DrillRound.number == 1))
+            ).scalar_one()
             questions = (
-                await db.execute(select(DrillQuestion).order_by(DrillQuestion.sort_order, DrillQuestion.id))
-            ).scalars().all()
-            fixes = (await db.execute(select(DrillFix).order_by(DrillFix.sort_order))).scalars().all()
+                (
+                    await db.execute(
+                        select(DrillQuestion).order_by(DrillQuestion.sort_order, DrillQuestion.id)
+                    )
+                )
+                .scalars()
+                .all()
+            )
+            fixes = (
+                (await db.execute(select(DrillFix).order_by(DrillFix.sort_order))).scalars().all()
+            )
             ana = User(sub="ana", password_hash="x", role="blue")
             db.add(ana)
             await db.flush()
@@ -164,28 +191,43 @@ def test_the_report_shows_each_blue_round(client):
             for q in questions[:3]:
                 db.add(
                     DrillQuestionObservation(
-                        drill_id=drill, round_id=round_.id, question_id=q.id,
-                        observed_value="x", observed_at=datetime.now(UTC),
+                        drill_id=drill,
+                        round_id=round_.id,
+                        question_id=q.id,
+                        observed_value="x",
+                        observed_at=datetime.now(UTC),
                     )
                 )
             for n, (q, text, right) in enumerate(
-                [(questions[0], "no", False), (questions[0], "x", True), (questions[1], "bad", False)]
+                [
+                    (questions[0], "no", False),
+                    (questions[0], "x", True),
+                    (questions[1], "bad", False),
+                ]
             ):
                 db.add(
                     DrillQuestionAnswer(
-                        **here, question_id=q.id, user_id=ana.id, answer_text=text,
-                        is_correct=right, points_earned=0, attempt_number=n + 1,
+                        **here,
+                        question_id=q.id,
+                        user_id=ana.id,
+                        answer_text=text,
+                        is_correct=right,
+                        points_earned=0,
+                        attempt_number=n + 1,
                     )
                 )
             for fix, passed, final in [
-                (fixes[0], True, False), (fixes[0], True, True),
-                (fixes[1], True, False), (fixes[1], False, True),
+                (fixes[0], True, False),
+                (fixes[0], True, True),
+                (fixes[1], True, False),
+                (fixes[1], False, True),
                 (fixes[2], False, False),
             ]:
                 db.add(DrillFixCheck(**here, fix_id=fix.id, passed=passed, final=final))
             db.add(
                 DrillReport(
-                    **here, status="marked",
+                    **here,
+                    status="marked",
                     marks={"what_happened": {"score": 20, "reason": "Clear"}},
                 )
             )

@@ -57,6 +57,7 @@ def _rc(stdout: str, label: str) -> int | None:
 
 # --- http_ok -------------------------------------------------------------------------
 
+
 def _build_http(params: dict) -> tuple[bool, str] | None:
     url = str(params.get("url") or "").strip()
     if not url:
@@ -79,6 +80,7 @@ def _parse_http(stdout: str) -> ServiceCheckResult:
 
 
 # --- domain_signin -------------------------------------------------------------------
+
 
 def _build_signin(params: dict) -> tuple[bool, str] | None:
     account = str(params.get("account") or "").strip()
@@ -108,6 +110,7 @@ def _parse_signin(stdout: str) -> ServiceCheckResult:
 
 # --- file_readable -------------------------------------------------------------------
 
+
 def _build_file(params: dict) -> tuple[bool, str] | None:
     share = str(params.get("share") or "").strip()
     account = str(params.get("account") or "").strip()
@@ -116,10 +119,7 @@ def _build_file(params: dict) -> tuple[bool, str] | None:
         return None
     unc = _sh(f"//localhost/{share}")
     cred = _sh(f"{account}%{secret}")
-    script = (
-        f"S=$(smbclient '{unc}' -U '{cred}' -c 'ls' >/dev/null 2>&1; echo $?); "
-        'echo "SMB=$S"'
-    )
+    script = f"S=$(smbclient '{unc}' -U '{cred}' -c 'ls' >/dev/null 2>&1; echo $?); echo \"SMB=$S\""
     return False, script
 
 
@@ -133,6 +133,7 @@ def _parse_file(stdout: str) -> ServiceCheckResult:
 
 
 # --- backup_pull ---------------------------------------------------------------------
+
 
 def _build_backup(params: dict) -> tuple[bool, str] | None:
     module = str(params.get("module") or "").strip()
@@ -194,8 +195,10 @@ async def run_service_check(
     target = str(params.get("target") or "").strip()
     assets = await _assets_by_role(db, run_id)
     asset = assets.get(target)
-    if asset is None:
-        return ServiceCheckResult(False, "The machine for this service is not reachable.", ran=False)
+    if asset is None or asset.pve_vmid is None or not asset.pve_node:
+        return ServiceCheckResult(
+            False, "The machine for this service is not reachable.", ran=False
+        )
     built = builder(params)
     if built is None:
         return ServiceCheckResult(False, "This service is missing information to check.", ran=False)
@@ -206,7 +209,10 @@ async def run_service_check(
         )
     except Exception as exc:  # a read failure must not count the service as down
         log.warning(
-            "blue_services.check_failed service=%s drill=%s err=%s", service.service_key, drill_id, exc
+            "blue_services.check_failed service=%s drill=%s err=%s",
+            service.service_key,
+            drill_id,
+            exc,
         )
         return ServiceCheckResult(False, "The check could not run.", ran=False)
     return parser(result.stdout)

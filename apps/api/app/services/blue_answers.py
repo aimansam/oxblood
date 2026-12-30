@@ -26,6 +26,7 @@ from typing import Any
 
 from sqlalchemy import ColumnElement, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import InstrumentedAttribute
 
 from app.db.models_drill import (
     Drill,
@@ -158,9 +159,10 @@ def decay_factor(
 
 def _scoring_config(drill: Drill | None) -> tuple[int, int, int]:
     """(tolerance, full, half) seconds from the drill's stored blue_scoring, with plan defaults."""
-    cfg = (drill.environment_config or {}).get("blue_scoring") if drill else None
-    cfg = cfg if isinstance(cfg, dict) else {}
-    decay = cfg.get("decay") if isinstance(cfg.get("decay"), dict) else {}
+    stored = (drill.environment_config or {}).get("blue_scoring") if drill else None
+    cfg: dict[str, Any] = stored if isinstance(stored, dict) else {}
+    stored = cfg.get("decay")
+    decay: dict[str, Any] = stored if isinstance(stored, dict) else {}
     return (
         int(cfg.get("time_tolerance_seconds", DEFAULT_TOLERANCE_SECONDS)),
         int(decay.get("full_seconds", DEFAULT_FULL_SECONDS)),
@@ -179,7 +181,7 @@ async def credit_player(db: AsyncSession, ctx: AnswerContext, points: int, actio
 # --- the answer flow -----------------------------------------------------------------------
 
 
-def _eq(column: ColumnElement, value: int | None) -> ColumnElement:
+def _eq(column: InstrumentedAttribute[int | None], value: int | None) -> ColumnElement[bool]:
     """A NULL-safe equality, so a round or team of ``None`` scopes correctly."""
     return column.is_(None) if value is None else column == value
 
@@ -249,9 +251,7 @@ async def submit_answer(
 
     drill = await db.get(Drill, ctx.drill_id)
     tolerance, full_seconds, half_seconds = _scoring_config(drill)
-    is_correct = answer_matches(
-        question, observation, answer_text, tolerance_seconds=tolerance
-    )
+    is_correct = answer_matches(question, observation, answer_text, tolerance_seconds=tolerance)
     points = 0
     factor = 1.0
     if is_correct:

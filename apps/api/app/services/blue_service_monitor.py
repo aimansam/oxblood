@@ -20,6 +20,7 @@ from datetime import UTC, datetime
 
 from sqlalchemy import ColumnElement, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import InstrumentedAttribute
 
 from app.db.models_drill import (
     Drill,
@@ -42,7 +43,7 @@ DEFAULT_PENALTY_PER_MINUTE = 5
 DEFAULT_ROUND_CAP = 200  # equal to all the fixes, so switching services off never pays
 
 
-def _eq(column: ColumnElement, value: int | None) -> ColumnElement:
+def _eq(column: InstrumentedAttribute[int | None], value: int | None) -> ColumnElement[bool]:
     """A NULL-safe equality, so a round or team of ``None`` scopes correctly."""
     return column.is_(None) if value is None else column == value
 
@@ -76,7 +77,9 @@ def _blue_team_ids(round_: DrillRound | None) -> list[int | None]:
     return out
 
 
-async def _already_charged(db: AsyncSession, drill_id: int, round_id: int | None, team_id: int | None, cap: int) -> int:
+async def _already_charged(
+    db: AsyncSession, drill_id: int, round_id: int | None, team_id: int | None, cap: int
+) -> int:
     """How much of the round cap is still chargeable to this team (0 when the cap is reached)."""
     total = (
         await db.execute(
@@ -144,7 +147,6 @@ async def check_round_services(
             )
         )
     ).scalar_one_or_none()
-    is_baseline = baseline is None
 
     down_now: list[str] = []
     for service in services:
@@ -154,11 +156,15 @@ async def check_round_services(
         if result.ran and not result.up:
             down_now.append(service.service_key)
 
-    if is_baseline:
+    if baseline is None:
         db.add(
             DrillServiceSample(
-                drill_id=drill_id, round_id=round_id, minute=minute,
-                baseline=True, down=down_now, any_down=False,
+                drill_id=drill_id,
+                round_id=round_id,
+                minute=minute,
+                baseline=True,
+                down=down_now,
+                any_down=False,
             )
         )
         if commit:
@@ -170,8 +176,12 @@ async def check_round_services(
     any_down = bool(counted)
     db.add(
         DrillServiceSample(
-            drill_id=drill_id, round_id=round_id, minute=minute,
-            baseline=False, down=down_now, any_down=any_down,
+            drill_id=drill_id,
+            round_id=round_id,
+            minute=minute,
+            baseline=False,
+            down=down_now,
+            any_down=any_down,
         )
     )
 

@@ -562,7 +562,10 @@ def test_create_drill_seeds_blue_questions_from_scenario(sessionmaker):
                 .all()
             )
             assert [q.question_key for q in questions] == ["q1-entry-host", "q4-dc-signin"]
-            assert questions[0].field == "source_ip" and questions[0].accept == ["10.30.40.40", "dmz01"]
+            assert questions[0].field == "source_ip" and questions[0].accept == [
+                "10.30.40.40",
+                "dmz01",
+            ]
             assert questions[0].points == 20 and questions[0].position == "log_analyst"
             assert questions[0].nice == ["T1347", "S0838"]
             assert questions[1].field == "time" and questions[1].points == 40

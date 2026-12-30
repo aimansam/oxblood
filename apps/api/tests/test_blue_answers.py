@@ -40,8 +40,15 @@ def _obs(*, value=None, at=None):
 
 def _q(field, *, accept=None, points=20):
     return DrillQuestion(
-        id=1, drill_id=1, question_key="q", prompt="?", source="dc01_security_log",
-        event="first_internal_logon", field=field, accept=accept or [], points=points,
+        id=1,
+        drill_id=1,
+        question_key="q",
+        prompt="?",
+        source="dc01_security_log",
+        event="first_internal_logon",
+        field=field,
+        accept=accept or [],
+        points=points,
     )
 
 
@@ -115,20 +122,46 @@ async def _world(db, *, blue_members=1):
     return drill.id, round_.id, blue.id, users
 
 
-async def _question(db, drill_id, round_id, *, field, accept=None, points=20, value=None, at=None,
-                    nice=None, observe=True, key="q1", event="first_internal_logon"):
+async def _question(
+    db,
+    drill_id,
+    round_id,
+    *,
+    field,
+    accept=None,
+    points=20,
+    value=None,
+    at=None,
+    nice=None,
+    observe=True,
+    key="q1",
+    event="first_internal_logon",
+):
     q = DrillQuestion(
-        drill_id=drill_id, question_key=key, prompt="?", source="dc01_security_log",
-        event=event, field=field, accept=accept or [], points=points, nice=nice or [],
+        drill_id=drill_id,
+        question_key=key,
+        prompt="?",
+        source="dc01_security_log",
+        event=event,
+        field=field,
+        accept=accept or [],
+        points=points,
+        nice=nice or [],
         position="log_analyst",
     )
     db.add(q)
     await db.flush()
     if observe:
-        db.add(DrillQuestionObservation(
-            drill_id=drill_id, question_id=q.id, round_id=round_id,
-            observed_value=value, observed_at=at, evidence="proof line",
-        ))
+        db.add(
+            DrillQuestionObservation(
+                drill_id=drill_id,
+                question_id=q.id,
+                round_id=round_id,
+                observed_value=value,
+                observed_at=at,
+                evidence="proof line",
+            )
+        )
     await db.commit()
     return q.id
 
@@ -138,18 +171,33 @@ def test_a_right_text_answer_scores_with_first_blood_and_a_skill_credit(maker):
         async with maker() as db:
             drill_id, round_id, blue_id, users = await _world(db)
             qid = await _question(
-                db, drill_id, round_id, field="source_ip",
-                accept=["DMZ01", "10.30.40.40"], points=20, value="10.30.40.40", nice=["S0866"],
+                db,
+                drill_id,
+                round_id,
+                field="source_ip",
+                accept=["DMZ01", "10.30.40.40"],
+                points=20,
+                value="10.30.40.40",
+                nice=["S0866"],
             )
             ctx = await ans.answer_context(db, drill_id, users["blue1"], fallback_side="blue")
             result = await ans.submit_answer(db, ctx, question_id=qid, answer_text="dmz01")
-            total = (await db.execute(
-                select(func.coalesce(func.sum(DrillScoreEvent.points), 0))
-                .where(DrillScoreEvent.drill_id == drill_id, DrillScoreEvent.team_id == blue_id)
-            )).scalar()
-            credit = (await db.execute(
-                select(DrillSkillCredit).where(DrillSkillCredit.question_id == qid)
-            )).scalars().all()
+            total = (
+                await db.execute(
+                    select(func.coalesce(func.sum(DrillScoreEvent.points), 0)).where(
+                        DrillScoreEvent.drill_id == drill_id, DrillScoreEvent.team_id == blue_id
+                    )
+                )
+            ).scalar()
+            credit = (
+                (
+                    await db.execute(
+                        select(DrillSkillCredit).where(DrillSkillCredit.question_id == qid)
+                    )
+                )
+                .scalars()
+                .all()
+            )
             return result, total, credit, qid
 
     result, total, credit, qid = run(go())
@@ -166,7 +214,13 @@ def test_a_time_answer_within_a_minute_scores_full_when_fresh(maker):
             drill_id, round_id, _blue, users = await _world(db)
             at = datetime.now(UTC).replace(microsecond=0)
             qid = await _question(
-                db, drill_id, round_id, field="time", points=40, at=at, key="q4",
+                db,
+                drill_id,
+                round_id,
+                field="time",
+                points=40,
+                at=at,
+                key="q4",
             )
             ctx = await ans.answer_context(db, drill_id, users["blue1"], fallback_side="blue")
             stamp = (at + timedelta(seconds=30)).strftime("%H:%M:%S")
@@ -181,7 +235,11 @@ def test_a_wrong_answer_spends_a_try_and_the_fourth_is_refused(maker):
         async with maker() as db:
             drill_id, round_id, _blue, users = await _world(db)
             qid = await _question(
-                db, drill_id, round_id, field="source_ip", value="10.30.40.40",
+                db,
+                drill_id,
+                round_id,
+                field="source_ip",
+                value="10.30.40.40",
             )
             ctx = await ans.answer_context(db, drill_id, users["blue1"], fallback_side="blue")
             lefts = []
@@ -205,8 +263,12 @@ def test_answering_again_after_a_right_answer_is_refused(maker):
         async with maker() as db:
             drill_id, round_id, _blue, users = await _world(db)
             qid = await _question(
-                db, drill_id, round_id, field="source_ip",
-                accept=["10.30.40.40"], value="10.30.40.40",
+                db,
+                drill_id,
+                round_id,
+                field="source_ip",
+                accept=["10.30.40.40"],
+                value="10.30.40.40",
             )
             ctx = await ans.answer_context(db, drill_id, users["blue1"], fallback_side="blue")
             await ans.submit_answer(db, ctx, question_id=qid, answer_text="10.30.40.40")
@@ -224,7 +286,13 @@ def test_an_unseen_event_cannot_be_answered_and_spends_no_try(maker):
         async with maker() as db:
             drill_id, round_id, _blue, users = await _world(db)
             qid = await _question(
-                db, drill_id, round_id, field="time", points=40, observe=False, key="q6",
+                db,
+                drill_id,
+                round_id,
+                field="time",
+                points=40,
+                observe=False,
+                key="q6",
             )
             ctx = await ans.answer_context(db, drill_id, users["blue1"], fallback_side="blue")
             r1 = await ans.submit_answer(db, ctx, question_id=qid, answer_text="10:00:00")
@@ -241,8 +309,13 @@ def test_a_right_answer_shows_up_as_a_log_analyst_skill(maker):
         async with maker() as db:
             drill_id, round_id, _blue, users = await _world(db)
             qid = await _question(
-                db, drill_id, round_id, field="source_ip",
-                accept=["10.30.40.40"], value="10.30.40.40", nice=["S0866"],
+                db,
+                drill_id,
+                round_id,
+                field="source_ip",
+                accept=["10.30.40.40"],
+                value="10.30.40.40",
+                nice=["S0866"],
             )
             ctx = await ans.answer_context(db, drill_id, users["blue1"], fallback_side="blue")
             await ans.submit_answer(db, ctx, question_id=qid, answer_text="10.30.40.40")
@@ -262,8 +335,12 @@ def test_only_the_blue_captain_answers_for_a_team(maker):
             drill_id, round_id, blue_id, users = await _world(db, blue_members=2)
             await svc.set_captain(db, drill_id, blue_id, users["blue1"])
             qid = await _question(
-                db, drill_id, round_id, field="source_ip",
-                accept=["10.30.40.40"], value="10.30.40.40",
+                db,
+                drill_id,
+                round_id,
+                field="source_ip",
+                accept=["10.30.40.40"],
+                value="10.30.40.40",
             )
             ctx = await ans.answer_context(db, drill_id, users["blue2"], fallback_side="blue")
             try:

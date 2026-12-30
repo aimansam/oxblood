@@ -38,7 +38,12 @@ SHARE = {
     "staff_account": "oxblood\\it_admin",
     "staff_secret": "ItAdmin!2026",
 }
-BACKUP = {"target": "backup_server", "module": "archives", "account": "bak_svc", "secret": "BakSvc!2026"}
+BACKUP = {
+    "target": "backup_server",
+    "module": "archives",
+    "account": "bak_svc",
+    "secret": "BakSvc!2026",
+}
 
 
 # --- pure builders (no DB) -------------------------------------------------------------
@@ -141,8 +146,14 @@ def test_run_fix_check_targets_the_right_machine_and_hides_the_secret(sessionmak
     async def _case():
         async with sessionmaker() as s:
             scenario = auth_models.Scenario(
-                name="bank-fixer", title="t", version=1, difficulty="advanced",
-                duration_min=30, tags=[], authors=[], spec={"spec": {}},
+                name="bank-fixer",
+                title="t",
+                version=1,
+                difficulty="advanced",
+                duration_min=30,
+                tags=[],
+                authors=[],
+                spec={"spec": {}},
             )
             s.add(scenario)
             await s.flush()
@@ -150,9 +161,11 @@ def test_run_fix_check_targets_the_right_machine_and_hides_the_secret(sessionmak
             s.add(run)
             await s.flush()
             for role, vmid in (("dc01", 100), ("file_server", 116), ("backup_server", 117)):
-                s.add(auth_models.Asset(
-                    run_id=run.id, role=role, template="t", pve_vmid=vmid, pve_node="pve"
-                ))
+                s.add(
+                    auth_models.Asset(
+                        run_id=run.id, role=role, template="t", pve_vmid=vmid, pve_node="pve"
+                    )
+                )
             drill = await create_drill(s, title="Fixer Drill")
             s.add(_fix(drill.id, "f1-stop-svc-app", "credential_rejected", SVC))
             s.add(_fix(drill.id, "f3-close-share", "share_guest_closed", SHARE))
@@ -172,7 +185,8 @@ def test_run_fix_check_targets_the_right_machine_and_hides_the_secret(sessionmak
 
             fixes = (
                 (await s.execute(select(m.DrillFix).where(m.DrillFix.drill_id == drill.id)))
-                .scalars().all()
+                .scalars()
+                .all()
             )
             by_key = {f.fix_key: f for f in fixes}
             for key in ("f1-stop-svc-app", "f3-close-share", "f4-close-backup"):
@@ -197,8 +211,14 @@ def test_run_fix_check_cannot_run_without_the_machine_or_a_known_kind(sessionmak
     async def _case():
         async with sessionmaker() as s:
             scenario = auth_models.Scenario(
-                name="bank-fixer2", title="t", version=1, difficulty="advanced",
-                duration_min=30, tags=[], authors=[], spec={"spec": {}},
+                name="bank-fixer2",
+                title="t",
+                version=1,
+                difficulty="advanced",
+                duration_min=30,
+                tags=[],
+                authors=[],
+                spec={"spec": {}},
             )
             s.add(scenario)
             await s.flush()
@@ -212,7 +232,8 @@ def test_run_fix_check_cannot_run_without_the_machine_or_a_known_kind(sessionmak
             await s.commit()
             fixes = (
                 (await s.execute(select(m.DrillFix).where(m.DrillFix.drill_id == drill.id)))
-                .scalars().all()
+                .scalars()
+                .all()
             )
             by_key = {f.fix_key: f for f in fixes}
             adapter = MockProxmoxAdapter(templates={})
@@ -259,8 +280,14 @@ def test_seed_copies_the_scenario_fixes_onto_the_drill(sessionmaker):
                 }
             }
             scenario = auth_models.Scenario(
-                name="bank-seed", title="t", version=1, difficulty="advanced",
-                duration_min=30, tags=[], authors=[], spec=spec,
+                name="bank-seed",
+                title="t",
+                version=1,
+                difficulty="advanced",
+                duration_min=30,
+                tags=[],
+                authors=[],
+                spec=spec,
             )
             s.add(scenario)
             await s.flush()
@@ -269,10 +296,15 @@ def test_seed_copies_the_scenario_fixes_onto_the_drill(sessionmaker):
             assert seeded["fixes"] == 2
 
             rows = (
-                (await s.execute(
-                    select(m.DrillFix).where(m.DrillFix.drill_id == drill.id)
-                    .order_by(m.DrillFix.sort_order)
-                )).scalars().all()
+                (
+                    await s.execute(
+                        select(m.DrillFix)
+                        .where(m.DrillFix.drill_id == drill.id)
+                        .order_by(m.DrillFix.sort_order)
+                    )
+                )
+                .scalars()
+                .all()
             )
             assert [r.fix_key for r in rows] == ["f1-stop-svc-app", "f4-close-backup"]
             f1 = rows[0]

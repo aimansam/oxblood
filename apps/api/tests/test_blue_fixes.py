@@ -44,8 +44,14 @@ def maker():
 async def _world(db):
     """A live drill with one Blue team, a running round, and two credential fixes on the DC."""
     scenario = Scenario(
-        name="bank-fixes", title="t", version=1, difficulty="advanced",
-        duration_min=60, tags=[], authors=[], spec={"spec": {}},
+        name="bank-fixes",
+        title="t",
+        version=1,
+        difficulty="advanced",
+        duration_min=60,
+        tags=[],
+        authors=[],
+        spec={"spec": {}},
     )
     db.add(scenario)
     await db.flush()
@@ -55,8 +61,11 @@ async def _world(db):
     db.add(Asset(run_id=run_row.id, role="dc01", template="t", pve_vmid=DC01, pve_node="pve"))
 
     drill = Drill(
-        title="Fix trial", max_participants=20, status=DrillStatus.ACTIVE,
-        scenario_id=scenario.id, actual_start_at=datetime.now(UTC),
+        title="Fix trial",
+        max_participants=20,
+        status=DrillStatus.ACTIVE,
+        scenario_id=scenario.id,
+        actual_start_at=datetime.now(UTC),
     )
     db.add(drill)
     await db.flush()
@@ -66,26 +75,55 @@ async def _world(db):
         await db.flush()
         db.add(DrillParticipant(drill_id=drill.id, user_id=u.id, role="blue", status="registered"))
     # f1 holds when svc_app is refused; f2 is a second DC credential (used for the failing case).
-    db.add(DrillFix(
-        drill_id=drill.id, fix_key="f1-stop-svc-app", prompt="Stop svc_app.",
-        check_kind="credential_rejected",
-        check_params={"target": "dc01", "account": "oxblood\\svc_app", "secret": "AppSvc@2024!"},
-        points=60, position="responder", nice=RESPONDER_NICE, sort_order=0,
-    ))
-    db.add(DrillFix(
-        drill_id=drill.id, fix_key="f2-stop-ws-user", prompt="Stop ws_user.",
-        check_kind="credential_rejected",
-        check_params={"target": "dc01", "account": "oxblood\\ws_user", "secret": "WsUser!2026"},
-        points=60, position="responder", nice=RESPONDER_NICE, sort_order=1,
-    ))
+    db.add(
+        DrillFix(
+            drill_id=drill.id,
+            fix_key="f1-stop-svc-app",
+            prompt="Stop svc_app.",
+            check_kind="credential_rejected",
+            check_params={
+                "target": "dc01",
+                "account": "oxblood\\svc_app",
+                "secret": "AppSvc@2024!",
+            },
+            points=60,
+            position="responder",
+            nice=RESPONDER_NICE,
+            sort_order=0,
+        )
+    )
+    db.add(
+        DrillFix(
+            drill_id=drill.id,
+            fix_key="f2-stop-ws-user",
+            prompt="Stop ws_user.",
+            check_kind="credential_rejected",
+            check_params={"target": "dc01", "account": "oxblood\\ws_user", "secret": "WsUser!2026"},
+            points=60,
+            position="responder",
+            nice=RESPONDER_NICE,
+            sort_order=1,
+        )
+    )
     # f3 targets a machine that is not provisioned, so its check can never run.
-    db.add(DrillFix(
-        drill_id=drill.id, fix_key="f3-close-share", prompt="Close the share.",
-        check_kind="share_guest_closed",
-        check_params={"target": "file_server", "share": "CompanyFiles",
-                      "staff_account": "oxblood\\it_admin", "staff_secret": "ItAdmin!2026"},
-        points=40, position="responder", nice=RESPONDER_NICE, sort_order=2,
-    ))
+    db.add(
+        DrillFix(
+            drill_id=drill.id,
+            fix_key="f3-close-share",
+            prompt="Close the share.",
+            check_kind="share_guest_closed",
+            check_params={
+                "target": "file_server",
+                "share": "CompanyFiles",
+                "staff_account": "oxblood\\it_admin",
+                "staff_secret": "ItAdmin!2026",
+            },
+            points=40,
+            position="responder",
+            nice=RESPONDER_NICE,
+            sort_order=2,
+        )
+    )
     await db.commit()
 
     teams = await svc.ensure_teams(db, drill.id, 2)
@@ -134,7 +172,11 @@ def test_a_fix_scores_once_and_shows_the_responder_skill(maker):
             drill, run_id, blue, blue_user, round_ = await _world(db)
             round_.started_at = datetime.now(UTC) - timedelta(minutes=40)  # fixing open
             await db.commit()
-            rows = (await db.execute(select(DrillFix).where(DrillFix.drill_id == drill.id))).scalars().all()
+            rows = (
+                (await db.execute(select(DrillFix).where(DrillFix.drill_id == drill.id)))
+                .scalars()
+                .all()
+            )
             f1 = _fix(rows, "f1-stop-svc-app")
 
             ctx = await fixes.answer_context(db, drill.id, blue_user, fallback_side="blue")
@@ -142,27 +184,40 @@ def test_a_fix_scores_once_and_shows_the_responder_skill(maker):
 
             first = await fixes.check_fix(db, ctx, fix_id=f1.id, run_id=run_id, adapter=adapter)
             assert first == {
-                "passed": True, "ran": True, "awarded": True, "already": False,
-                "points_earned": 60, "first_blood_bonus": 15, "detail": "The stolen password is refused.",
+                "passed": True,
+                "ran": True,
+                "awarded": True,
+                "already": False,
+                "points_earned": 60,
+                "first_blood_bonus": 15,
+                "detail": "The stolen password is refused.",
                 "learned": first["learned"],
             }
             assert first["learned"] is not None
 
             # Checking again changes nothing: the points are already theirs.
             again = await fixes.check_fix(db, ctx, fix_id=f1.id, run_id=run_id, adapter=adapter)
-            assert again["passed"] is True and again["awarded"] is False and again["already"] is True
+            assert (
+                again["passed"] is True and again["awarded"] is False and again["already"] is True
+            )
             assert again["points_earned"] == 0
 
             # One fix ledger row, worth 60; two check rows (both passing).
-            fix_points = (await db.execute(
-                select(func.coalesce(func.sum(DrillScoreEvent.points), 0)).where(
-                    DrillScoreEvent.drill_id == drill.id, DrillScoreEvent.kind == "fix"
+            fix_points = (
+                await db.execute(
+                    select(func.coalesce(func.sum(DrillScoreEvent.points), 0)).where(
+                        DrillScoreEvent.drill_id == drill.id, DrillScoreEvent.kind == "fix"
+                    )
                 )
-            )).scalar_one()
+            ).scalar_one()
             assert fix_points == 60
-            checks = (await db.execute(
-                select(func.count()).select_from(DrillFixCheck).where(DrillFixCheck.fix_id == f1.id)
-            )).scalar_one()
+            checks = (
+                await db.execute(
+                    select(func.count())
+                    .select_from(DrillFixCheck)
+                    .where(DrillFixCheck.fix_id == f1.id)
+                )
+            ).scalar_one()
             assert checks == 2
 
             # The Responder skill now shows in the blue player's record.
@@ -178,7 +233,11 @@ def test_a_fix_that_does_not_hold_or_cannot_run_scores_nothing(maker):
             drill, run_id, blue, blue_user, round_ = await _world(db)
             round_.started_at = datetime.now(UTC) - timedelta(minutes=40)
             await db.commit()
-            rows = (await db.execute(select(DrillFix).where(DrillFix.drill_id == drill.id))).scalars().all()
+            rows = (
+                (await db.execute(select(DrillFix).where(DrillFix.drill_id == drill.id)))
+                .scalars()
+                .all()
+            )
             ctx = await fixes.answer_context(db, drill.id, blue_user, fallback_side="blue")
 
             # f2 still open on the DC: the password works, so the fix does not hold.
@@ -188,9 +247,13 @@ def test_a_fix_that_does_not_hold_or_cannot_run_scores_nothing(maker):
             )
             assert bad["passed"] is False and bad["awarded"] is False and bad["points_earned"] == 0
             # A failing check is still recorded for the audit.
-            assert (await db.execute(
-                select(func.count()).select_from(DrillFixCheck).where(DrillFixCheck.fix_id == f2.id)
-            )).scalar_one() == 1
+            assert (
+                await db.execute(
+                    select(func.count())
+                    .select_from(DrillFixCheck)
+                    .where(DrillFixCheck.fix_id == f2.id)
+                )
+            ).scalar_one() == 1
 
             # f3's machine is not provisioned: the check cannot run, so nothing is recorded.
             f3 = _fix(rows, "f3-close-share")
@@ -198,16 +261,22 @@ def test_a_fix_that_does_not_hold_or_cannot_run_scores_nothing(maker):
                 db, ctx, fix_id=f3.id, run_id=run_id, adapter=_passing_adapter()
             )
             assert cant["ran"] is False and cant["awarded"] is False
-            assert (await db.execute(
-                select(func.count()).select_from(DrillFixCheck).where(DrillFixCheck.fix_id == f3.id)
-            )).scalar_one() == 0
+            assert (
+                await db.execute(
+                    select(func.count())
+                    .select_from(DrillFixCheck)
+                    .where(DrillFixCheck.fix_id == f3.id)
+                )
+            ).scalar_one() == 0
 
             # No fix points on the ledger at all.
-            assert (await db.execute(
-                select(func.coalesce(func.sum(DrillScoreEvent.points), 0)).where(
-                    DrillScoreEvent.drill_id == drill.id, DrillScoreEvent.kind == "fix"
+            assert (
+                await db.execute(
+                    select(func.coalesce(func.sum(DrillScoreEvent.points), 0)).where(
+                        DrillScoreEvent.drill_id == drill.id, DrillScoreEvent.kind == "fix"
+                    )
                 )
-            )).scalar_one() == 0
+            ).scalar_one() == 0
 
     run(go())
 
@@ -216,25 +285,36 @@ def test_check_is_refused_before_fixing_opens_and_for_non_blue(maker):
     async def go():
         async with maker() as db:
             drill, run_id, blue, blue_user, round_ = await _world(db)
-            rows = (await db.execute(select(DrillFix).where(DrillFix.drill_id == drill.id))).scalars().all()
+            rows = (
+                (await db.execute(select(DrillFix).where(DrillFix.drill_id == drill.id)))
+                .scalars()
+                .all()
+            )
             f1 = _fix(rows, "f1-stop-svc-app")
             ctx = await fixes.answer_context(db, drill.id, blue_user, fallback_side="blue")
 
             # Round just started: fixing is not open.
             with pytest.raises(CompetitionError) as closed:
-                await fixes.check_fix(db, ctx, fix_id=f1.id, run_id=run_id, adapter=_passing_adapter())
+                await fixes.check_fix(
+                    db, ctx, fix_id=f1.id, run_id=run_id, adapter=_passing_adapter()
+                )
             assert closed.value.status == 409
 
             # Open it, but a Red player still may not run the fixes.
             round_.started_at = datetime.now(UTC) - timedelta(minutes=40)
             await db.commit()
             red_user = (await db.execute(select(User.id).where(User.sub == "red1"))).scalar_one()
-            red_team = next(t for t in await svc.ensure_teams(db, drill.id, 2)
-                            if svc.side_for_team(round_, t.id) == "red")
+            red_team = next(
+                t
+                for t in await svc.ensure_teams(db, drill.id, 2)
+                if svc.side_for_team(round_, t.id) == "red"
+            )
             await svc.assign_member(db, drill.id, red_user, red_team.id)
             red_ctx = await fixes.answer_context(db, drill.id, red_user, fallback_side="red")
             with pytest.raises(CompetitionError) as not_blue:
-                await fixes.check_fix(db, red_ctx, fix_id=f1.id, run_id=run_id, adapter=_passing_adapter())
+                await fixes.check_fix(
+                    db, red_ctx, fix_id=f1.id, run_id=run_id, adapter=_passing_adapter()
+                )
             assert not_blue.value.status == 409
 
     run(go())
@@ -246,7 +326,11 @@ def test_team_fix_status_tracks_passed_and_the_latest_note(maker):
             drill, run_id, blue, blue_user, round_ = await _world(db)
             round_.started_at = datetime.now(UTC) - timedelta(minutes=40)
             await db.commit()
-            rows = (await db.execute(select(DrillFix).where(DrillFix.drill_id == drill.id))).scalars().all()
+            rows = (
+                (await db.execute(select(DrillFix).where(DrillFix.drill_id == drill.id)))
+                .scalars()
+                .all()
+            )
             f1 = _fix(rows, "f1-stop-svc-app")
             ctx = await fixes.answer_context(db, drill.id, blue_user, fallback_side="blue")
 

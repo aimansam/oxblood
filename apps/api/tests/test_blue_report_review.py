@@ -42,14 +42,23 @@ def maker():
 async def _submitted_report(db):
     """A live team drill whose Blue captain has submitted a report. Returns ids."""
     scenario = Scenario(
-        name="bank-mark", title="t", version=1, difficulty="advanced",
-        duration_min=60, tags=[], authors=[], spec={"spec": {}},
+        name="bank-mark",
+        title="t",
+        version=1,
+        difficulty="advanced",
+        duration_min=60,
+        tags=[],
+        authors=[],
+        spec={"spec": {}},
     )
     db.add(scenario)
     await db.flush()
     drill = Drill(
-        title="Mark trial", max_participants=20, status=DrillStatus.ACTIVE,
-        scenario_id=scenario.id, actual_start_at=datetime.now(UTC),
+        title="Mark trial",
+        max_participants=20,
+        status=DrillStatus.ACTIVE,
+        scenario_id=scenario.id,
+        actual_start_at=datetime.now(UTC),
         environment_config={"blue_report": {"enabled": True}},
     )
     db.add(drill)
@@ -68,7 +77,9 @@ async def _submitted_report(db):
     await svc.set_captain(db, drill.id, blue.id, u.id)
     ctx = await report.report_context(db, drill.id, u.id, fallback_side="blue")
     await report.submit_report(db, ctx, answers={p: f"text for {p}" for p in PARTS})
-    row = (await db.execute(select(DrillReport).where(DrillReport.drill_id == drill.id))).scalar_one()
+    row = (
+        await db.execute(select(DrillReport).where(DrillReport.drill_id == drill.id))
+    ).scalar_one()
     return drill, blue, row
 
 
@@ -102,14 +113,22 @@ def test_remarking_adjusts_the_scoreboard_by_the_difference(maker):
     async def go():
         async with maker() as db:
             drill, blue, row = await _submitted_report(db)
-            await review.mark_report(db, drill.id, report_id=row.id, marks=_marks([20, 20, 20, 20, 20]), referee="ref1")
+            await review.mark_report(
+                db, drill.id, report_id=row.id, marks=_marks([20, 20, 20, 20, 20]), referee="ref1"
+            )
             assert (await _report_points(db, drill.id)).scalar_one() == 100
             # The referee lowers two parts; the ledger nets to the new total, not the sum of both markings.
-            await review.mark_report(db, drill.id, report_id=row.id, marks=_marks([20, 20, 0, 10, 20]), referee="ref1")
+            await review.mark_report(
+                db, drill.id, report_id=row.id, marks=_marks([20, 20, 0, 10, 20]), referee="ref1"
+            )
             assert (await _report_points(db, drill.id)).scalar_one() == 70
-            events = (await db.execute(
-                select(func.count()).select_from(DrillScoreEvent).where(DrillScoreEvent.kind == "report")
-            )).scalar_one()
+            events = (
+                await db.execute(
+                    select(func.count())
+                    .select_from(DrillScoreEvent)
+                    .where(DrillScoreEvent.kind == "report")
+                )
+            ).scalar_one()
             assert events == 2  # the first award and the adjusting row
 
     run(go())
@@ -120,12 +139,20 @@ def test_marks_must_be_0_10_or_20_for_every_part(maker):
         async with maker() as db:
             drill, blue, row = await _submitted_report(db)
             with pytest.raises(CompetitionError) as bad:
-                await review.mark_report(db, drill.id, report_id=row.id, marks=_marks([20, 20, 20, 20, 15]), referee="ref1")
+                await review.mark_report(
+                    db,
+                    drill.id,
+                    report_id=row.id,
+                    marks=_marks([20, 20, 20, 20, 15]),
+                    referee="ref1",
+                )
             assert bad.value.status == 422
             # A missing part is refused too.
             partial = {p: {"score": 20} for p in PARTS[:4]}
             with pytest.raises(CompetitionError) as missing:
-                await review.mark_report(db, drill.id, report_id=row.id, marks=partial, referee="ref1")
+                await review.mark_report(
+                    db, drill.id, report_id=row.id, marks=partial, referee="ref1"
+                )
             assert missing.value.status == 422
             assert (await _report_points(db, drill.id)).scalar_one() == 0  # nothing scored
 
@@ -139,7 +166,13 @@ def test_a_draft_that_was_never_submitted_cannot_be_marked(maker):
             row.status = "draft"
             await db.commit()
             with pytest.raises(CompetitionError) as draft:
-                await review.mark_report(db, drill.id, report_id=row.id, marks=_marks([20, 20, 20, 20, 20]), referee="ref1")
+                await review.mark_report(
+                    db,
+                    drill.id,
+                    report_id=row.id,
+                    marks=_marks([20, 20, 20, 20, 20]),
+                    referee="ref1",
+                )
             assert draft.value.status == 409
             assert (await review.list_reports(db, drill.id))[0]["can_mark"] is False
 
@@ -149,10 +182,14 @@ def test_a_draft_that_was_never_submitted_cannot_be_marked(maker):
             row.submitted_by = None
             await db.commit()
             assert (await review.list_reports(db, drill.id))[0]["can_mark"] is True
-            await review.mark_report(db, drill.id, report_id=row.id, marks=_marks([20, 20, 20, 20, 20]), referee="ref1")
-            credit = (await db.execute(
-                select(DrillSkillCredit).where(DrillSkillCredit.report_id == row.id)
-            )).scalar_one()
+            await review.mark_report(
+                db, drill.id, report_id=row.id, marks=_marks([20, 20, 20, 20, 20]), referee="ref1"
+            )
+            credit = (
+                await db.execute(
+                    select(DrillSkillCredit).where(DrillSkillCredit.report_id == row.id)
+                )
+            ).scalar_one()
             assert credit.worked is True  # the captain leads the report, sent in or not
 
     run(go())
@@ -162,13 +199,23 @@ def test_marking_again_after_an_undo_gives_the_full_new_total(maker):
     async def go():
         async with maker() as db:
             drill, blue, row = await _submitted_report(db)
-            await review.mark_report(db, drill.id, report_id=row.id, marks=_marks([20, 20, 20, 20, 20]), referee="ref1")
-            event = (await db.execute(select(DrillScoreEvent).where(DrillScoreEvent.kind == "report"))).scalar_one()
+            await review.mark_report(
+                db, drill.id, report_id=row.id, marks=_marks([20, 20, 20, 20, 20]), referee="ref1"
+            )
+            event = (
+                await db.execute(select(DrillScoreEvent).where(DrillScoreEvent.kind == "report"))
+            ).scalar_one()
             await svc.undo_score_event(db, drill.id, event.id, "ref1")
-            await review.mark_report(db, drill.id, report_id=row.id, marks=_marks([20, 20, 20, 0, 0]), referee="ref1")
-            total = (await db.execute(
-                select(func.sum(DrillScoreEvent.points)).where(DrillScoreEvent.drill_id == drill.id)
-            )).scalar_one()
+            await review.mark_report(
+                db, drill.id, report_id=row.id, marks=_marks([20, 20, 20, 0, 0]), referee="ref1"
+            )
+            total = (
+                await db.execute(
+                    select(func.sum(DrillScoreEvent.points)).where(
+                        DrillScoreEvent.drill_id == drill.id
+                    )
+                )
+            ).scalar_one()
             assert total == 60
 
     run(go())
@@ -178,7 +225,9 @@ def test_list_reports_shows_the_text_and_marks_for_the_referee(maker):
     async def go():
         async with maker() as db:
             drill, blue, row = await _submitted_report(db)
-            await review.mark_report(db, drill.id, report_id=row.id, marks=_marks([20, 20, 20, 20, 20]), referee="ref1")
+            await review.mark_report(
+                db, drill.id, report_id=row.id, marks=_marks([20, 20, 20, 20, 20]), referee="ref1"
+            )
             listed = await review.list_reports(db, drill.id)
             assert len(listed) == 1
             r = listed[0]
@@ -193,11 +242,15 @@ def test_a_marked_report_shows_the_incident_leads_skill(maker):
     async def go():
         async with maker() as db:
             drill, blue, row = await _submitted_report(db)
-            await review.mark_report(db, drill.id, report_id=row.id, marks=_marks([20, 20, 20, 20, 20]), referee="ref1")
+            await review.mark_report(
+                db, drill.id, report_id=row.id, marks=_marks([20, 20, 20, 20, 20]), referee="ref1"
+            )
             # A credit was written for the submitter, pointing at the report.
-            credit = (await db.execute(
-                select(DrillSkillCredit).where(DrillSkillCredit.report_id == row.id)
-            )).scalar_one()
+            credit = (
+                await db.execute(
+                    select(DrillSkillCredit).where(DrillSkillCredit.report_id == row.id)
+                )
+            ).scalar_one()
             assert credit.worked is True and credit.team_id == blue.id
             # The incident analysis skill now shows on the lead's mission screen.
             blue1 = (await db.execute(select(User.id).where(User.sub == "blue1"))).scalar_one()

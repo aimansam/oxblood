@@ -73,11 +73,7 @@ async def settle_round(
         return []
 
     questions = list(
-        (
-            await db.execute(
-                select(DrillQuestion).where(DrillQuestion.drill_id == drill_id)
-            )
-        )
+        (await db.execute(select(DrillQuestion).where(DrillQuestion.drill_id == drill_id)))
         .scalars()
         .all()
     )
@@ -115,5 +111,7 @@ async def settle_round(
             )
             awarded.append((team_id, question.id, half))
     if awarded:
-        log.info("blue_settlement.settled drill=%s round=%s awards=%d", drill_id, round_id, len(awarded))
+        log.info(
+            "blue_settlement.settled drill=%s round=%s awards=%d", drill_id, round_id, len(awarded)
+        )
     return awarded

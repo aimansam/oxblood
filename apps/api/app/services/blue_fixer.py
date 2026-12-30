@@ -69,6 +69,7 @@ def _rc(stdout: str, label: str) -> int | None:
 
 # --- credential_rejected -------------------------------------------------------------
 
+
 def _build_credential(params: dict) -> tuple[bool, str] | None:
     account = str(params.get("account") or "").strip()
     secret = params.get("secret")
@@ -96,6 +97,7 @@ def _parse_credential(stdout: str) -> FixCheckResult:
 
 
 # --- share_guest_closed --------------------------------------------------------------
+
 
 def _build_share(params: dict) -> tuple[bool, str] | None:
     share = str(params.get("share") or "").strip()
@@ -128,6 +130,7 @@ def _parse_share(stdout: str) -> FixCheckResult:
 
 
 # --- rsync_anon_closed ---------------------------------------------------------------
+
 
 def _build_rsync(params: dict) -> tuple[bool, str] | None:
     module = str(params.get("module") or "").strip()
@@ -178,7 +181,7 @@ async def run_fix_check(
     *,
     drill_id: int,
     fix: DrillFix,
-    run_id: int,
+    run_id: int | None,
     adapter: ProxmoxAdapter,
 ) -> FixCheckResult:
     """Run one fix's check on its target machine and return the outcome.
@@ -195,7 +198,7 @@ async def run_fix_check(
     target = str(params.get("target") or "").strip()
     assets = await _assets_by_role(db, run_id)
     asset = assets.get(target)
-    if asset is None:
+    if asset is None or asset.pve_vmid is None or not asset.pve_node:
         return FixCheckResult(False, "The machine for this fix is not reachable.", ran=False)
     built = builder(params)
     if built is None:

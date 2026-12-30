@@ -51,8 +51,14 @@ def _adapter(output):
 async def _awarded_round(db):
     """Set up a drill where Blue has earned f1 (svc_app stopped) in a running round. Returns ids."""
     scenario = Scenario(
-        name="bank-sweep", title="t", version=1, difficulty="advanced",
-        duration_min=60, tags=[], authors=[], spec={"spec": {}},
+        name="bank-sweep",
+        title="t",
+        version=1,
+        difficulty="advanced",
+        duration_min=60,
+        tags=[],
+        authors=[],
+        spec={"spec": {}},
     )
     db.add(scenario)
     await db.flush()
@@ -61,8 +67,11 @@ async def _awarded_round(db):
     await db.flush()
     db.add(Asset(run_id=run_row.id, role="dc01", template="t", pve_vmid=DC01, pve_node="pve"))
     drill = Drill(
-        title="Sweep trial", max_participants=20, status=DrillStatus.ACTIVE,
-        scenario_id=scenario.id, actual_start_at=datetime.now(UTC),
+        title="Sweep trial",
+        max_participants=20,
+        status=DrillStatus.ACTIVE,
+        scenario_id=scenario.id,
+        actual_start_at=datetime.now(UTC),
         environment_config={"provision_run_id": run_row.id},
     )
     db.add(drill)
@@ -71,12 +80,23 @@ async def _awarded_round(db):
     db.add(u)
     await db.flush()
     db.add(DrillParticipant(drill_id=drill.id, user_id=u.id, role="blue", status="registered"))
-    db.add(DrillFix(
-        drill_id=drill.id, fix_key="f1-stop-svc-app", prompt="Stop svc_app.",
-        check_kind="credential_rejected",
-        check_params={"target": "dc01", "account": "oxblood\\svc_app", "secret": "AppSvc@2024!"},
-        points=60, position="responder", nice=RESPONDER_NICE, sort_order=0,
-    ))
+    db.add(
+        DrillFix(
+            drill_id=drill.id,
+            fix_key="f1-stop-svc-app",
+            prompt="Stop svc_app.",
+            check_kind="credential_rejected",
+            check_params={
+                "target": "dc01",
+                "account": "oxblood\\svc_app",
+                "secret": "AppSvc@2024!",
+            },
+            points=60,
+            position="responder",
+            nice=RESPONDER_NICE,
+            sort_order=0,
+        )
+    )
     await db.commit()
 
     teams = await svc.ensure_teams(db, drill.id, 2)
@@ -89,7 +109,9 @@ async def _awarded_round(db):
 
     f1 = (await db.execute(select(DrillFix).where(DrillFix.drill_id == drill.id))).scalar_one()
     ctx = await fixes.answer_context(db, drill.id, u.id, fallback_side="blue")
-    awarded = await fixes.check_fix(db, ctx, fix_id=f1.id, run_id=run_row.id, adapter=_adapter("CRED_REJECTED"))
+    awarded = await fixes.check_fix(
+        db, ctx, fix_id=f1.id, run_id=run_row.id, adapter=_adapter("CRED_REJECTED")
+    )
     assert awarded["awarded"] is True
     return drill, run_row.id, round_, f1
 
@@ -110,19 +132,37 @@ def test_a_fix_undone_before_round_end_loses_its_points(maker):
 
             # At round end svc_app is back (the password works again): the fix no longer holds.
             reversed_ = await fixes.recheck_round(
-                db, drill_id=drill.id, round_id=round_.id, run_id=run_id, adapter=_adapter("CRED_VALID")
+                db,
+                drill_id=drill.id,
+                round_id=round_.id,
+                run_id=run_id,
+                adapter=_adapter("CRED_VALID"),
             )
             assert len(reversed_) == 1 and reversed_[0][1] == f1.id and reversed_[0][2] == -75
-            assert (await _fix_points(db, drill.id)).scalar_one() == 0  # net zero: given then taken back
+            assert (
+                await _fix_points(db, drill.id)
+            ).scalar_one() == 0  # net zero: given then taken back
 
-            final = (await db.execute(
-                select(DrillFixCheck).where(DrillFixCheck.fix_id == f1.id, DrillFixCheck.final.is_(True))
-            )).scalars().all()
+            final = (
+                (
+                    await db.execute(
+                        select(DrillFixCheck).where(
+                            DrillFixCheck.fix_id == f1.id, DrillFixCheck.final.is_(True)
+                        )
+                    )
+                )
+                .scalars()
+                .all()
+            )
             assert len(final) == 1 and final[0].passed is False and final[0].points_earned == -75
 
             # Idempotent: a second sweep does nothing.
             again = await fixes.recheck_round(
-                db, drill_id=drill.id, round_id=round_.id, run_id=run_id, adapter=_adapter("CRED_VALID")
+                db,
+                drill_id=drill.id,
+                round_id=round_.id,
+                run_id=run_id,
+                adapter=_adapter("CRED_VALID"),
             )
             assert again == []
             assert (await _fix_points(db, drill.id)).scalar_one() == 0
@@ -137,13 +177,25 @@ def test_a_fix_that_still_holds_at_round_end_keeps_its_points(maker):
             await svc.finish_round(db, drill.id, 1)
 
             reversed_ = await fixes.recheck_round(
-                db, drill_id=drill.id, round_id=round_.id, run_id=run_id, adapter=_adapter("CRED_REJECTED")
+                db,
+                drill_id=drill.id,
+                round_id=round_.id,
+                run_id=run_id,
+                adapter=_adapter("CRED_REJECTED"),
             )
             assert reversed_ == []
             assert (await _fix_points(db, drill.id)).scalar_one() == 75  # kept
-            final = (await db.execute(
-                select(DrillFixCheck).where(DrillFixCheck.fix_id == f1.id, DrillFixCheck.final.is_(True))
-            )).scalars().all()
+            final = (
+                (
+                    await db.execute(
+                        select(DrillFixCheck).where(
+                            DrillFixCheck.fix_id == f1.id, DrillFixCheck.final.is_(True)
+                        )
+                    )
+                )
+                .scalars()
+                .all()
+            )
             assert len(final) == 1 and final[0].passed is True and final[0].points_earned == 0
 
     run(go())
@@ -156,7 +208,11 @@ def test_a_check_that_cannot_run_at_round_end_keeps_the_points(maker):
             await svc.finish_round(db, drill.id, 1)
             # run_id None: no assets found, the check cannot run, so the benefit of the doubt stands.
             reversed_ = await fixes.recheck_round(
-                db, drill_id=drill.id, round_id=round_.id, run_id=None, adapter=_adapter("CRED_VALID")
+                db,
+                drill_id=drill.id,
+                round_id=round_.id,
+                run_id=None,
+                adapter=_adapter("CRED_VALID"),
             )
             assert reversed_ == []
             assert (await _fix_points(db, drill.id)).scalar_one() == 75

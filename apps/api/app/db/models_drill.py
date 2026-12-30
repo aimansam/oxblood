@@ -570,9 +570,7 @@ class DrillFixCheck(Base):
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
 
-    __table_args__ = (
-        Index("ix_drill_fix_checks_q", "drill_id", "round_id", "fix_id", "team_id"),
-    )
+    __table_args__ = (Index("ix_drill_fix_checks_q", "drill_id", "round_id", "fix_id", "team_id"),)
 
 
 class DrillService(Base):

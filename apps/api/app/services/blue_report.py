@@ -16,6 +16,7 @@ from typing import Any
 
 from sqlalchemy import ColumnElement, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import InstrumentedAttribute
 
 from app.db.models_drill import (
     Drill,
@@ -87,19 +88,24 @@ def writing_is_over(drill: Drill | None, round_: DrillRound | None) -> bool:
     end = closes_at(drill, round_)
     return end is not None and datetime.now(UTC) > end
 
+
 #: The five parts, in order: key, title, and what full marks look like.
 PARTS: list[tuple[str, str, str]] = [
     ("what_happened", "What happened", "A manager without technical knowledge can follow it."),
     ("timeline", "Timeline", "The main steps in order, each with the log line that proves it."),
     ("affected", "What was affected", "The right machines, accounts and data are named."),
     ("actions", "What we did", "The fixes, and how you know they work."),
-    ("prevention", "What to change", "At least one step that would stop the same attack next time."),
+    (
+        "prevention",
+        "What to change",
+        "At least one step that would stop the same attack next time.",
+    ),
 ]
 PART_KEYS = [key for key, _title, _help in PARTS]
 MAX_PART_LENGTH = 2000
 
 
-def _eq(column: ColumnElement, value: int | None) -> ColumnElement:
+def _eq(column: InstrumentedAttribute[int | None], value: int | None) -> ColumnElement[bool]:
     """A NULL-safe equality, so a team of ``None`` scopes correctly."""
     return column.is_(None) if value is None else column == value
 
@@ -110,7 +116,9 @@ def report_enabled(drill: Drill | None) -> bool:
     return bool(cfg.get("enabled")) if isinstance(cfg, dict) else False
 
 
-async def set_enabled(db: AsyncSession, drill_id: int, *, enabled: bool, commit: bool = True) -> bool:
+async def set_enabled(
+    db: AsyncSession, drill_id: int, *, enabled: bool, commit: bool = True
+) -> bool:
     """Switch the incident report on or off, until the exercise starts: the questions are worth more
     without it, so changing it during play would change points teams already have."""
     drill = await db.get(Drill, drill_id)
@@ -205,7 +213,7 @@ async def _ensure_open(db: AsyncSession, ctx: AnswerContext) -> tuple[Drill, Dri
     if ctx.side != "blue":
         raise CompetitionError(409, "Only the Blue side writes the incident report.")
     drill = await db.get(Drill, ctx.drill_id)
-    if not report_enabled(drill):
+    if drill is None or not report_enabled(drill):
         raise CompetitionError(409, "The incident report is not switched on for this exercise.")
     row = await _row(db, ctx)
     if row is not None and row.status == "marked":
@@ -215,7 +223,9 @@ async def _ensure_open(db: AsyncSession, ctx: AnswerContext) -> tuple[Drill, Dri
     return drill, row
 
 
-async def save_report(db: AsyncSession, ctx: AnswerContext, *, answers: dict[str, Any]) -> dict[str, Any]:
+async def save_report(
+    db: AsyncSession, ctx: AnswerContext, *, answers: dict[str, Any]
+) -> dict[str, Any]:
     """Save the parts that were sent; the others stay, so teammates can write at the same time.
     Any Blue player may write; the captain submits."""
     _drill, row = await _ensure_open(db, ctx)
@@ -236,7 +246,9 @@ async def save_report(db: AsyncSession, ctx: AnswerContext, *, answers: dict[str
     return await get_report(db, ctx)
 
 
-async def submit_report(db: AsyncSession, ctx: AnswerContext, *, answers: dict[str, Any] | None = None) -> dict[str, Any]:
+async def submit_report(
+    db: AsyncSession, ctx: AnswerContext, *, answers: dict[str, Any] | None = None
+) -> dict[str, Any]:
     """Submit the report for marking. In a team only the captain may; any saved text is kept."""
     _drill, row = await _ensure_open(db, ctx)
     if not await _is_captain(db, ctx):

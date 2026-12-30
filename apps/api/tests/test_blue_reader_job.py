@@ -42,30 +42,48 @@ async def _drill(
     scenario_id = None
     if scenario_spec is not None:
         sc = Scenario(
-            name="s", title="S", version=1, difficulty="advanced",
-            duration_min=30, tags=[], authors=[], spec=scenario_spec,
+            name="s",
+            title="S",
+            version=1,
+            difficulty="advanced",
+            duration_min=30,
+            tags=[],
+            authors=[],
+            spec=scenario_spec,
         )
         db.add(sc)
         await db.flush()
         scenario_id = sc.id
     drill = Drill(
-        title="d", max_participants=20, status=status,
-        environment_config=env, scenario_id=scenario_id,
+        title="d",
+        max_participants=20,
+        status=status,
+        environment_config=env,
+        scenario_id=scenario_id,
     )
     db.add(drill)
     await db.flush()
     for i in range(questions):
-        db.add(DrillQuestion(
-            drill_id=drill.id, question_key=f"q{i}", prompt="?",
-            source="dc01_security_log", event="first_internal_logon", field="time",
-        ))
+        db.add(
+            DrillQuestion(
+                drill_id=drill.id,
+                question_key=f"q{i}",
+                prompt="?",
+                source="dc01_security_log",
+                event="first_internal_logon",
+                field="time",
+            )
+        )
     await db.commit()
     return drill.id
 
 
 async def _round(db, drill_id, *, number=1, status="active"):
-    db.add(DrillRound(drill_id=drill_id, number=number, name=f"Round {number}",
-                      status=status, assignments={}))
+    db.add(
+        DrillRound(
+            drill_id=drill_id, number=number, name=f"Round {number}", status=status, assignments={}
+        )
+    )
     await db.commit()
 
 
@@ -76,10 +94,14 @@ def _stub(monkeypatch):
     async def fake_read_round(db, *, drill_id, run_id, round_id, adapter, ignore_sources):
         if drill_id in getattr(fake_read_round, "fail_for", ()):
             raise RuntimeError("boom")
-        calls.append({
-            "drill_id": drill_id, "run_id": run_id,
-            "round_id": round_id, "ignore_sources": ignore_sources,
-        })
+        calls.append(
+            {
+                "drill_id": drill_id,
+                "run_id": run_id,
+                "round_id": round_id,
+                "ignore_sources": ignore_sources,
+            }
+        )
         return {}
 
     monkeypatch.setattr(job.blue_reader, "read_round", fake_read_round)
@@ -92,8 +114,10 @@ def test_a_live_drill_with_a_running_round_is_read(maker, monkeypatch):
     async def go():
         async with maker() as db:
             drill_id = await _drill(
-                db, scenario_spec={"spec": {"networks": [
-                    {"name": "internal_vlan", "cidr": "10.30.40.0/24"}]}},
+                db,
+                scenario_spec={
+                    "spec": {"networks": [{"name": "internal_vlan", "cidr": "10.30.40.0/24"}]}
+                },
             )
             await _round(db, drill_id)
             return drill_id, await job.read_running_rounds(db, adapter=MockProxmoxAdapter())

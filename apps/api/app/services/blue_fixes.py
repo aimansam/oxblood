@@ -29,6 +29,7 @@ from typing import Any
 
 from sqlalchemy import ColumnElement, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import InstrumentedAttribute
 
 from app.db.models_drill import Drill, DrillFix, DrillFixCheck, DrillScoreEvent
 from app.runners.adapter import ProxmoxAdapter
@@ -61,7 +62,7 @@ FIXING_OPENS_AFTER = timedelta(minutes=30)
 SWEEP_ACTOR = "system:fix-sweep"
 
 
-def _eq(column: ColumnElement, value: int | None) -> ColumnElement:
+def _eq(column: InstrumentedAttribute[int | None], value: int | None) -> ColumnElement[bool]:
     """A NULL-safe equality, so a round or team of ``None`` scopes correctly."""
     return column.is_(None) if value is None else column == value
 
@@ -131,7 +132,9 @@ async def open_fixing(
     return cfg
 
 
-async def _passed_before(db: AsyncSession, ctx: AnswerContext, fix_id: int, round_id: int | None) -> bool:
+async def _passed_before(
+    db: AsyncSession, ctx: AnswerContext, fix_id: int, round_id: int | None
+) -> bool:
     """Whether this team already made this fix hold in this round, so the points are already theirs."""
     row = (
         await db.execute(
@@ -151,16 +154,20 @@ async def team_fix_status(db: AsyncSession, ctx: AnswerContext) -> dict[int, dic
     """Per fix for this team in this round: whether it has ever held, and the latest check's note."""
     round_id = ctx.round.id if ctx.round else None
     rows = (
-        await db.execute(
-            select(DrillFixCheck)
-            .where(
-                DrillFixCheck.drill_id == ctx.drill_id,
-                _eq(DrillFixCheck.round_id, round_id),
-                _eq(DrillFixCheck.team_id, ctx.team_id),
+        (
+            await db.execute(
+                select(DrillFixCheck)
+                .where(
+                    DrillFixCheck.drill_id == ctx.drill_id,
+                    _eq(DrillFixCheck.round_id, round_id),
+                    _eq(DrillFixCheck.team_id, ctx.team_id),
+                )
+                .order_by(DrillFixCheck.id)
             )
-            .order_by(DrillFixCheck.id)
         )
-    ).scalars().all()
+        .scalars()
+        .all()
+    )
     out: dict[int, dict[str, Any]] = {}
     for row in rows:
         status = out.setdefault(row.fix_id, {"passed": False, "detail": None})
@@ -190,7 +197,8 @@ async def check_fix(
     drill = await db.get(Drill, ctx.drill_id)
     if not fixing_is_open(drill, ctx.round, now=now):
         raise CompetitionError(
-            409, "Fixing is not open yet. It opens thirty minutes into the round, or when the operator opens it."
+            409,
+            "Fixing is not open yet. It opens thirty minutes into the round, or when the operator opens it.",
         )
     round_id = ctx.round.id if ctx.round else None
 
@@ -374,7 +382,9 @@ async def recheck_round(
             db, drill_id=drill_id, fix=fix, run_id=run_id, adapter=adapter
         )
         undone = result.ran and not result.passed
-        lost = fix.points + await _bonus_given(db, drill_id, round_id, team_id, fix) if undone else 0
+        lost = (
+            fix.points + await _bonus_given(db, drill_id, round_id, team_id, fix) if undone else 0
+        )
         points = -lost
         db.add(
             DrillFixCheck(

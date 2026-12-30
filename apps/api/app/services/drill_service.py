@@ -834,11 +834,7 @@ async def seed_drill_from_scenario(
 
     scenario_fixes = blue.get("fixes") or []
     existing_fix_keys = set(
-        (
-            await db.execute(
-                select(DrillFix.fix_key).where(DrillFix.drill_id == drill.id)
-            )
-        )
+        (await db.execute(select(DrillFix.fix_key).where(DrillFix.drill_id == drill.id)))
         .scalars()
         .all()
     )

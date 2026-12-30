@@ -47,9 +47,7 @@ def _ignore_sources(scenario: Scenario | None) -> list[str]:
 
 async def read_running_rounds(db: AsyncSession, *, adapter: ProxmoxAdapter) -> list[int]:
     """One reader tick. Returns the drill ids that were read this pass."""
-    has_question = (
-        select(DrillQuestion.id).where(DrillQuestion.drill_id == Drill.id).exists()
-    )
+    has_question = select(DrillQuestion.id).where(DrillQuestion.drill_id == Drill.id).exists()
     drills = list(
         (
             await db.execute(
@@ -97,7 +95,9 @@ async def read_running_rounds(db: AsyncSession, *, adapter: ProxmoxAdapter) -> l
     return read
 
 
-async def sweep_finished_rounds(db: AsyncSession, *, adapter: ProxmoxAdapter) -> list[tuple[int, int | None]]:
+async def sweep_finished_rounds(
+    db: AsyncSession, *, adapter: ProxmoxAdapter
+) -> list[tuple[int, int | None]]:
     """Re-check the fixes of rounds that have ended, reversing points for any fix undone in time.
 
     Runs the plan's round-end re-check off the same timer as the reader, because the finish paths
@@ -148,7 +148,9 @@ async def sweep_finished_rounds(db: AsyncSession, *, adapter: ProxmoxAdapter) ->
                 adapter=adapter,
             )
         except Exception as exc:  # noqa: BLE001 — one drill's failure must not stop the rest
-            log.warning("blue_fix_sweep.drill_failed drill=%s round=%s err=%s", drill_id, round_id, exc)
+            log.warning(
+                "blue_fix_sweep.drill_failed drill=%s round=%s err=%s", drill_id, round_id, exc
+            )
             await db.rollback()
             continue
         done.append((drill_id, round_id))

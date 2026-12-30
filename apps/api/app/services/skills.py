@@ -573,20 +573,24 @@ async def records(
             if q.drill_id == drill.id and _side_of_nice(q.nice) in sides
         ]
         mine_fixes = [
-            f
-            for f in fixes.values()
-            if f.drill_id == drill.id and _side_of_nice(f.nice) in sides
+            f for f in fixes.values() if f.drill_id == drill.id and _side_of_nice(f.nice) in sides
         ]
         mine_reports = [
             r for r in reports.values() if r.drill_id == drill.id and report_side in sides
         ]
+        tasks: list[Any] = [*mine, *mine_questions, *mine_fixes]
         proofs: list[Proof] = []
         for c in own:
             round_number = rounds[c.round_id].number if c.round_id in rounds else None
             if (fid := c.flag_id) in flags:
                 proofs.append(
-                    Proof(steps[fid], c.created_at, c.worked, nice().known(flags[fid].nice),
-                          round_number)
+                    Proof(
+                        steps[fid],
+                        c.created_at,
+                        c.worked,
+                        nice().known(flags[fid].nice),
+                        round_number,
+                    )
                 )
             elif (qid := c.question_id) in questions:
                 q = questions[qid]
@@ -600,7 +604,9 @@ async def records(
                 )
             elif c.report_id in reports:
                 proofs.append(
-                    Proof(REPORT_STEP, c.created_at, c.worked, nice().known(REPORT_NICE), round_number)
+                    Proof(
+                        REPORT_STEP, c.created_at, c.worked, nice().known(REPORT_NICE), round_number
+                    )
                 )
         out.append(
             Record(
@@ -615,11 +621,7 @@ async def records(
                 if team
                 else [],
                 offered=_ordered(
-                    [
-                        code
-                        for task in (*mine, *mine_questions, *mine_fixes)
-                        for code in nice().known(task.nice)
-                    ]
+                    [code for task in tasks for code in nice().known(task.nice)]
                     + (nice().known(REPORT_NICE) if mine_reports else [])
                 ),
                 proofs=proofs,

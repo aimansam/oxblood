@@ -342,9 +342,7 @@ async def answer_question(
     user = await _answering_user(session, token)
     side = await _player_side(session, drill_id, token)
     try:
-        ctx = await blue_answers.answer_context(
-            session, drill_id, user.id, fallback_side=side
-        )
+        ctx = await blue_answers.answer_context(session, drill_id, user.id, fallback_side=side)
         return await blue_answers.submit_answer(
             session, ctx, question_id=question_id, answer_text=body.answer
         )

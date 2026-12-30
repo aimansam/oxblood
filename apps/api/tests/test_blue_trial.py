@@ -67,15 +67,23 @@ def _logs(now: datetime) -> dict[int, str]:
         f"{t_web.isoformat()} 10.30.10.5 - - [x] "
         '"GET /files/documents/it-handover.txt HTTP/1.1" 200 1234'
     )
-    rsync = f"{t_bak.strftime('%Y/%m/%d %H:%M:%S')} [1] rsync on archives/ from unknown (10.30.40.40)"
+    rsync = (
+        f"{t_bak.strftime('%Y/%m/%d %H:%M:%S')} [1] rsync on archives/ from unknown (10.30.40.40)"
+    )
     return {DC01: dc01, DMZ: web, BAK: rsync}
 
 
 async def _trial(db):
     document = yaml.safe_load(SCENARIO.read_text())
     scenario = Scenario(
-        name="bank-harimau", title="Bank Harimau", version=1, difficulty="advanced",
-        duration_min=60, tags=[], authors=[], spec=document,
+        name="bank-harimau",
+        title="Bank Harimau",
+        version=1,
+        difficulty="advanced",
+        duration_min=60,
+        tags=[],
+        authors=[],
+        spec=document,
     )
     db.add(scenario)
     await db.flush()
@@ -86,8 +94,11 @@ async def _trial(db):
         db.add(Asset(run_id=run_row.id, role=role, template="t", pve_vmid=vmid, pve_node="pve"))
 
     drill = Drill(
-        title="Bank trial", max_participants=20, status=DrillStatus.ACTIVE,
-        scenario_id=scenario.id, actual_start_at=datetime.now(UTC),
+        title="Bank trial",
+        max_participants=20,
+        status=DrillStatus.ACTIVE,
+        scenario_id=scenario.id,
+        actual_start_at=datetime.now(UTC),
     )
     db.add(drill)
     await db.flush()
@@ -109,7 +120,10 @@ async def _trial(db):
     blue_user = (await db.execute(select(User.id).where(User.sub == "blue1"))).scalar_one()
     await svc.assign_member(db, drill.id, blue_user, blue.id)
     await svc.assign_member(
-        db, drill.id, (await db.execute(select(User.id).where(User.sub == "red1"))).scalar_one(), red.id
+        db,
+        drill.id,
+        (await db.execute(select(User.id).where(User.sub == "red1"))).scalar_one(),
+        red.id,
     )
     # Seeding rewrote environment_config; put the provisioned run back so the reader finds the assets.
     env = dict(drill.environment_config or {})
@@ -139,17 +153,24 @@ def test_a_trial_round_scores_all_six_and_shows_the_skills(maker):
                 qid: at
                 for qid, at in (
                     await db.execute(
-                        select(DrillQuestionObservation.question_id, DrillQuestionObservation.observed_at)
-                        .where(DrillQuestionObservation.drill_id == drill_id)
+                        select(
+                            DrillQuestionObservation.question_id,
+                            DrillQuestionObservation.observed_at,
+                        ).where(DrillQuestionObservation.drill_id == drill_id)
                     )
                 ).all()
             }
             questions = (
-                await db.execute(
-                    select(DrillQuestion).where(DrillQuestion.drill_id == drill_id)
-                    .order_by(DrillQuestion.sort_order)
+                (
+                    await db.execute(
+                        select(DrillQuestion)
+                        .where(DrillQuestion.drill_id == drill_id)
+                        .order_by(DrillQuestion.sort_order)
+                    )
                 )
-            ).scalars().all()
+                .scalars()
+                .all()
+            )
             assert len(observations) == 6
 
             # The captain answers each: the value for Q1/Q2, the log's clock time for Q3-Q6.
@@ -165,18 +186,22 @@ def test_a_trial_round_scores_all_six_and_shows_the_skills(maker):
                 result = await ans.submit_answer(db, ctx, question_id=q.id, answer_text=reply)
                 correct += result["is_correct"]
 
-            base = (await db.execute(
-                select(func.coalesce(func.sum(DrillScoreEvent.points), 0)).where(
-                    DrillScoreEvent.drill_id == drill_id,
-                    DrillScoreEvent.team_id == blue_id,
-                    DrillScoreEvent.kind == "answer",
+            base = (
+                await db.execute(
+                    select(func.coalesce(func.sum(DrillScoreEvent.points), 0)).where(
+                        DrillScoreEvent.drill_id == drill_id,
+                        DrillScoreEvent.team_id == blue_id,
+                        DrillScoreEvent.kind == "answer",
+                    )
                 )
-            )).scalar()
-            total = (await db.execute(
-                select(func.coalesce(func.sum(DrillScoreEvent.points), 0)).where(
-                    DrillScoreEvent.drill_id == drill_id, DrillScoreEvent.team_id == blue_id
+            ).scalar()
+            total = (
+                await db.execute(
+                    select(func.coalesce(func.sum(DrillScoreEvent.points), 0)).where(
+                        DrillScoreEvent.drill_id == drill_id, DrillScoreEvent.team_id == blue_id
+                    )
                 )
-            )).scalar()
+            ).scalar()
             shown = await practised(db, drill_id, blue_user)
             return correct, base, total, shown
 

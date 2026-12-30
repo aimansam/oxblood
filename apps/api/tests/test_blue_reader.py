@@ -43,9 +43,9 @@ DC01 = "\n".join(
 # docker logs -t: a leading RFC3339 stamp, then the nginx access line.
 WEB = "\n".join(
     [
-        '2026-12-30T10:02:03.123456789Z 10.30.10.5 - - [30/Dec/2026:10:02:03 +0000] '
+        "2026-12-30T10:02:03.123456789Z 10.30.10.5 - - [30/Dec/2026:10:02:03 +0000] "
         '"GET /files/documents/it-handover.txt HTTP/1.1" 200 1234',
-        '2026-12-30T10:03:00.000000000Z 10.30.10.5 - - [30/Dec/2026:10:03:00 +0000] '
+        "2026-12-30T10:03:00.000000000Z 10.30.10.5 - - [30/Dec/2026:10:03:00 +0000] "
         '"GET /documents/it-handover.txt HTTP/1.1" 404 0',
     ]
 )
@@ -127,7 +127,10 @@ def test_collect_reads_every_field_off_its_source():
 
 
 def test_collect_skips_a_source_that_did_not_answer():
-    assert collect_observations([_q(1, "backup_rsync_log", "first_transfer", "time")], {}, IGNORE) == {}
+    assert (
+        collect_observations([_q(1, "backup_rsync_log", "first_transfer", "time")], {}, IGNORE)
+        == {}
+    )
 
 
 # --- read_round against the database and the mock adapter ------------------------------
@@ -216,7 +219,9 @@ def test_read_round_stores_the_first_event_and_is_idempotent(sessionmaker):
             assert len(found) == 4
             # DC01 is read with PowerShell; the Linux hosts with bash.
             windows_for = {vmid: win for vmid, _s, win in adapter.guest_commands}
-            assert windows_for[100] is True and windows_for[111] is False and windows_for[117] is False
+            assert (
+                windows_for[100] is True and windows_for[111] is False and windows_for[117] is False
+            )
 
             stored = (
                 (

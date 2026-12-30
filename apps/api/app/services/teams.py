@@ -437,7 +437,9 @@ async def undo_score_event(
         raise TeamError("Score change not found in this exercise.")
     # A referee may undo their own hand-made changes, and a service uptime loss Red caused.
     if event.kind not in UNDOABLE_KINDS or event.points == 0:
-        raise TeamError("Only points an operator gave or took by hand, or a service loss, can be undone.")
+        raise TeamError(
+            "Only points an operator gave or took by hand, or a service loss, can be undone."
+        )
     try:
         return await add_score_event(
             db,

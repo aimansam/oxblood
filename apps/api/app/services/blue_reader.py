@@ -275,7 +275,9 @@ def internal_vpn_ignore(scenario_spec: dict) -> list[str]:
     return out
 
 
-async def _assets_by_role(db: AsyncSession, run_id: int) -> dict[str, models.Asset]:
+async def _assets_by_role(db: AsyncSession, run_id: int | None) -> dict[str, models.Asset]:
+    if run_id is None:
+        return {}
     rows = (
         (await db.execute(select(models.Asset).where(models.Asset.run_id == run_id)))
         .scalars()
@@ -320,7 +322,7 @@ async def read_round(
         role = SOURCE_ROLE.get(source)
         spec = SOURCE_SCRIPT.get(source)
         asset = assets.get(role) if role else None
-        if spec is None or asset is None:
+        if spec is None or asset is None or asset.pve_vmid is None or not asset.pve_node:
             continue
         windows, script = spec
         try:

@@ -53,15 +53,25 @@ async def _world(db):
 
 async def _question(db, drill_id, round_id, *, key, points=40, observed=False):
     q = DrillQuestion(
-        drill_id=drill_id, question_key=key, prompt="?", source="dc01_security_log",
-        event="first_internal_logon", field="time", points=points,
+        drill_id=drill_id,
+        question_key=key,
+        prompt="?",
+        source="dc01_security_log",
+        event="first_internal_logon",
+        field="time",
+        points=points,
     )
     db.add(q)
     await db.flush()
     if observed:
-        db.add(DrillQuestionObservation(
-            drill_id=drill_id, question_id=q.id, round_id=round_id, evidence="seen",
-        ))
+        db.add(
+            DrillQuestionObservation(
+                drill_id=drill_id,
+                question_id=q.id,
+                round_id=round_id,
+                evidence="seen",
+            )
+        )
     await db.commit()
     return q.id
 
@@ -74,13 +84,24 @@ def test_half_points_only_for_the_unreached_question(maker):
             unreached = await _question(db, drill_id, round_id, key="q-unreached", points=40)
             awarded = await settle.settle_round(db, drill_id=drill_id, round_id=round_id)
             await db.commit()
-            total = (await db.execute(
-                select(func.coalesce(func.sum(DrillScoreEvent.points), 0))
-                .where(DrillScoreEvent.drill_id == drill_id, DrillScoreEvent.team_id == blue_id)
-            )).scalar()
-            marked = (await db.execute(
-                select(DrillScoreEvent.created_by).where(DrillScoreEvent.drill_id == drill_id)
-            )).scalars().all()
+            total = (
+                await db.execute(
+                    select(func.coalesce(func.sum(DrillScoreEvent.points), 0)).where(
+                        DrillScoreEvent.drill_id == drill_id, DrillScoreEvent.team_id == blue_id
+                    )
+                )
+            ).scalar()
+            marked = (
+                (
+                    await db.execute(
+                        select(DrillScoreEvent.created_by).where(
+                            DrillScoreEvent.drill_id == drill_id
+                        )
+                    )
+                )
+                .scalars()
+                .all()
+            )
             return awarded, total, marked, blue_id, unreached
 
     awarded, total, marked, blue_id, unreached = run(go())
@@ -98,10 +119,13 @@ def test_settlement_is_idempotent(maker):
             await db.commit()
             second = await settle.settle_round(db, drill_id=drill_id, round_id=round_id)
             await db.commit()
-            total = (await db.execute(
-                select(func.coalesce(func.sum(DrillScoreEvent.points), 0))
-                .where(DrillScoreEvent.drill_id == drill_id, DrillScoreEvent.team_id == blue_id)
-            )).scalar()
+            total = (
+                await db.execute(
+                    select(func.coalesce(func.sum(DrillScoreEvent.points), 0)).where(
+                        DrillScoreEvent.drill_id == drill_id, DrillScoreEvent.team_id == blue_id
+                    )
+                )
+            ).scalar()
             return first, second, total
 
     first, second, total = run(go())
@@ -115,10 +139,13 @@ def test_finishing_the_round_settles_it(maker):
             drill_id, num, round_id, blue_id = await _world(db)
             await _question(db, drill_id, round_id, key="q-unreached", points=40)
             await svc.finish_round(db, drill_id, num)
-            total = (await db.execute(
-                select(func.coalesce(func.sum(DrillScoreEvent.points), 0))
-                .where(DrillScoreEvent.drill_id == drill_id, DrillScoreEvent.team_id == blue_id)
-            )).scalar()
+            total = (
+                await db.execute(
+                    select(func.coalesce(func.sum(DrillScoreEvent.points), 0)).where(
+                        DrillScoreEvent.drill_id == drill_id, DrillScoreEvent.team_id == blue_id
+                    )
+                )
+            ).scalar()
             return total
 
     assert run(go()) == 20

@@ -45,14 +45,19 @@ def world(client):
                 await db.flush()
                 db.add(
                     DrillParticipant(
-                        drill_id=drill.id, user_id=user.id, role="blue", status="registered",
+                        drill_id=drill.id,
+                        user_id=user.id,
+                        role="blue",
+                        status="registered",
                         drill_team_id=team.id,
                     )
                 )
                 teams.append((team.id, user.id))
             for n in (1, 2):
                 row = DrillRound(
-                    drill_id=drill.id, number=n, name=f"Round {n}",
+                    drill_id=drill.id,
+                    number=n,
+                    name=f"Round {n}",
                     status="finished" if n == 1 else "active",
                     assignments={
                         str(teams[n - 1][0]): {"side": "blue"},
@@ -64,9 +69,14 @@ def world(client):
                 rounds.append(row.id)
             for sort, key in enumerate(("q1", "q2", "q3")):
                 q = DrillQuestion(
-                    drill_id=drill.id, question_key=key, prompt=f"Step {key}?",
-                    source="dc01_security_log", event="first_internal_logon", field="time",
-                    points=20, sort_order=sort,
+                    drill_id=drill.id,
+                    question_key=key,
+                    prompt=f"Step {key}?",
+                    source="dc01_security_log",
+                    event="first_internal_logon",
+                    field="time",
+                    points=20,
+                    sort_order=sort,
                 )
                 db.add(q)
                 await db.flush()
@@ -74,8 +84,11 @@ def world(client):
 
             def seen(q: int, r: int, minutes: int) -> DrillQuestionObservation:
                 return DrillQuestionObservation(
-                    drill_id=drill.id, question_id=questions[q], round_id=rounds[r],
-                    observed_at=BASE + timedelta(minutes=minutes), evidence=f"line {q} {r}",
+                    drill_id=drill.id,
+                    question_id=questions[q],
+                    round_id=rounds[r],
+                    observed_at=BASE + timedelta(minutes=minutes),
+                    evidence=f"line {q} {r}",
                 )
 
             # Round 1: q2 happened before q1. Round 2 is another attack, in the scenario's order.
@@ -83,9 +96,15 @@ def world(client):
             for text, right in (("09:00", False), ("10:05", True)):
                 db.add(
                     DrillQuestionAnswer(
-                        drill_id=drill.id, question_id=questions[0], round_id=rounds[0],
-                        team_id=teams[0][0], user_id=teams[0][1], answer_text=text,
-                        is_correct=right, points_earned=0, attempt_number=1,
+                        drill_id=drill.id,
+                        question_id=questions[0],
+                        round_id=rounds[0],
+                        team_id=teams[0][0],
+                        user_id=teams[0][1],
+                        answer_text=text,
+                        is_correct=right,
+                        points_earned=0,
+                        attempt_number=1,
                     )
                 )
             await db.commit()
@@ -134,7 +153,9 @@ def test_each_round_is_its_own_attack_with_the_teams_own_answers(client, world):
 
 
 def test_the_activity_feed_keeps_its_own_address(client, world):
-    response = client.get(f"/api/v2/drills/{world}/timeline", headers=auth("the.operator", "leader"))
+    response = client.get(
+        f"/api/v2/drills/{world}/timeline", headers=auth("the.operator", "leader")
+    )
     assert "events" in response.json()
 
 

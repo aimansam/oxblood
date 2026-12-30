@@ -29,8 +29,18 @@ from .pgutil import isolated_engine
 
 WWW = {"target": "dmz_gateway", "url": "http://localhost/"}
 SIGNIN = {"target": "dc01", "account": "oxblood\\it_admin", "secret": "ItAdmin!2026"}
-SHARE = {"target": "file_server", "share": "CompanyFiles", "account": "oxblood\\it_admin", "secret": "ItAdmin!2026"}
-BACKUP = {"target": "backup_server", "module": "archives", "account": "bak_svc", "secret": "BakSvc!2026"}
+SHARE = {
+    "target": "file_server",
+    "share": "CompanyFiles",
+    "account": "oxblood\\it_admin",
+    "secret": "ItAdmin!2026",
+}
+BACKUP = {
+    "target": "backup_server",
+    "module": "archives",
+    "account": "bak_svc",
+    "secret": "BakSvc!2026",
+}
 
 
 # --- pure builders (no DB) -------------------------------------------------------------
@@ -120,7 +130,12 @@ def sessionmaker():
 
 def _service(drill_id, key, kind, params):
     return m.DrillService(
-        drill_id=drill_id, service_key=key, name=key, check_kind=kind, check_params=params, sort_order=0
+        drill_id=drill_id,
+        service_key=key,
+        name=key,
+        check_kind=kind,
+        check_params=params,
+        sort_order=0,
     )
 
 
@@ -128,18 +143,31 @@ def test_run_service_check_targets_the_right_machine(sessionmaker):
     async def _case():
         async with sessionmaker() as s:
             scenario = auth_models.Scenario(
-                name="bank-svc", title="t", version=1, difficulty="advanced",
-                duration_min=30, tags=[], authors=[], spec={"spec": {}},
+                name="bank-svc",
+                title="t",
+                version=1,
+                difficulty="advanced",
+                duration_min=30,
+                tags=[],
+                authors=[],
+                spec={"spec": {}},
             )
             s.add(scenario)
             await s.flush()
             run = auth_models.Run(scenario_id=scenario.id)
             s.add(run)
             await s.flush()
-            for role, vmid in (("dmz_gateway", 111), ("dc01", 100), ("file_server", 116), ("backup_server", 117)):
-                s.add(auth_models.Asset(
-                    run_id=run.id, role=role, template="t", pve_vmid=vmid, pve_node="pve"
-                ))
+            for role, vmid in (
+                ("dmz_gateway", 111),
+                ("dc01", 100),
+                ("file_server", 116),
+                ("backup_server", 117),
+            ):
+                s.add(
+                    auth_models.Asset(
+                        run_id=run.id, role=role, template="t", pve_vmid=vmid, pve_node="pve"
+                    )
+                )
             drill = await create_drill(s, title="Service Drill")
             s.add(_service(drill.id, "www", "http_ok", WWW))
             s.add(_service(drill.id, "signin", "domain_signin", SIGNIN))
@@ -153,9 +181,15 @@ def test_run_service_check_targets_the_right_machine(sessionmaker):
                 exit_code=0, stdout=replies[vmid], stderr=""
             )
 
-            rows = (await s.execute(select(m.DrillService).where(m.DrillService.drill_id == drill.id))).scalars().all()
+            rows = (
+                (await s.execute(select(m.DrillService).where(m.DrillService.drill_id == drill.id)))
+                .scalars()
+                .all()
+            )
             for svc in rows:
-                res = await run_service_check(s, drill_id=drill.id, service=svc, run_id=run.id, adapter=adapter)
+                res = await run_service_check(
+                    s, drill_id=drill.id, service=svc, run_id=run.id, adapter=adapter
+                )
                 assert res.up is True and res.ran is True
 
             by_vmid = {vmid: win for vmid, _s, win in adapter.guest_commands}
@@ -169,8 +203,14 @@ def test_run_service_check_cannot_run_without_the_machine_or_a_known_kind(sessio
     async def _case():
         async with sessionmaker() as s:
             scenario = auth_models.Scenario(
-                name="bank-svc2", title="t", version=1, difficulty="advanced",
-                duration_min=30, tags=[], authors=[], spec={"spec": {}},
+                name="bank-svc2",
+                title="t",
+                version=1,
+                difficulty="advanced",
+                duration_min=30,
+                tags=[],
+                authors=[],
+                spec={"spec": {}},
             )
             s.add(scenario)
             await s.flush()
@@ -181,14 +221,25 @@ def test_run_service_check_cannot_run_without_the_machine_or_a_known_kind(sessio
             s.add(_service(drill.id, "www", "http_ok", WWW))  # no dmz_gateway asset
             s.add(_service(drill.id, "weird", "nonsense", {"target": "dmz_gateway"}))
             await s.commit()
-            rows = {r.service_key: r for r in (
-                await s.execute(select(m.DrillService).where(m.DrillService.drill_id == drill.id))
-            ).scalars().all()}
+            rows = {
+                r.service_key: r
+                for r in (
+                    await s.execute(
+                        select(m.DrillService).where(m.DrillService.drill_id == drill.id)
+                    )
+                )
+                .scalars()
+                .all()
+            }
             adapter = MockProxmoxAdapter(templates={})
 
-            missing = await run_service_check(s, drill_id=drill.id, service=rows["www"], run_id=run.id, adapter=adapter)
+            missing = await run_service_check(
+                s, drill_id=drill.id, service=rows["www"], run_id=run.id, adapter=adapter
+            )
             assert missing.up is False and missing.ran is False
-            unknown = await run_service_check(s, drill_id=drill.id, service=rows["weird"], run_id=run.id, adapter=adapter)
+            unknown = await run_service_check(
+                s, drill_id=drill.id, service=rows["weird"], run_id=run.id, adapter=adapter
+            )
             assert unknown.up is False and unknown.ran is False
 
     _run(_case())
@@ -201,28 +252,47 @@ def test_seed_copies_the_scenario_services_onto_the_drill(sessionmaker):
                 "spec": {
                     "blue": {
                         "services": [
-                            {"id": "www-public", "name": "Public website",
-                             "check": {"kind": "http_ok", **WWW}},
-                            {"id": "backup", "name": "Backup service",
-                             "check": {"kind": "backup_pull", **BACKUP}},
+                            {
+                                "id": "www-public",
+                                "name": "Public website",
+                                "check": {"kind": "http_ok", **WWW},
+                            },
+                            {
+                                "id": "backup",
+                                "name": "Backup service",
+                                "check": {"kind": "backup_pull", **BACKUP},
+                            },
                             {"id": "", "name": "no key", "check": {"kind": "http_ok"}},  # skipped
                         ]
                     }
                 }
             }
             scenario = auth_models.Scenario(
-                name="bank-svc-seed", title="t", version=1, difficulty="advanced",
-                duration_min=30, tags=[], authors=[], spec=spec,
+                name="bank-svc-seed",
+                title="t",
+                version=1,
+                difficulty="advanced",
+                duration_min=30,
+                tags=[],
+                authors=[],
+                spec=spec,
             )
             s.add(scenario)
             await s.flush()
             drill = await create_drill(s, title="Seed Services")
             seeded = await seed_drill_from_scenario(s, drill, scenario)
             assert seeded["services"] == 2
-            rows = (await s.execute(
-                select(m.DrillService).where(m.DrillService.drill_id == drill.id)
-                .order_by(m.DrillService.sort_order)
-            )).scalars().all()
+            rows = (
+                (
+                    await s.execute(
+                        select(m.DrillService)
+                        .where(m.DrillService.drill_id == drill.id)
+                        .order_by(m.DrillService.sort_order)
+                    )
+                )
+                .scalars()
+                .all()
+            )
             assert [r.service_key for r in rows] == ["www-public", "backup"]
             assert rows[0].check_kind == "http_ok"
             assert "kind" not in rows[0].check_params

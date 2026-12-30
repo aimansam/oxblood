@@ -73,9 +73,7 @@ def upgrade() -> None:
     # A skill credit may now point at a fix. Grow the one-target rule from two options to three.
     op.add_column(
         "drill_skill_credits",
-        sa.Column(
-            "fix_id", sa.Integer(), sa.ForeignKey("drill_fixes.id", ondelete="CASCADE")
-        ),
+        sa.Column("fix_id", sa.Integer(), sa.ForeignKey("drill_fixes.id", ondelete="CASCADE")),
     )
     op.create_index(
         "uq_drill_skill_credits_fix",
