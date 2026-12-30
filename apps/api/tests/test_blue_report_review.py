@@ -1,0 +1,162 @@
+"""Referee marking of the incident report: validation, the scoreboard points, and re-marking."""
+
+from __future__ import annotations
+
+import asyncio
+from datetime import UTC, datetime
+
+import pytest
+from app.db.models import Scenario, User
+from app.db.models_drill import (
+    Drill,
+    DrillParticipant,
+    DrillReport,
+    DrillScoreEvent,
+    DrillStatus,
+)
+from app.services import blue_report as report
+from app.services import blue_report_review as review
+from app.services import teams as svc
+from app.services.competition_flags import CompetitionError
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import async_sessionmaker
+
+from .pgutil import isolated_engine
+
+PARTS = ["what_happened", "timeline", "affected", "actions", "prevention"]
+
+
+def run(coro):
+    return asyncio.run(coro)
+
+
+@pytest.fixture
+def maker():
+    engine = isolated_engine()
+    yield async_sessionmaker(engine, expire_on_commit=False)
+    run(engine.dispose())
+
+
+async def _submitted_report(db):
+    """A live team drill whose Blue captain has submitted a report. Returns ids."""
+    scenario = Scenario(
+        name="bank-mark", title="t", version=1, difficulty="advanced",
+        duration_min=60, tags=[], authors=[], spec={"spec": {}},
+    )
+    db.add(scenario)
+    await db.flush()
+    drill = Drill(
+        title="Mark trial", max_participants=20, status=DrillStatus.ACTIVE,
+        scenario_id=scenario.id, actual_start_at=datetime.now(UTC),
+        environment_config={"blue_report": {"enabled": True}},
+    )
+    db.add(drill)
+    await db.flush()
+    u = User(sub="blue1", password_hash="x", role="blue")
+    db.add(u)
+    await db.flush()
+    db.add(DrillParticipant(drill_id=drill.id, user_id=u.id, role="blue", status="registered"))
+    await db.commit()
+
+    teams = await svc.ensure_teams(db, drill.id, 2)
+    await svc.plan_rounds(db, drill.id, 1)
+    round_ = await svc.start_round(db, drill.id, 1)
+    blue = next(t for t in teams if svc.side_for_team(round_, t.id) == "blue")
+    await svc.assign_member(db, drill.id, u.id, blue.id)
+    await svc.set_captain(db, drill.id, blue.id, u.id)
+    ctx = await report.report_context(db, drill.id, u.id, fallback_side="blue")
+    await report.submit_report(db, ctx, answers={p: f"text for {p}" for p in PARTS})
+    row = (await db.execute(select(DrillReport).where(DrillReport.drill_id == drill.id))).scalar_one()
+    return drill, blue, row
+
+
+def _marks(scores):
+    return {p: {"score": s, "reason": f"because {p}"} for p, s in zip(PARTS, scores, strict=True)}
+
+
+def _report_points(db, drill_id):
+    return db.execute(
+        select(func.coalesce(func.sum(DrillScoreEvent.points), 0)).where(
+            DrillScoreEvent.drill_id == drill_id, DrillScoreEvent.kind == "report"
+        )
+    )
+
+
+def test_marking_records_the_marks_and_puts_the_total_on_the_scoreboard(maker):
+    async def go():
+        async with maker() as db:
+            drill, blue, row = await _submitted_report(db)
+            out = await review.mark_report(
+                db, drill.id, report_id=row.id, marks=_marks([20, 20, 10, 20, 0]), referee="ref1"
+            )
+            assert out["status"] == "marked" and out["points"] == 70
+            assert out["marks"]["what_happened"] == {"score": 20, "reason": "because what_happened"}
+            assert (await _report_points(db, drill.id)).scalar_one() == 70
+
+    run(go())
+
+
+def test_remarking_adjusts_the_scoreboard_by_the_difference(maker):
+    async def go():
+        async with maker() as db:
+            drill, blue, row = await _submitted_report(db)
+            await review.mark_report(db, drill.id, report_id=row.id, marks=_marks([20, 20, 20, 20, 20]), referee="ref1")
+            assert (await _report_points(db, drill.id)).scalar_one() == 100
+            # The referee lowers two parts; the ledger nets to the new total, not the sum of both markings.
+            await review.mark_report(db, drill.id, report_id=row.id, marks=_marks([20, 20, 0, 10, 20]), referee="ref1")
+            assert (await _report_points(db, drill.id)).scalar_one() == 70
+            events = (await db.execute(
+                select(func.count()).select_from(DrillScoreEvent).where(DrillScoreEvent.kind == "report")
+            )).scalar_one()
+            assert events == 2  # the first award and the adjusting row
+
+    run(go())
+
+
+def test_marks_must_be_0_10_or_20_for_every_part(maker):
+    async def go():
+        async with maker() as db:
+            drill, blue, row = await _submitted_report(db)
+            with pytest.raises(CompetitionError) as bad:
+                await review.mark_report(db, drill.id, report_id=row.id, marks=_marks([20, 20, 20, 20, 15]), referee="ref1")
+            assert bad.value.status == 422
+            # A missing part is refused too.
+            partial = {p: {"score": 20} for p in PARTS[:4]}
+            with pytest.raises(CompetitionError) as missing:
+                await review.mark_report(db, drill.id, report_id=row.id, marks=partial, referee="ref1")
+            assert missing.value.status == 422
+            assert (await _report_points(db, drill.id)).scalar_one() == 0  # nothing scored
+
+    run(go())
+
+
+def test_a_draft_that_was_never_submitted_cannot_be_marked(maker):
+    async def go():
+        async with maker() as db:
+            drill, blue, row = await _submitted_report(db)
+            row.status = "draft"
+            await db.commit()
+            with pytest.raises(CompetitionError) as draft:
+                await review.mark_report(db, drill.id, report_id=row.id, marks=_marks([20, 20, 20, 20, 20]), referee="ref1")
+            assert draft.value.status == 409
+
+    run(go())
+
+
+def test_list_reports_shows_the_text_and_marks_for_the_referee(maker):
+    async def go():
+        async with maker() as db:
+            drill, blue, row = await _submitted_report(db)
+            await review.mark_report(db, drill.id, report_id=row.id, marks=_marks([20, 20, 20, 20, 20]), referee="ref1")
+            listed = await review.list_reports(db, drill.id)
+            assert len(listed) == 1
+            r = listed[0]
+            assert r["status"] == "marked" and r["points"] == 100 and r["team_id"] == blue.id
+            assert r["answers"]["timeline"] == "text for timeline"
+            assert [p["key"] for p in r["parts"]] == PARTS
+
+    run(go())
+
+
+if __name__ == "__main__":  # pragma: no cover
+    pytest.main([__file__, "-q"])

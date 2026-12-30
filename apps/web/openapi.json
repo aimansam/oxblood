@@ -4866,6 +4866,41 @@
         "title": "ReportListOut",
         "type": "object"
       },
+      "ReportMark": {
+        "description": "One part's mark: a score of 0, 10 or 20 and a short reason.",
+        "properties": {
+          "reason": {
+            "default": "",
+            "title": "Reason",
+            "type": "string"
+          },
+          "score": {
+            "title": "Score",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "score"
+        ],
+        "title": "ReportMark",
+        "type": "object"
+      },
+      "ReportMarkRequest": {
+        "properties": {
+          "marks": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/ReportMark"
+            },
+            "title": "Marks",
+            "type": "object"
+          }
+        },
+        "required": [
+          "marks"
+        ],
+        "title": "ReportMarkRequest",
+        "type": "object"
+      },
       "ReportOut": {
         "description": "One finished exercise in the list of reports.",
         "properties": {
@@ -14495,6 +14530,139 @@
           }
         },
         "summary": "Submit Report",
+        "tags": [
+          "Submissions & Scoring v2"
+        ]
+      }
+    },
+    "/api/v2/drills/{drill_id}/reports": {
+      "get": {
+        "description": "Every Blue incident report in the exercise, for the referee to read and mark.",
+        "operationId": "list_reports_api_v2_drills__drill_id__reports_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "drill_id",
+            "required": true,
+            "schema": {
+              "title": "Drill Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Oxblood-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Oxblood-Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Reports",
+        "tags": [
+          "Submissions & Scoring v2"
+        ]
+      }
+    },
+    "/api/v2/drills/{drill_id}/reports/{report_id}/mark": {
+      "post": {
+        "description": "Referee action: mark each part 0/10/20; the total goes to the scoreboard as report points.",
+        "operationId": "mark_report_api_v2_drills__drill_id__reports__report_id__mark_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "drill_id",
+            "required": true,
+            "schema": {
+              "title": "Drill Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "report_id",
+            "required": true,
+            "schema": {
+              "title": "Report Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Oxblood-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Oxblood-Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReportMarkRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Mark Report",
         "tags": [
           "Submissions & Scoring v2"
         ]

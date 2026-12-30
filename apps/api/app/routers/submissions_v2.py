@@ -21,7 +21,7 @@ from app.db.models import User
 from app.db.models_drill import DrillFix, DrillFlag, DrillQuestion
 from app.db.session import get_session
 from app.routers.drills_v2.access import _is_operator, _player_side, _require_viewer
-from app.services import blue_answers, blue_fixes, blue_report
+from app.services import blue_answers, blue_fixes, blue_report, blue_report_review
 from app.services import competition_flags as comp_flags
 from app.services.drill_service import get_drill, record_drill_event
 from app.services.exercise_clock import require_live
@@ -650,6 +650,50 @@ async def enable_report(
     except comp_flags.CompetitionError as exc:
         raise HTTPException(status_code=exc.status, detail=exc.detail) from exc
     return ReportEnable(enabled=enabled)
+
+
+class ReportMark(BaseModel):
+    """One part's mark: a score of 0, 10 or 20 and a short reason."""
+
+    score: int
+    reason: str = ""
+
+
+class ReportMarkRequest(BaseModel):
+    marks: dict[str, ReportMark]
+
+
+@router.get("/drills/{drill_id}/reports", dependencies=[Depends(_operator)])
+async def list_reports(
+    drill_id: int,
+    session: AsyncSession = Depends(get_session),
+):
+    """Every Blue incident report in the exercise, for the referee to read and mark."""
+    drill = await get_drill(session, drill_id)
+    if drill is None:
+        raise HTTPException(status_code=404, detail="Drill not found")
+    return await blue_report_review.list_reports(session, drill_id)
+
+
+@router.post("/drills/{drill_id}/reports/{report_id}/mark")
+async def mark_report(
+    drill_id: int,
+    report_id: int,
+    body: ReportMarkRequest,
+    session: AsyncSession = Depends(get_session),
+    token: TokenData = Depends(_operator),
+):
+    """Referee action: mark each part 0/10/20; the total goes to the scoreboard as report points."""
+    try:
+        return await blue_report_review.mark_report(
+            session,
+            drill_id,
+            report_id=report_id,
+            marks={k: v.model_dump() for k, v in body.marks.items()},
+            referee=token.sub,
+        )
+    except comp_flags.CompetitionError as exc:
+        raise HTTPException(status_code=exc.status, detail=exc.detail) from exc
 
 
 @router.get("/submissions")

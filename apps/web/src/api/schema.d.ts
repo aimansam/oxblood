@@ -2439,6 +2439,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v2/drills/{drill_id}/reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Reports
+         * @description Every Blue incident report in the exercise, for the referee to read and mark.
+         */
+        get: operations["list_reports_api_v2_drills__drill_id__reports_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/drills/{drill_id}/reports/{report_id}/mark": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mark Report
+         * @description Referee action: mark each part 0/10/20; the total goes to the scoreboard as report points.
+         */
+        post: operations["mark_report_api_v2_drills__drill_id__reports__report_id__mark_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v2/drills/{drill_id}/resume": {
         parameters: {
             query?: never;
@@ -4959,6 +4999,26 @@ export interface components {
         ReportListOut: {
             /** Reports */
             reports: components["schemas"]["ReportOut"][];
+        };
+        /**
+         * ReportMark
+         * @description One part's mark: a score of 0, 10 or 20 and a short reason.
+         */
+        ReportMark: {
+            /**
+             * Reason
+             * @default
+             */
+            reason: string;
+            /** Score */
+            score: number;
+        };
+        /** ReportMarkRequest */
+        ReportMarkRequest: {
+            /** Marks */
+            marks: {
+                [key: string]: components["schemas"]["ReportMark"];
+            };
         };
         /**
          * ReportOut
@@ -10015,6 +10075,77 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BlueReportOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_reports_api_v2_drills__drill_id__reports_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Oxblood-Token"?: string | null;
+            };
+            path: {
+                drill_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    mark_report_api_v2_drills__drill_id__reports__report_id__mark_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Oxblood-Token"?: string | null;
+            };
+            path: {
+                drill_id: number;
+                report_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReportMarkRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */
