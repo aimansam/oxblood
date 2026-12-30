@@ -19,12 +19,15 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import Scenario
-from app.db.models_drill import Drill, DrillQuestion, DrillRound, DrillStatus
+from app.db.models_drill import Drill, DrillFixCheck, DrillQuestion, DrillRound, DrillStatus
 from app.modules.drills.lifecycle import provision_run_id
 from app.runners.adapter import ProxmoxAdapter
-from app.services import blue_reader
+from app.services import blue_fixes, blue_reader
 
 log = logging.getLogger("app.services.blue_reader_job")
+
+#: A drill is settled (fixes may be re-checked a last time) once it is in one of these states.
+_ENDED = {DrillStatus.COMPLETED, DrillStatus.CANCELLED}
 
 
 def _resetting(drill: Drill) -> bool:
@@ -92,3 +95,61 @@ async def read_running_rounds(db: AsyncSession, *, adapter: ProxmoxAdapter) -> l
             continue
         read.append(drill.id)
     return read
+
+
+async def sweep_finished_rounds(db: AsyncSession, *, adapter: ProxmoxAdapter) -> list[tuple[int, int | None]]:
+    """Re-check the fixes of rounds that have ended, reversing points for any fix undone in time.
+
+    Runs the plan's round-end re-check off the same timer as the reader, because the finish paths
+    (referee or clock) hold no range adapter. A round is swept once, shortly after it finishes; a
+    roundless drill is swept once it has ended. One drill's failure never stops the rest. Returns
+    the ``(drill_id, round_id)`` pairs swept this pass.
+    """
+    awarded = {
+        (drill_id, round_id)
+        for drill_id, round_id in (
+            await db.execute(
+                select(DrillFixCheck.drill_id, DrillFixCheck.round_id)
+                .where(DrillFixCheck.passed.is_(True), DrillFixCheck.final.is_(False))
+                .distinct()
+            )
+        ).all()
+    }
+    if not awarded:
+        return []
+    swept = {
+        (drill_id, round_id)
+        for drill_id, round_id in (
+            await db.execute(
+                select(DrillFixCheck.drill_id, DrillFixCheck.round_id)
+                .where(DrillFixCheck.final.is_(True))
+                .distinct()
+            )
+        ).all()
+    }
+
+    done: list[tuple[int, int | None]] = []
+    for drill_id, round_id in awarded - swept:
+        drill = await db.get(Drill, drill_id)
+        if drill is None:
+            continue
+        if round_id is not None:
+            rnd = await db.get(DrillRound, round_id)
+            if rnd is None or rnd.status != "finished":
+                continue  # the round is still being played; re-check only at its end
+        elif drill.status not in _ENDED:
+            continue  # a roundless drill is re-checked only once it has ended
+        try:
+            await blue_fixes.recheck_round(
+                db,
+                drill_id=drill_id,
+                round_id=round_id,
+                run_id=provision_run_id(drill),
+                adapter=adapter,
+            )
+        except Exception as exc:  # noqa: BLE001 — one drill's failure must not stop the rest
+            log.warning("blue_fix_sweep.drill_failed drill=%s round=%s err=%s", drill_id, round_id, exc)
+            await db.rollback()
+            continue
+        done.append((drill_id, round_id))
+    return done

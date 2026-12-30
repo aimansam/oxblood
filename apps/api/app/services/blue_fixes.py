@@ -40,11 +40,15 @@ __all__ = [
     "check_fix",
     "fixing_is_open",
     "open_fixing",
+    "recheck_round",
     "team_fix_status",
 ]
 
 #: Fixing opens this long after the round starts, unless a referee opens it earlier.
 FIXING_OPENS_AFTER = timedelta(minutes=30)
+
+#: Marks a ledger row and a final check as the round-end re-check, for idempotency and the audit.
+SWEEP_ACTOR = "system:fix-sweep"
 
 
 def _eq(column: ColumnElement, value: int | None) -> ColumnElement:
@@ -232,3 +236,99 @@ async def check_fix(
         "detail": result.detail,
         "learned": learned,
     }
+
+
+async def _awarded_pairs(
+    db: AsyncSession, drill_id: int, round_id: int | None
+) -> list[tuple[int | None, int]]:
+    """The ``(team_id, fix_id)`` pairs that earned a fix this round (held at least once in play)."""
+    rows = (
+        await db.execute(
+            select(DrillFixCheck.team_id, DrillFixCheck.fix_id)
+            .where(
+                DrillFixCheck.drill_id == drill_id,
+                _eq(DrillFixCheck.round_id, round_id),
+                DrillFixCheck.passed.is_(True),
+                DrillFixCheck.final.is_(False),
+            )
+            .distinct()
+        )
+    ).all()
+    return [(team_id, fix_id) for team_id, fix_id in rows]
+
+
+async def _already_swept(db: AsyncSession, drill_id: int, round_id: int | None) -> bool:
+    """Whether the round-end re-check already ran (it writes a ``final`` check row for each pair)."""
+    row = (
+        await db.execute(
+            select(DrillFixCheck.id).where(
+                DrillFixCheck.drill_id == drill_id,
+                _eq(DrillFixCheck.round_id, round_id),
+                DrillFixCheck.final.is_(True),
+            )
+        )
+    ).first()
+    return row is not None
+
+
+async def recheck_round(
+    db: AsyncSession,
+    *,
+    drill_id: int,
+    round_id: int | None,
+    run_id: int | None,
+    adapter: ProxmoxAdapter,
+    commit: bool = True,
+) -> list[tuple[int | None, int, int]]:
+    """Re-run every earned fix's check at round end and reverse the points for any now undone.
+
+    Returns the ``(team_id, fix_id, points)`` triples it reversed (points negative). A fix that
+    still holds keeps its points; one the check cannot now verify keeps them too (benefit of the
+    doubt — a referee can adjust). Idempotent: a ``final`` check row per pair means a second call
+    does nothing. The skill credit stays: the work was shown even if the fix was later undone.
+    """
+    if await _already_swept(db, drill_id, round_id):
+        return []
+    pairs = await _awarded_pairs(db, drill_id, round_id)
+    if not pairs:
+        return []
+
+    reversed_: list[tuple[int | None, int, int]] = []
+    for team_id, fix_id in pairs:
+        fix = await db.get(DrillFix, fix_id)
+        if fix is None:
+            continue
+        result = await blue_fixer.run_fix_check(
+            db, drill_id=drill_id, fix=fix, run_id=run_id, adapter=adapter
+        )
+        undone = result.ran and not result.passed
+        points = -fix.points if undone else 0
+        db.add(
+            DrillFixCheck(
+                drill_id=drill_id,
+                fix_id=fix_id,
+                round_id=round_id,
+                team_id=team_id,
+                user_id=None,
+                passed=result.passed,
+                detail=result.detail[:1000] if result.detail else None,
+                points_earned=points,
+                final=True,
+            )
+        )
+        if undone:
+            await team_service.add_score_event(
+                db,
+                drill_id,
+                kind="fix",
+                points=-fix.points,
+                reason=f"{fix.fix_key} undone before round end",
+                team_id=team_id,
+                round_id=round_id,
+                created_by=SWEEP_ACTOR,
+                commit=False,
+            )
+            reversed_.append((team_id, fix_id, -fix.points))
+    if commit:
+        await db.commit()
+    return reversed_
