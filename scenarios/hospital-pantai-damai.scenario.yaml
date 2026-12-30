@@ -7,7 +7,7 @@ metadata:
   summary: Participants bring their own machines over OpenVPN; Red compromises the
     hospital DMZ web stack, pivots through a clinical workstation into AD and reaches
     patient records and backups while Blue traces and contains the incident.
-  version: 3
+  version: 2
   difficulty: advanced
   duration_min: 120
   tags:
@@ -396,98 +396,6 @@ spec:
     objective: Confirm the patient-backup path and contain the access.
     decay_window_seconds: 3600
     base_points: 100
-  blue:
-    report: true
-    time_tolerance_seconds: 60
-    decay:
-      full_seconds: 600
-      half_seconds: 2400
-    questions:
-    - id: q1-source-ip
-      prompt: What IP address did the attacker use to reach the hospital portal?
-      observe: {source: dmz_web_log, event: first_handover_download, field: source_ip}
-      accept: ['10.30.10.42']
-      points: 20
-      position: log_analyst
-      nice: [T1347, S0838]
-    - id: q2-pivot-account
-      prompt: Which domain account did the attacker use to sign in to the domain controller?
-      observe: {source: dc01_security_log, event: first_internal_logon, field: account}
-      accept: ['clin_user', 'pantai\clin_user']
-      points: 20
-      position: log_analyst
-      nice: [T1489, S0859]
-    - id: q3-doc-download
-      prompt: When was the document holding that account's password first downloaded?
-      observe: {source: dmz_web_log, event: first_handover_download, field: time}
-      points: 40
-      position: log_analyst
-      nice: [T1489, S0866]
-    - id: q4-dc-signin
-      prompt: When did the attacker first sign in to the domain controller with it?
-      observe: {source: dc01_security_log, event: first_internal_logon, field: time}
-      points: 40
-      position: log_analyst
-      nice: [T1315, S0863]
-    - id: q5-second-account
-      prompt: When did the attacker first use a second account on the domain controller?
-      observe: {source: dc01_security_log, event: first_second_account_logon, field: time}
-      points: 40
-      position: log_analyst
-      nice: [T1391, S0885]
-    - id: q6-backup-copy
-      prompt: When was the first file copied from the hospital backup server?
-      observe: {source: backup_rsync_log, event: first_transfer, field: time}
-      points: 40
-      position: log_analyst
-      nice: [T1315, S0866]
-    fixes:
-    - id: f1-stop-svc-portal
-      prompt: Stop the stolen portal service account svc_portal so its known password no longer works.
-      check: {kind: credential_rejected, target: dc01, account: pantai\svc_portal, secret: PortalSvc@2026!}
-      points: 60
-      position: responder
-      nice: [T1260, S0806]
-    - id: f2-stop-clin-user
-      prompt: Stop the stolen clinical account clin_user so its known password no longer works.
-      check: {kind: credential_rejected, target: dc01, account: pantai\clin_user, secret: ClinUser!2026}
-      points: 60
-      position: responder
-      nice: [T1371, S0806]
-    - id: f3-close-share
-      prompt: Close the patient records share to guests, but let a staff account still read it.
-      check: {kind: share_guest_closed, target: file_server, share: PatientFiles, staff_account: pantai\hos_admin, staff_secret: HospAdmin@2026!}
-      points: 40
-      position: responder
-      nice: [T1257, S0077]
-    - id: f4-close-backup
-      prompt: Close the backup to strangers, but let the backup account still work.
-      check: {kind: rsync_anon_closed, target: backup_server, module: patient-archives, account: bak_svc, secret: BakSvc!2026}
-      points: 40
-      position: responder
-      nice: [T1251, S0077]
-    services:
-    - id: www-portal
-      name: Patient portal
-      check: {kind: http_ok, target: dmz_gateway, url: 'http://localhost/'}
-    - id: www-careers
-      name: Careers site
-      check: {kind: http_ok, target: dmz_gateway, url: 'http://localhost/careers/'}
-    - id: www-investors
-      name: Investors site
-      check: {kind: http_ok, target: dmz_gateway, url: 'http://localhost/investors/'}
-    - id: www-status
-      name: Status page
-      check: {kind: http_ok, target: dmz_gateway, url: 'http://localhost/status/'}
-    - id: domain-signin
-      name: Staff domain sign-in
-      check: {kind: domain_signin, target: dc01, account: pantai\hos_admin, secret: HospAdmin@2026!}
-    - id: file-share
-      name: Patient records share
-      check: {kind: file_readable, target: file_server, share: PatientFiles, account: pantai\hos_admin, secret: HospAdmin@2026!}
-    - id: backup
-      name: Backup service
-      check: {kind: backup_pull, target: backup_server, module: patient-archives, account: bak_svc, secret: BakSvc!2026}
   telemetry:
     sinks:
     - type: stdout
