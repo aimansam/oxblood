@@ -277,7 +277,7 @@ async def records(
         own = credits.get((drill.id, person.user_id), [])
         if person.status in {"removed", "left"} and not own:
             continue
-        sides = {s for c in own if (s := _flag_side(flags[c.flag_id]))}
+        sides = {s for c in own if c.flag_id is not None and (s := _flag_side(flags[c.flag_id]))}
         if team is not None:
             for r in rounds.values():
                 side = side_for_team(r, team.id) if r.drill_id == drill.id else None
@@ -301,13 +301,14 @@ async def records(
                 offered=_ordered(code for f in mine for code in nice().known(f.nice)),
                 proofs=[
                     Proof(
-                        step=steps[c.flag_id],
+                        step=steps[fid],
                         at=c.created_at,
                         worked=c.worked,
-                        codes=nice().known(flags[c.flag_id].nice),
+                        codes=nice().known(flags[fid].nice),
                         round=rounds[c.round_id].number if c.round_id in rounds else None,
                     )
                     for c in own
+                    if (fid := c.flag_id) is not None
                 ],
             )
         )
@@ -535,7 +536,7 @@ async def _captures(db: AsyncSession, drill_id: int, names: dict[int, str]) -> l
         .where(DrillSkillCredit.drill_id == drill_id)
         .order_by(DrillRound.number, DrillTeam.position, DrillSkillCredit.id)
     ):
-        if credit.flag_id not in names:
+        if credit.flag_id is None or credit.flag_id not in names:
             continue
         row = found.setdefault(
             (credit.round_id, credit.team_id, credit.flag_id),

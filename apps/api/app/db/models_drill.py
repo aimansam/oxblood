@@ -15,6 +15,7 @@ from datetime import datetime
 from sqlalchemy import (
     JSON,
     Boolean,
+    CheckConstraint,
     DateTime,
     Enum,
     ForeignKey,
@@ -310,8 +311,12 @@ class DrillSkillCredit(Base):
     drill_id: Mapped[int] = mapped_column(
         Integer, ForeignKey("drills.id", ondelete="CASCADE"), nullable=False
     )
-    flag_id: Mapped[int] = mapped_column(
-        Integer, ForeignKey("drill_flags.id", ondelete="CASCADE"), nullable=False
+    # Exactly one of flag_id / question_id is set (a red flag, or a blue question).
+    flag_id: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("drill_flags.id", ondelete="CASCADE")
+    )
+    question_id: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("drill_questions.id", ondelete="CASCADE")
     )
     round_id: Mapped[int | None] = mapped_column(
         Integer, ForeignKey("drill_rounds.id", ondelete="CASCADE")
@@ -332,15 +337,141 @@ class DrillSkillCredit(Base):
     )
 
     __table_args__ = (
-        UniqueConstraint(
+        Index("ix_drill_skill_credits_drill", "drill_id"),
+        Index("ix_drill_skill_credits_user", "user_id"),
+        Index(
+            "uq_drill_skill_credits_flag",
             "flag_id",
             "round_id",
             "user_id",
-            name="uq_drill_skill_credits",
+            unique=True,
+            postgresql_nulls_not_distinct=True,
+            postgresql_where=text("flag_id IS NOT NULL"),
+        ),
+        Index(
+            "uq_drill_skill_credits_question",
+            "question_id",
+            "round_id",
+            "user_id",
+            unique=True,
+            postgresql_nulls_not_distinct=True,
+            postgresql_where=text("question_id IS NOT NULL"),
+        ),
+        CheckConstraint(
+            "(flag_id IS NULL) <> (question_id IS NULL)",
+            name="ck_drill_skill_credits_one_target",
+        ),
+    )
+
+
+class DrillQuestion(Base):
+    """A scenario Blue question, copied onto the drill so a later scenario edit leaves old results alone.
+
+    The server reads the answer from a log (source + event + field); players never receive it.
+    """
+
+    __tablename__ = "drill_questions"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    drill_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("drills.id", ondelete="CASCADE"), nullable=False
+    )
+    question_key: Mapped[str] = mapped_column(String(64), nullable=False)
+    prompt: Mapped[str] = mapped_column(Text, nullable=False)
+    source: Mapped[str] = mapped_column(String(32), nullable=False)
+    event: Mapped[str] = mapped_column(String(48), nullable=False)
+    field: Mapped[str] = mapped_column(String(16), nullable=False)
+    accept: Mapped[list] = mapped_column(
+        JSON, nullable=False, default=list, server_default=text("'[]'")
+    )
+    points: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    position: Mapped[str | None] = mapped_column(String(24))
+    nice: Mapped[list] = mapped_column(
+        JSON, nullable=False, default=list, server_default=text("'[]'")
+    )
+    sort_order: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+    __table_args__ = (
+        UniqueConstraint("drill_id", "question_key", name="uq_drill_questions"),
+        Index("ix_drill_questions_drill", "drill_id"),
+    )
+
+
+class DrillQuestionObservation(Base):
+    """The first time the server saw a question's event in a round: the value, the time, the proof line.
+
+    One row per (drill, round, question). Keeping the earliest means wiping a log later cannot move
+    the answer.
+    """
+
+    __tablename__ = "drill_question_observations"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    drill_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("drills.id", ondelete="CASCADE"), nullable=False
+    )
+    question_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("drill_questions.id", ondelete="CASCADE"), nullable=False
+    )
+    round_id: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("drill_rounds.id", ondelete="CASCADE")
+    )
+    # The value the log showed (a source address or an account); None for a pure time question.
+    observed_value: Mapped[str | None] = mapped_column(String(255))
+    # The event's own time, by the machine's clock.
+    observed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # The log line that proves it, for the incident report's timeline.
+    evidence: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+    __table_args__ = (
+        UniqueConstraint(
+            "drill_id",
+            "round_id",
+            "question_id",
+            name="uq_drill_question_observations",
             postgresql_nulls_not_distinct=True,
         ),
-        Index("ix_drill_skill_credits_drill", "drill_id"),
-        Index("ix_drill_skill_credits_user", "user_id"),
+        Index("ix_drill_question_observations_drill_round", "drill_id", "round_id"),
+    )
+
+
+class DrillQuestionAnswer(Base):
+    """One try at a question by a team (or a lone player). Three tries are allowed; the cap is in code."""
+
+    __tablename__ = "drill_question_answers"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    drill_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("drills.id", ondelete="CASCADE"), nullable=False
+    )
+    question_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("drill_questions.id", ondelete="CASCADE"), nullable=False
+    )
+    round_id: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("drill_rounds.id", ondelete="SET NULL")
+    )
+    team_id: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("drill_teams.id", ondelete="SET NULL")
+    )
+    user_id: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("users.id", ondelete="SET NULL")
+    )
+    answer_text: Mapped[str] = mapped_column(String(255), nullable=False)
+    is_correct: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    points_earned: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    attempt_number: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+    __table_args__ = (
+        Index("ix_drill_question_answers_q", "drill_id", "round_id", "question_id", "team_id"),
     )
 
 
