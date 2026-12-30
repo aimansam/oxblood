@@ -10,8 +10,10 @@ import { formatWhen } from '@/lib/utils';
 import { readClock } from '../threat-map/clock';
 import { STATES } from '../skills/words';
 import { Fixes } from './Fixes';
+import { IncidentReport } from './IncidentReport';
 import { Questions } from './Questions';
 import { TeamCard } from './TeamCard';
+import { Timeline } from './Timeline';
 import { VpnBox } from './VpnBox';
 import { type Mission, useMyMissions } from './api';
 import { describeMission, sideName } from './describe';
@@ -87,6 +89,8 @@ function MissionView({ mission: m, receivedAt, me }: { mission: Mission; receive
       <VpnBox mission={m} />
       <Questions mission={m} />
       <Fixes mission={m} />
+      <IncidentReport mission={m} />
+      <Timeline mission={m} />
       <Work mission={m} />
       {m.team_play && <TeamCard mission={m} me={me} />}
       {m.guide.length > 0 && (

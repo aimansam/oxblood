@@ -28,6 +28,9 @@ export const competitionApi = {
   undoScore: (drillId: number, eventId: number) => http.post<{ id: number }>(`${base(drillId)}/score-events/${eventId}/undo`),
   scoreEvent: (drillId: number, body: { team_id: number; points: number; reason: string; kind: string }) =>
     http.post<{ id: number }>(`${base(drillId)}/score-events`, body),
+  enableReport: (drillId: number, enabled: boolean) => http.post<{ enabled: boolean }>(`${base(drillId)}/report/enable`, { enabled }),
+  markReport: (drillId: number, reportId: number, marks: Record<string, { score: number; reason: string }>) =>
+    http.post<{ id: number; points: number; status: string }>(`${base(drillId)}/reports/${reportId}/mark`, { marks }),
 };
 
 export const useTeams = (drillId: number | null) =>
@@ -125,6 +128,33 @@ export interface ScoreEvent {
   undone: boolean;
   can_undo: boolean;
 }
+
+export interface RefReportPart {
+  key: string;
+  title: string;
+  help: string;
+}
+
+export interface RefReport {
+  id: number;
+  team_id: number | null;
+  team: string | null;
+  status: string;
+  parts: RefReportPart[];
+  answers: Record<string, string>;
+  marks: Record<string, { score?: number; reason?: string }>;
+  points: number;
+  submitted_at: string | null;
+  marked_by: string | null;
+}
+
+/** Every Blue incident report in the exercise, for the referee to read and mark. */
+export const useReports = (drillId: number) =>
+  useQuery({
+    queryKey: ['reports', drillId],
+    refetchInterval: 10_000,
+    queryFn: () => http.get<RefReport[]>(`${base(drillId)}/reports`),
+  });
 
 /** The latest changes, newest first, with the number there are in all. */
 export const useScoreEvents = (drillId: number, limit: number) =>

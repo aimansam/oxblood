@@ -9,6 +9,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { ExerciseSelect } from '../exercises/ExerciseSelect';
 import { RefereeTab } from './RefereeTab';
+import { ReportsTab } from './ReportsTab';
 import { RoundsTab } from './RoundsTab';
 import { useTeams } from './api';
 
@@ -40,7 +41,8 @@ function Exercises() {
 
   // An address that names an exercise opens that one or none: points must not go to another by mistake.
   const selected = asked === null ? likely(list) : list.find((d) => String(d.id) === asked);
-  const tab = params.get('tab') === 'referee' ? 'referee' : 'rounds';
+  const asked_tab = params.get('tab');
+  const tab = asked_tab === 'referee' ? 'referee' : asked_tab === 'reports' ? 'reports' : 'rounds';
   const open = (drill: number | string, next: string) => setParams({ drill: String(drill), tab: next }, { replace: true });
 
   return (
@@ -84,12 +86,16 @@ function Console({ drill, tab, onTab }: { drill: Drill; tab: string; onTab: (tab
       <TabsList className="mb-6">
         <TabsTrigger value="rounds">Rounds</TabsTrigger>
         <TabsTrigger value="referee">Scoreboard and referee</TabsTrigger>
+        <TabsTrigger value="reports">Reports</TabsTrigger>
       </TabsList>
       <TabsContent value="rounds">
         <RoundsTab drill={drill} teams={teams.data} />
       </TabsContent>
       <TabsContent value="referee">
         <RefereeTab drillId={drill.id} teams={teams.data} />
+      </TabsContent>
+      <TabsContent value="reports">
+        <ReportsTab drillId={drill.id} />
       </TabsContent>
     </Tabs>
   );
