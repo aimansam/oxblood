@@ -1241,6 +1241,42 @@
                   }
                 }
               }
+            },
+            "fixes": {
+              "description": "Repairs Blue makes with the it_fix account. The server tests each; a fix undone before the round ends loses its points. The check kind picks the test; its other fields are parameters.",
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["id", "prompt", "check", "points"],
+                "properties": {
+                  "id": { "type": "string", "pattern": "^[a-z][a-z0-9_-]{1,62}$" },
+                  "prompt": { "type": "string", "minLength": 5, "maxLength": 500 },
+                  "check": {
+                    "description": "How the server tests the fix. credential_rejected: the account's known password no longer authenticates. share_guest_closed: a guest is refused but a staff account still reads. rsync_anon_closed: anonymous access is refused but the backup account still works.",
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["kind", "target"],
+                    "properties": {
+                      "kind": { "type": "string", "enum": ["credential_rejected", "share_guest_closed", "rsync_anon_closed"] },
+                      "target": { "type": "string", "pattern": "^[a-z][a-z0-9_]{1,62}$" },
+                      "account": { "type": "string", "minLength": 1, "maxLength": 128 },
+                      "secret": { "type": "string", "minLength": 1, "maxLength": 128 },
+                      "share": { "type": "string", "minLength": 1, "maxLength": 128 },
+                      "module": { "type": "string", "minLength": 1, "maxLength": 128 },
+                      "staff_account": { "type": "string", "minLength": 1, "maxLength": 128 },
+                      "staff_secret": { "type": "string", "minLength": 1, "maxLength": 128 }
+                    }
+                  },
+                  "points": { "type": "integer", "minimum": 1, "maximum": 1000 },
+                  "position": { "type": "string", "pattern": "^[a-z][a-z0-9_]{1,62}$" },
+                  "nice": {
+                    "type": "array",
+                    "uniqueItems": true,
+                    "items": { "type": "string", "pattern": "^[TS][0-9]{4}$" }
+                  }
+                }
+              }
             }
           }
         },

@@ -21,6 +21,11 @@ def questions(name: str) -> list[dict]:
     return spec.get("blue", {}).get("questions", [])
 
 
+def fixes(name: str) -> list[dict]:
+    spec = yaml.safe_load((SCENARIOS / f"{name}.scenario.yaml").read_text())["spec"]
+    return spec.get("blue", {}).get("fixes", [])
+
+
 @pytest.mark.parametrize("name", NAMES)
 def test_every_red_flag_has_a_task_a_skill_and_the_position_that_leads_it(name):
     catalog = nice()
@@ -51,9 +56,23 @@ def test_every_blue_question_has_a_task_a_skill_and_the_position_that_leads_it(n
         assert {s.code for s in found if s.kind == "skill"} <= set(position.skills)
 
 
+@pytest.mark.parametrize("name", NAMES)
+def test_every_blue_fix_has_a_task_a_skill_and_the_position_that_leads_it(name):
+    catalog = nice()
+    side_of = {job.code: job.side for job in catalog.jobs}
+    for fx in fixes(name):
+        found = [catalog.statements[code] for code in fx["nice"]]
+        assert {s.kind for s in found} == {"task", "skill"}, fx["id"]
+        assert {side_of[s.job] for s in found} == {"blue"}
+        position = catalog.positions[fx["position"]]
+        assert position.side == "blue" and not position.captain
+        assert {s.code for s in found if s.kind == "skill"} <= set(position.skills)
+
+
 def test_nothing_in_the_catalogue_is_left_unused():
     used = {code for name in NAMES for flag in flags(name) for code in flag.get("nice", [])}
     used |= {code for name in NAMES for q in questions(name) for code in q.get("nice", [])}
+    used |= {code for name in NAMES for fx in fixes(name) for code in fx.get("nice", [])}
     assert used == set(nice().statements)
     for position in nice().positions.values():
         assert set(position.skills) <= used

@@ -446,6 +446,31 @@ spec:
       points: 40
       position: log_analyst
       nice: [T1315, S0866]
+    fixes:
+    - id: f1-stop-svc-app
+      prompt: Stop the stolen service account svc_app so its known password no longer works.
+      check: {kind: credential_rejected, target: dc01, account: oxblood\svc_app, secret: AppSvc@2024!}
+      points: 60
+      position: responder
+      nice: [T1260, S0806]
+    - id: f2-stop-ws-user
+      prompt: Stop the stolen workstation account ws_user so its known password no longer works.
+      check: {kind: credential_rejected, target: dc01, account: oxblood\ws_user, secret: WsUser!2026}
+      points: 60
+      position: responder
+      nice: [T1371, S0806]
+    - id: f3-close-share
+      prompt: Close the file share to guests, but let a staff account still read it.
+      check: {kind: share_guest_closed, target: file_server, share: CompanyFiles, staff_account: oxblood\it_admin, staff_secret: ItAdmin!2026}
+      points: 40
+      position: responder
+      nice: [T1257, S0077]
+    - id: f4-close-backup
+      prompt: Close the backup to strangers, but let the backup account still work.
+      check: {kind: rsync_anon_closed, target: backup_server, module: archives, account: bak_svc, secret: BakSvc!2026}
+      points: 40
+      position: responder
+      nice: [T1251, S0077]
   telemetry:
     sinks:
     - type: stdout

@@ -20,7 +20,13 @@
     "T1315": { "job": "PD-WRL-003", "text": "Track cyber defense incidents from initial detection through final resolution" },
     "S0863": { "job": "PD-WRL-001", "text": "Skill in performing incident analysis" },
     "T1391": { "job": "PD-WRL-001", "text": "Reconstruct malicious attacks" },
-    "S0885": { "job": "PD-WRL-001", "text": "Skill in performing system activity analysis" }
+    "S0885": { "job": "PD-WRL-001", "text": "Skill in performing system activity analysis" },
+    "T1260": { "job": "PD-WRL-003", "text": "Perform real-time cyber defense incident handling" },
+    "T1371": { "job": "PD-WRL-003", "text": "Mitigate potential cyber defense incidents" },
+    "T1257": { "job": "PD-WRL-003", "text": "Recommend mitigation and remediation strategies for enterprise systems" },
+    "T1251": { "job": "PD-WRL-003", "text": "Recommend incident remediation strategies" },
+    "S0806": { "job": "PD-WRL-003", "text": "Skill in performing incident responses" },
+    "S0077": { "job": "PD-WRL-003", "text": "Skill in securing network communications" }
   },
   "positions": [
     {
@@ -41,7 +47,7 @@
     {
       "id": "responder", "side": "blue", "name": "Responder",
       "about": "Stops the attacker and closes the way in.",
-      "skills": []
+      "skills": ["S0806", "S0077"]
     },
     {
       "id": "incident_lead", "side": "blue", "name": "Incident lead", "captain": true,
