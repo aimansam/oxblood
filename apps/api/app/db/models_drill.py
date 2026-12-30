@@ -311,7 +311,7 @@ class DrillSkillCredit(Base):
     drill_id: Mapped[int] = mapped_column(
         Integer, ForeignKey("drills.id", ondelete="CASCADE"), nullable=False
     )
-    # Exactly one of flag_id / question_id / fix_id is set: a red flag, a blue question, or a blue fix.
+    # Exactly one target is set: a red flag, a blue question, a blue fix, or a blue incident report.
     flag_id: Mapped[int | None] = mapped_column(
         Integer, ForeignKey("drill_flags.id", ondelete="CASCADE")
     )
@@ -320,6 +320,9 @@ class DrillSkillCredit(Base):
     )
     fix_id: Mapped[int | None] = mapped_column(
         Integer, ForeignKey("drill_fixes.id", ondelete="CASCADE")
+    )
+    report_id: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("drill_reports.id", ondelete="CASCADE")
     )
     round_id: Mapped[int | None] = mapped_column(
         Integer, ForeignKey("drill_rounds.id", ondelete="CASCADE")
@@ -369,9 +372,18 @@ class DrillSkillCredit(Base):
             postgresql_nulls_not_distinct=True,
             postgresql_where=text("fix_id IS NOT NULL"),
         ),
+        Index(
+            "uq_drill_skill_credits_report",
+            "report_id",
+            "round_id",
+            "user_id",
+            unique=True,
+            postgresql_nulls_not_distinct=True,
+            postgresql_where=text("report_id IS NOT NULL"),
+        ),
         CheckConstraint(
             "(flag_id IS NOT NULL)::int + (question_id IS NOT NULL)::int "
-            "+ (fix_id IS NOT NULL)::int = 1",
+            "+ (fix_id IS NOT NULL)::int + (report_id IS NOT NULL)::int = 1",
             name="ck_drill_skill_credits_one_target",
         ),
     )

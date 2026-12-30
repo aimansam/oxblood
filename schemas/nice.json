@@ -18,6 +18,8 @@
     "S0859": { "job": "PD-WRL-001", "text": "Skill in performing event correlation" },
     "S0866": { "job": "PD-WRL-003", "text": "Skill in performing log file analysis" },
     "T1315": { "job": "PD-WRL-003", "text": "Track cyber defense incidents from initial detection through final resolution" },
+    "T1316": { "job": "PD-WRL-003", "text": "Document cyber defense incidents from initial detection through final resolution" },
+    "T1332": { "job": "PD-WRL-003", "text": "Produce incident findings reports" },
     "S0863": { "job": "PD-WRL-001", "text": "Skill in performing incident analysis" },
     "T1391": { "job": "PD-WRL-001", "text": "Reconstruct malicious attacks" },
     "S0885": { "job": "PD-WRL-001", "text": "Skill in performing system activity analysis" },
@@ -52,7 +54,7 @@
     {
       "id": "incident_lead", "side": "blue", "name": "Incident lead", "captain": true,
       "about": "Is the captain: leads the team and submits the answers for Blue.",
-      "skills": []
+      "skills": ["S0863"]
     }
   ]
 }

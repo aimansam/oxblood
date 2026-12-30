@@ -12,10 +12,12 @@ from app.db.models_drill import (
     DrillParticipant,
     DrillReport,
     DrillScoreEvent,
+    DrillSkillCredit,
     DrillStatus,
 )
 from app.services import blue_report as report
 from app.services import blue_report_review as review
+from app.services import skills
 from app.services import teams as svc
 from app.services.competition_flags import CompetitionError
 from sqlalchemy import func, select
@@ -154,6 +156,24 @@ def test_list_reports_shows_the_text_and_marks_for_the_referee(maker):
             assert r["status"] == "marked" and r["points"] == 100 and r["team_id"] == blue.id
             assert r["answers"]["timeline"] == "text for timeline"
             assert [p["key"] for p in r["parts"]] == PARTS
+
+    run(go())
+
+
+def test_a_marked_report_shows_the_incident_leads_skill(maker):
+    async def go():
+        async with maker() as db:
+            drill, blue, row = await _submitted_report(db)
+            await review.mark_report(db, drill.id, report_id=row.id, marks=_marks([20, 20, 20, 20, 20]), referee="ref1")
+            # A credit was written for the submitter, pointing at the report.
+            credit = (await db.execute(
+                select(DrillSkillCredit).where(DrillSkillCredit.report_id == row.id)
+            )).scalar_one()
+            assert credit.worked is True and credit.team_id == blue.id
+            # The incident analysis skill now shows on the lead's mission screen.
+            blue1 = (await db.execute(select(User.id).where(User.sub == "blue1"))).scalar_one()
+            got = await skills.practised(db, drill.id, blue1)
+            assert any("incident analysis" in s["label"].lower() for s in got)
 
     run(go())
 

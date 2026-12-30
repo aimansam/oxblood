@@ -24,6 +24,7 @@ from app.db.models_drill import (
     DrillObjective,
     DrillParticipant,
     DrillQuestion,
+    DrillReport,
     DrillRound,
     DrillScoreEvent,
     DrillSkillCredit,
@@ -33,6 +34,11 @@ from app.db.models_drill import (
 from app.services import positions as position_service
 from app.services.nice import Position, nice
 from app.services.teams import SIDES, _active_member_ids, side_for_team, team_captain
+
+# Every incident report trains the same work, so its skills are fixed rather than scenario-authored.
+REPORT_NICE = ["T1316", "T1332", "S0863"]
+REPORT_POSITION = "incident_lead"
+REPORT_STEP = "Incident report"
 
 SHOWN, TEAM, OPEN = "shown", "team", "open"
 _RANK = {SHOWN: 0, TEAM: 1, OPEN: 2}
@@ -268,6 +274,75 @@ async def record_fix(
     return out
 
 
+async def record_report(
+    db: AsyncSession,
+    report: DrillReport,
+    *,
+    user_id: int,
+    team_id: int | None = None,
+    round_id: int | None = None,
+) -> dict[str, Any] | None:
+    """Write who has a marked incident report to show, the way a passed fix does.
+
+    Every report trains the same skills (:data:`REPORT_NICE`), led by the incident lead. The player
+    who submitted it is ticked as having worked it; teammates are credited to the team. Caller commits.
+    """
+    out: dict[str, Any] = {"skills": nice().labels(REPORT_NICE)}
+    members, worked = [user_id], {user_id}
+    if team_id is not None:
+        team = await db.get(DrillTeam, team_id)
+        if team is None:
+            return None
+        members = await _active_member_ids(db, team)
+        worked = {user_id}
+        if len(members) > 1:
+            captain = await team_captain(db, team)
+            rows = await db.execute(
+                select(DrillParticipant.user_id, DrillParticipant.positions, User.sub)
+                .join(User, User.id == DrillParticipant.user_id)
+                .where(
+                    DrillParticipant.drill_id == report.drill_id,
+                    DrillParticipant.user_id.in_(members),
+                )
+                .order_by(User.sub)
+            )
+            out["ask"] = {
+                "report_id": report.id,
+                "round_id": round_id,
+                "team_id": team_id,
+                "members": [
+                    {
+                        "user_id": uid,
+                        "name": name,
+                        "ticked": uid in worked
+                        or any(
+                            p.id == REPORT_POSITION
+                            for p in position_service.held(stored, captain=uid == captain)
+                        ),
+                    }
+                    for uid, stored, name in rows
+                ],
+            }
+    await db.execute(
+        insert(DrillSkillCredit)
+        .values(
+            [
+                {
+                    "drill_id": report.drill_id,
+                    "report_id": report.id,
+                    "round_id": round_id,
+                    "team_id": team_id,
+                    "user_id": uid,
+                    "worked": uid in worked,
+                }
+                for uid in members
+            ]
+        )
+        .on_conflict_do_nothing()
+    )
+    return out
+
+
 async def set_workers(
     db: AsyncSession,
     drill_id: int,
@@ -434,6 +509,18 @@ async def records(
     ).scalars():
         if nice().known(fix.nice):
             fixes[fix.id] = fix
+    # A marked incident report is proof too, with the report's fixed skills.
+    reports: dict[int, DrillReport] = {
+        rep.id: rep
+        for rep in (
+            await db.execute(
+                select(DrillReport).where(
+                    DrillReport.drill_id.in_(drills), DrillReport.status == "marked"
+                )
+            )
+        ).scalars()
+    }
+    report_side = _side_of_nice(REPORT_NICE)
     rounds = {
         r.id: r
         for r in (
@@ -445,7 +532,12 @@ async def records(
     if user_ids is not None:
         wanted = wanted.where(DrillSkillCredit.user_id.in_(user_ids))
     for credit in (await db.execute(wanted.order_by(DrillSkillCredit.id))).scalars():
-        if credit.flag_id in flags or credit.question_id in questions or credit.fix_id in fixes:
+        if (
+            credit.flag_id in flags
+            or credit.question_id in questions
+            or credit.fix_id in fixes
+            or credit.report_id in reports
+        ):
             credits.setdefault((credit.drill_id, credit.user_id), []).append(credit)
 
     out = []
@@ -461,6 +553,8 @@ async def records(
                 s = _side_of_nice(questions[c.question_id].nice)
             elif c.fix_id in fixes:
                 s = _side_of_nice(fixes[c.fix_id].nice)
+            elif c.report_id in reports:
+                s = report_side
             else:
                 s = None
             if s:
@@ -483,6 +577,9 @@ async def records(
             for f in fixes.values()
             if f.drill_id == drill.id and _side_of_nice(f.nice) in sides
         ]
+        mine_reports = [
+            r for r in reports.values() if r.drill_id == drill.id and report_side in sides
+        ]
         proofs: list[Proof] = []
         for c in own:
             round_number = rounds[c.round_id].number if c.round_id in rounds else None
@@ -501,6 +598,10 @@ async def records(
                 proofs.append(
                     Proof(fx.prompt, c.created_at, c.worked, nice().known(fx.nice), round_number)
                 )
+            elif c.report_id in reports:
+                proofs.append(
+                    Proof(REPORT_STEP, c.created_at, c.worked, nice().known(REPORT_NICE), round_number)
+                )
         out.append(
             Record(
                 user_id=person.user_id,
@@ -514,9 +615,12 @@ async def records(
                 if team
                 else [],
                 offered=_ordered(
-                    code
-                    for task in (*mine, *mine_questions, *mine_fixes)
-                    for code in nice().known(task.nice)
+                    [
+                        code
+                        for task in (*mine, *mine_questions, *mine_fixes)
+                        for code in nice().known(task.nice)
+                    ]
+                    + (nice().known(REPORT_NICE) if mine_reports else [])
                 ),
                 proofs=proofs,
             )

@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 import yaml
 from app.services.nice import nice, trains
+from app.services.skills import REPORT_NICE, REPORT_POSITION
 
 SCENARIOS = Path(__file__).resolve().parents[1] / "scenarios"
 NAMES = ("bank-harimau", "hospital-pantai-damai")
@@ -69,10 +70,22 @@ def test_every_blue_fix_has_a_task_a_skill_and_the_position_that_leads_it(name):
         assert {s.code for s in found if s.kind == "skill"} <= set(position.skills)
 
 
+def test_the_incident_report_trains_tasks_a_skill_and_the_lead_leads_it():
+    catalog = nice()
+    side_of = {job.code: job.side for job in catalog.jobs}
+    found = [catalog.statements[code] for code in REPORT_NICE]
+    assert {s.kind for s in found} == {"task", "skill"}
+    assert {side_of[s.job] for s in found} == {"blue"}
+    lead = catalog.positions[REPORT_POSITION]
+    assert lead.side == "blue" and lead.captain
+    assert {s.code for s in found if s.kind == "skill"} <= set(lead.skills)
+
+
 def test_nothing_in_the_catalogue_is_left_unused():
     used = {code for name in NAMES for flag in flags(name) for code in flag.get("nice", [])}
     used |= {code for name in NAMES for q in questions(name) for code in q.get("nice", [])}
     used |= {code for name in NAMES for fx in fixes(name) for code in fx.get("nice", [])}
+    used |= set(REPORT_NICE)  # the incident report trains these, and is not scenario-authored
     assert used == set(nice().statements)
     for position in nice().positions.values():
         assert set(position.skills) <= used
