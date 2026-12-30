@@ -697,41 +697,53 @@ async def mark_report(
         raise HTTPException(status_code=exc.status, detail=exc.detail) from exc
 
 
-class TimelineStep(BaseModel):
+class AttackTimelineStep(BaseModel):
     step: str
     at: datetime | None = None
     value: str | None = None
     evidence: str | None = None
+    #: What the asking player's team answered, when it defended in this round.
+    your_answer: str | None = None
+    correct: bool | None = None
 
 
-class TimelineOut(BaseModel):
-    #: The timeline is held back until play is over, unless a referee is asking.
+class AttackTimelineRound(BaseModel):
+    #: None in an exercise without rounds.
+    round: str | None = None
+    steps: list[AttackTimelineStep]
+
+
+class AttackTimelineOut(BaseModel):
+    #: Held back until play is over, unless an operator is asking.
     available: bool
-    steps: list[TimelineStep]
+    rounds: list[AttackTimelineRound]
 
 
-@router.get("/drills/{drill_id}/timeline", response_model=TimelineOut)
-async def get_timeline(
+# Not ``/timeline``: that is the exercise's activity feed (``drills_v2/timeline.py``).
+@router.get("/drills/{drill_id}/attack-timeline", response_model=AttackTimelineOut)
+async def get_attack_timeline(
     drill_id: int,
     session: AsyncSession = Depends(get_session),
     token: TokenData = Depends(_any_role),
 ):
-    """The attack timeline from Blue's findings, shown once the last round is over (referees anytime)."""
+    """How each round's attack unfolded, from the logs. After the last round; operators anytime."""
     drill = await get_drill(session, drill_id)
     if drill is None:
         raise HTTPException(status_code=404, detail="Drill not found")
     await _require_viewer(session, drill_id, token)
-    operator = _is_operator(token)
+    if _is_operator(token):
+        return {"available": True, "rounds": await blue_timeline.attack_timeline(session, drill_id)}
     over = drill.status in {DrillStatus.COMPLETED, DrillStatus.CANCELLED}
-    if not over and not operator:
-        # A team drill is "over" for this once every round has finished.
-        active = await team_service.active_round(session, drill_id)
+    if not over:
         rounds = await team_service.list_rounds(session, drill_id)
-        over = bool(rounds) and active is None and any(r.status == "finished" for r in rounds)
-    if not (over or operator):
-        return TimelineOut(available=False, steps=[])
-    steps = await blue_timeline.attack_timeline(session, drill_id)
-    return TimelineOut(available=True, steps=[TimelineStep(**s) for s in steps])
+        over = bool(rounds) and all(r.status == "finished" for r in rounds)
+    if not over:
+        return {"available": False, "rounds": []}
+    user = await _answering_user(session, token)
+    return {
+        "available": True,
+        "rounds": await blue_timeline.attack_timeline(session, drill_id, user.id),
+    }
 
 
 @router.get("/submissions")

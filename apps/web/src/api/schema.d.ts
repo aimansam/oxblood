@@ -1854,6 +1854,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v2/drills/{drill_id}/attack-timeline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Attack Timeline
+         * @description How each round's attack unfolded, from the logs. After the last round; operators anytime.
+         */
+        get: operations["get_attack_timeline_api_v2_drills__drill_id__attack_timeline_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v2/drills/{drill_id}/duplicate": {
         parameters: {
             query?: never;
@@ -2976,7 +2996,7 @@ export interface paths {
         };
         /**
          * Get Timeline
-         * @description The attack timeline from Blue's findings, shown once the last round is over (referees anytime).
+         * @description The latest events of one drill, oldest first. Players do not see the other side's.
          */
         get: operations["get_timeline_api_v2_drills__drill_id__timeline_get"];
         put?: never;
@@ -3402,6 +3422,35 @@ export interface components {
             priority: string;
             /** Title */
             title: string;
+        };
+        /** AttackTimelineOut */
+        AttackTimelineOut: {
+            /** Available */
+            available: boolean;
+            /** Rounds */
+            rounds: components["schemas"]["AttackTimelineRound"][];
+        };
+        /** AttackTimelineRound */
+        AttackTimelineRound: {
+            /** Round */
+            round?: string | null;
+            /** Steps */
+            steps: components["schemas"]["AttackTimelineStep"][];
+        };
+        /** AttackTimelineStep */
+        AttackTimelineStep: {
+            /** At */
+            at?: string | null;
+            /** Correct */
+            correct?: boolean | null;
+            /** Evidence */
+            evidence?: string | null;
+            /** Step */
+            step: string;
+            /** Value */
+            value?: string | null;
+            /** Your Answer */
+            your_answer?: string | null;
         };
         /** BlueReportOut */
         BlueReportOut: {
@@ -5525,24 +5574,6 @@ export interface components {
             side?: string | null;
             /** Title */
             title: string;
-        };
-        /** TimelineOut */
-        TimelineOut: {
-            /** Available */
-            available: boolean;
-            /** Steps */
-            steps: components["schemas"]["TimelineStep"][];
-        };
-        /** TimelineStep */
-        TimelineStep: {
-            /** At */
-            at?: string | null;
-            /** Evidence */
-            evidence?: string | null;
-            /** Step */
-            step: string;
-            /** Value */
-            value?: string | null;
         };
         /** TrainedOut */
         TrainedOut: {
@@ -8993,6 +9024,39 @@ export interface operations {
             };
         };
     };
+    get_attack_timeline_api_v2_drills__drill_id__attack_timeline_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Oxblood-Token"?: string | null;
+            };
+            path: {
+                drill_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttackTimelineOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     duplicate_drill_endpoint_api_v2_drills__drill_id__duplicate_post: {
         parameters: {
             query?: never;
@@ -11230,7 +11294,9 @@ export interface operations {
     };
     get_timeline_api_v2_drills__drill_id__timeline_get: {
         parameters: {
-            query?: never;
+            query?: {
+                limit?: number;
+            };
             header?: {
                 "X-Oxblood-Token"?: string | null;
             };
@@ -11247,7 +11313,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["TimelineOut"];
+                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */

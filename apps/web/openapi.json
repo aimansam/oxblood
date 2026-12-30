@@ -102,6 +102,123 @@
         "title": "AnnouncementCreate",
         "type": "object"
       },
+      "AttackTimelineOut": {
+        "properties": {
+          "available": {
+            "title": "Available",
+            "type": "boolean"
+          },
+          "rounds": {
+            "items": {
+              "$ref": "#/components/schemas/AttackTimelineRound"
+            },
+            "title": "Rounds",
+            "type": "array"
+          }
+        },
+        "required": [
+          "available",
+          "rounds"
+        ],
+        "title": "AttackTimelineOut",
+        "type": "object"
+      },
+      "AttackTimelineRound": {
+        "properties": {
+          "round": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Round"
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/AttackTimelineStep"
+            },
+            "title": "Steps",
+            "type": "array"
+          }
+        },
+        "required": [
+          "steps"
+        ],
+        "title": "AttackTimelineRound",
+        "type": "object"
+      },
+      "AttackTimelineStep": {
+        "properties": {
+          "at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "At"
+          },
+          "correct": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Correct"
+          },
+          "evidence": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evidence"
+          },
+          "step": {
+            "title": "Step",
+            "type": "string"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          },
+          "your_answer": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Your Answer"
+          }
+        },
+        "required": [
+          "step"
+        ],
+        "title": "AttackTimelineStep",
+        "type": "object"
+      },
       "BlueReportOut": {
         "properties": {
           "answers": {
@@ -6302,74 +6419,6 @@
         "title": "TimelineNote",
         "type": "object"
       },
-      "TimelineOut": {
-        "properties": {
-          "available": {
-            "title": "Available",
-            "type": "boolean"
-          },
-          "steps": {
-            "items": {
-              "$ref": "#/components/schemas/TimelineStep"
-            },
-            "title": "Steps",
-            "type": "array"
-          }
-        },
-        "required": [
-          "available",
-          "steps"
-        ],
-        "title": "TimelineOut",
-        "type": "object"
-      },
-      "TimelineStep": {
-        "properties": {
-          "at": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "At"
-          },
-          "evidence": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Evidence"
-          },
-          "step": {
-            "title": "Step",
-            "type": "string"
-          },
-          "value": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Value"
-          }
-        },
-        "required": [
-          "step"
-        ],
-        "title": "TimelineStep",
-        "type": "object"
-      },
       "TrainedOut": {
         "properties": {
           "code": {
@@ -12556,6 +12605,65 @@
         ]
       }
     },
+    "/api/v2/drills/{drill_id}/attack-timeline": {
+      "get": {
+        "description": "How each round's attack unfolded, from the logs. After the last round; operators anytime.",
+        "operationId": "get_attack_timeline_api_v2_drills__drill_id__attack_timeline_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "drill_id",
+            "required": true,
+            "schema": {
+              "title": "Drill Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Oxblood-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Oxblood-Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttackTimelineOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Attack Timeline",
+        "tags": [
+          "Submissions & Scoring v2"
+        ]
+      }
+    },
     "/api/v2/drills/{drill_id}/duplicate": {
       "post": {
         "description": "Copy an exercise's setup (details, format, teams, rounds) into a new scheduled one.",
@@ -16721,7 +16829,7 @@
     },
     "/api/v2/drills/{drill_id}/timeline": {
       "get": {
-        "description": "The attack timeline from Blue's findings, shown once the last round is over (referees anytime).",
+        "description": "The latest events of one drill, oldest first. Players do not see the other side's.",
         "operationId": "get_timeline_api_v2_drills__drill_id__timeline_get",
         "parameters": [
           {
@@ -16730,6 +16838,16 @@
             "required": true,
             "schema": {
               "title": "Drill Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "title": "Limit",
               "type": "integer"
             }
           },
@@ -16754,9 +16872,7 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/TimelineOut"
-                }
+                "schema": {}
               }
             },
             "description": "Successful Response"
@@ -16774,7 +16890,7 @@
         },
         "summary": "Get Timeline",
         "tags": [
-          "Submissions & Scoring v2"
+          "Drills v2"
         ]
       },
       "post": {
