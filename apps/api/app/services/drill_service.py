@@ -17,6 +17,7 @@ from app.db.models_drill import (
     Drill,
     DrillAnnouncement,
     DrillEvent,
+    DrillFix,
     DrillFlag,
     DrillObjective,
     DrillParticipant,
@@ -830,6 +831,47 @@ async def seed_drill_from_scenario(
         created_questions += 1
         existing_question_keys.add(key)
 
+    scenario_fixes = blue.get("fixes") or []
+    existing_fix_keys = set(
+        (
+            await db.execute(
+                select(DrillFix.fix_key).where(DrillFix.drill_id == drill.id)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    created_fixes = 0
+    fix_sort = len(existing_fix_keys)
+    for fix in scenario_fixes:
+        if not isinstance(fix, dict):
+            continue
+        key = str(fix.get("id") or "").strip()
+        prompt = str(fix.get("prompt") or "").strip()
+        check = fix.get("check") or {}
+        check_kind = str(check.get("kind") or "").strip()
+        if not key or not prompt or not check_kind:
+            continue
+        if key in existing_fix_keys:
+            continue
+        check_params = {k: v for k, v in check.items() if k != "kind"}
+        db.add(
+            DrillFix(
+                drill_id=drill.id,
+                fix_key=key,
+                prompt=_sanitize_text(prompt),
+                check_kind=check_kind,
+                check_params=check_params,
+                points=int(fix.get("points") or 0),
+                position=fix.get("position"),
+                nice=nice().known(fix.get("nice")),
+                sort_order=fix_sort,
+            )
+        )
+        fix_sort += 1
+        created_fixes += 1
+        existing_fix_keys.add(key)
+
     env = dict(drill.environment_config or {})
     if scenario_questions:
         env["blue_scoring"] = {
@@ -845,6 +887,7 @@ async def seed_drill_from_scenario(
         "objectives": created_objectives,
         "flags": created_flags,
         "questions": created_questions,
+        "fixes": created_fixes,
     }
     drill.environment_config = env
     await db.commit()
@@ -853,6 +896,7 @@ async def seed_drill_from_scenario(
         "objectives": created_objectives,
         "flags": created_flags,
         "questions": created_questions,
+        "fixes": created_fixes,
     }
 
 
