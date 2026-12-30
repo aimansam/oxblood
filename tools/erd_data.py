@@ -100,6 +100,7 @@ GROUPS: tuple[Group, ...] = (
             "drill_fix_checks": (4, 3),
             "drill_services": (5, 0),
             "drill_service_samples": (5, 1),
+            "drill_reports": (5, 2),
         },
         stubs={"submissions": (1, 3)},
         quiet=("users",),

@@ -2375,6 +2375,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v2/drills/{drill_id}/report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Report
+         * @description This Blue team's incident report: its parts, saved text, prefilled times and marks so far.
+         */
+        get: operations["get_report_api_v2_drills__drill_id__report_get"];
+        /**
+         * Save Report
+         * @description Save the team's draft report. Any Blue player may write.
+         */
+        put: operations["save_report_api_v2_drills__drill_id__report_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/drills/{drill_id}/report/enable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Enable Report
+         * @description Referee action: switch the incident report on or off for this exercise.
+         */
+        post: operations["enable_report_api_v2_drills__drill_id__report_enable_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/drills/{drill_id}/report/submit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Submit Report
+         * @description Submit the report for marking. In a team only the captain may.
+         */
+        post: operations["submit_report_api_v2_drills__drill_id__report_submit_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v2/drills/{drill_id}/resume": {
         parameters: {
             query?: never;
@@ -3298,6 +3362,33 @@ export interface components {
             priority: string;
             /** Title */
             title: string;
+        };
+        /** BlueReportOut */
+        BlueReportOut: {
+            /** Answers */
+            answers: {
+                [key: string]: string;
+            };
+            /** Can Edit */
+            can_edit: boolean;
+            /** Can Submit */
+            can_submit: boolean;
+            /** Enabled */
+            enabled: boolean;
+            /** Is Captain */
+            is_captain: boolean;
+            /** Marks */
+            marks: {
+                [key: string]: unknown;
+            };
+            /** Parts */
+            parts: components["schemas"]["ReportPart"][];
+            /** Points */
+            points: number;
+            /** Prefill */
+            prefill: components["schemas"]["ReportPrefill"][];
+            /** Status */
+            status: string;
         };
         /** Body_upload_qcow2_api_v1_admin_upload_qcow2_post */
         Body_upload_qcow2_api_v1_admin_upload_qcow2_post: {
@@ -4859,6 +4950,11 @@ export interface components {
             /** Status */
             status: string;
         };
+        /** ReportEnable */
+        ReportEnable: {
+            /** Enabled */
+            enabled: boolean;
+        };
         /** ReportListOut */
         ReportListOut: {
             /** Reports */
@@ -4890,6 +4986,22 @@ export interface components {
             /** Type */
             type: string;
         };
+        /** ReportPart */
+        ReportPart: {
+            /** Help */
+            help: string;
+            /** Key */
+            key: string;
+            /** Title */
+            title: string;
+        };
+        /** ReportPrefill */
+        ReportPrefill: {
+            /** Answer */
+            answer: string;
+            /** Prompt */
+            prompt: string;
+        };
         /** ReportResultOut */
         ReportResultOut: {
             /**
@@ -4905,6 +5017,13 @@ export interface components {
             second_points?: number | null;
             /** Winner */
             winner?: string | null;
+        };
+        /** ReportSave */
+        ReportSave: {
+            /** Answers */
+            answers?: {
+                [key: string]: string;
+            };
         };
         /** RoundListOut */
         RoundListOut: {
@@ -9752,6 +9871,150 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_report_api_v2_drills__drill_id__report_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Oxblood-Token"?: string | null;
+            };
+            path: {
+                drill_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BlueReportOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    save_report_api_v2_drills__drill_id__report_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Oxblood-Token"?: string | null;
+            };
+            path: {
+                drill_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReportSave"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BlueReportOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    enable_report_api_v2_drills__drill_id__report_enable_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Oxblood-Token"?: string | null;
+            };
+            path: {
+                drill_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReportEnable"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportEnable"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    submit_report_api_v2_drills__drill_id__report_submit_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Oxblood-Token"?: string | null;
+            };
+            path: {
+                drill_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReportSave"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BlueReportOut"];
                 };
             };
             /** @description Validation Error */

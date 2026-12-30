@@ -1189,6 +1189,10 @@
           "type": "object",
           "additionalProperties": false,
           "properties": {
+            "report": {
+              "description": "Whether the incident report is on by default. A referee can still switch it on or off per exercise.",
+              "type": "boolean"
+            },
             "time_tolerance_seconds": {
               "description": "How far a time answer may be from the logged event, each way, in seconds.",
               "type": "integer",

@@ -9,6 +9,7 @@ and scores, and the standings of drills they are enrolled in; admins and leaders
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field
@@ -20,7 +21,7 @@ from app.db.models import User
 from app.db.models_drill import DrillFix, DrillFlag, DrillQuestion
 from app.db.session import get_session
 from app.routers.drills_v2.access import _is_operator, _player_side, _require_viewer
-from app.services import blue_answers, blue_fixes
+from app.services import blue_answers, blue_fixes, blue_report
 from app.services import competition_flags as comp_flags
 from app.services.drill_service import get_drill, record_drill_event
 from app.services.exercise_clock import require_live
@@ -532,6 +533,123 @@ async def open_fixing(
     return OpenFixingOut(
         opened_rounds=cfg.get("opened_rounds", []), opened_drill=bool(cfg.get("opened_drill"))
     )
+
+
+# ============================================================================
+# Blue incident report
+# ============================================================================
+
+
+class ReportPart(BaseModel):
+    key: str
+    title: str
+    help: str
+
+
+class ReportPrefill(BaseModel):
+    prompt: str
+    answer: str
+
+
+class BlueReportOut(BaseModel):
+    enabled: bool
+    status: str
+    parts: list[ReportPart]
+    answers: dict[str, str]
+    prefill: list[ReportPrefill]
+    marks: dict[str, Any]
+    points: int
+    is_captain: bool
+    can_edit: bool
+    can_submit: bool
+
+
+class ReportSave(BaseModel):
+    answers: dict[str, str] = Field(default_factory=dict)
+
+
+class ReportEnable(BaseModel):
+    enabled: bool
+
+
+async def _report_ctx(session: AsyncSession, drill_id: int, token: TokenData):
+    user = await _answering_user(session, token)
+    side = await _player_side(session, drill_id, token)
+    return await blue_report.report_context(session, drill_id, user.id, fallback_side=side)
+
+
+@router.get("/drills/{drill_id}/report", response_model=BlueReportOut)
+async def get_report(
+    drill_id: int,
+    session: AsyncSession = Depends(get_session),
+    token: TokenData = Depends(_any_role),
+):
+    """This Blue team's incident report: its parts, saved text, prefilled times and marks so far."""
+    drill = await get_drill(session, drill_id)
+    if drill is None:
+        raise HTTPException(status_code=404, detail="Drill not found")
+    await _require_viewer(session, drill_id, token)
+    try:
+        ctx = await _report_ctx(session, drill_id, token)
+        return await blue_report.get_report(session, ctx)
+    except comp_flags.CompetitionError as exc:
+        raise HTTPException(status_code=exc.status, detail=exc.detail) from exc
+
+
+@router.put("/drills/{drill_id}/report", response_model=BlueReportOut)
+async def save_report(
+    drill_id: int,
+    body: ReportSave,
+    session: AsyncSession = Depends(get_session),
+    token: TokenData = Depends(_any_role),
+):
+    """Save the team's draft report. Any Blue player may write."""
+    drill = await get_drill(session, drill_id)
+    if drill is None:
+        raise HTTPException(status_code=404, detail="Drill not found")
+    await _require_viewer(session, drill_id, token)
+    try:
+        ctx = await _report_ctx(session, drill_id, token)
+        return await blue_report.save_report(session, ctx, answers=body.answers)
+    except comp_flags.CompetitionError as exc:
+        raise HTTPException(status_code=exc.status, detail=exc.detail) from exc
+
+
+@router.post("/drills/{drill_id}/report/submit", response_model=BlueReportOut)
+async def submit_report(
+    drill_id: int,
+    body: ReportSave,
+    session: AsyncSession = Depends(get_session),
+    token: TokenData = Depends(_any_role),
+):
+    """Submit the report for marking. In a team only the captain may."""
+    drill = await get_drill(session, drill_id)
+    if drill is None:
+        raise HTTPException(status_code=404, detail="Drill not found")
+    await _require_viewer(session, drill_id, token)
+    try:
+        ctx = await _report_ctx(session, drill_id, token)
+        return await blue_report.submit_report(session, ctx, answers=body.answers or None)
+    except comp_flags.CompetitionError as exc:
+        raise HTTPException(status_code=exc.status, detail=exc.detail) from exc
+
+
+@router.post(
+    "/drills/{drill_id}/report/enable",
+    response_model=ReportEnable,
+    dependencies=[Depends(_operator)],
+)
+async def enable_report(
+    drill_id: int,
+    body: ReportEnable,
+    session: AsyncSession = Depends(get_session),
+):
+    """Referee action: switch the incident report on or off for this exercise."""
+    try:
+        enabled = await blue_report.set_enabled(session, drill_id, enabled=body.enabled)
+    except comp_flags.CompetitionError as exc:
+        raise HTTPException(status_code=exc.status, detail=exc.detail) from exc
+    return ReportEnable(enabled=enabled)
 
 
 @router.get("/submissions")

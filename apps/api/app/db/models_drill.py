@@ -636,6 +636,62 @@ class DrillServiceSample(Base):
     )
 
 
+class DrillReport(Base):
+    """One Blue team's incident report: the five parts they wrote, and the referee's marks.
+
+    One report per Blue side of an exercise (``team_id`` is null for a drill without teams). The
+    five parts each carry a mark of 0, 10 or 20 with a reason; the total rides on the ledger as kind
+    ``report`` once a referee marks it. ``answers`` and ``marks`` are keyed by the part name.
+    """
+
+    __tablename__ = "drill_reports"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    drill_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("drills.id", ondelete="CASCADE"), nullable=False
+    )
+    team_id: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("drill_teams.id", ondelete="CASCADE")
+    )
+    round_id: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("drill_rounds.id", ondelete="SET NULL")
+    )
+    side: Mapped[str] = mapped_column(String(20), nullable=False, default="blue")
+    # draft -> submitted -> marked
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="draft")
+    # Part name -> the text the team wrote.
+    answers: Mapped[dict] = mapped_column(
+        JSON, nullable=False, default=dict, server_default=text("'{}'")
+    )
+    # Part name -> {"score": int, "reason": str}.
+    marks: Mapped[dict] = mapped_column(
+        JSON, nullable=False, default=dict, server_default=text("'{}'")
+    )
+    points: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    submitted_by: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("users.id", ondelete="SET NULL")
+    )
+    submitted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    marked_by: Mapped[str | None] = mapped_column(String(64))
+    marked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now()
+    )
+
+    __table_args__ = (
+        Index(
+            "uq_drill_reports",
+            "drill_id",
+            "team_id",
+            unique=True,
+            postgresql_nulls_not_distinct=True,
+        ),
+    )
+
+
 class DrillEvent(Base):
     """Unified per-drill exercise timeline.
 

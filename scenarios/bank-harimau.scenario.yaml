@@ -403,6 +403,7 @@ spec:
     decay_window_seconds: 3600
     base_points: 100
   blue:
+    report: true
     time_tolerance_seconds: 60
     decay:
       full_seconds: 600
