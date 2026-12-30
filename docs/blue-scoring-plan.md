@@ -274,3 +274,31 @@ Agreed on 2026-12-30:
    be copied.
 4. **A short incident report**, worth 100 of 500 and marked by a referee, that can be switched off per exercise.
 5. **Step 1**, the temporary "Blue check" range on the live server.
+
+## Step 7 — full round played on a temporary range, 2026-12-31
+Built a throwaway copy of the app (its own database, random admin password) against the Proxmox server, installed the
+bank at version 15, built the seven baselines, and played a two-round team exercise, then deleted only the machines the
+copy made. The live app and its saved machines were never touched.
+
+**What worked**
+- The **Linux router** keeps its nftables rules across a reboot (default-drop forward, only internal→backup 22/443/873),
+  so the file server reaches the backup on 873. The old OPNsense image passed nothing, so this path was dead before.
+- **Blue's accounts** are seeded from the scenario: `it_admin` reads the logs (and is in *Event Log Readers* on DC01),
+  `it_fix` is locked until fixing opens then let in by the per-minute sync, `bak_svc` has its password on the backup.
+  The repair account shows on the Blue page only once fixing opens, re-locks after the round and the range reset.
+- **Questions:** all six were read from the real logs and scored. The reader ignored the server's own checks, Blue's own
+  sign-ins and the setup activity before the round.
+- **Fixes:** all four passed after Blue's repair. The share check runs with the Python Samba library, not `smbclient`.
+- **Services:** all seven read as up; stopping smbd showed the file share down the next minute.
+- **Report** marked, and the round reset swapped the sides and rotated the flags for round 2.
+
+**Two findings to fix (both outside the Blue-scoring code)**
+- **The domain controller's clock must be right.** On this build DC01 came up 16 hours ahead of the host and in the
+  Pacific zone. A wrong DC clock defeats the "only since the round started" filter: a sign-in from the machine's own
+  domain join, before the round, is then read as the attacker's first sign-in, and every time answer is wrong by the
+  skew. Setting the zone alone does not help, because the UTC instant itself was wrong. The fix belongs to the template
+  or the runner: give the Windows VM a correct clock (PVE RTC in UTC), or have the runner set the guest's time from the
+  host over the guest agent after each restore. **Verify on the next real rebuild.**
+- **"Stop the account" means disable, not reset.** A domain controller still accepts the old password for about an hour
+  after a reset (the NTLM old-password window), so the `credential_rejected` check only passes promptly when the account
+  is disabled. The Blue play guide now says to disable, not reset.

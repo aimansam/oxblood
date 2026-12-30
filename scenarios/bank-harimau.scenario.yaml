@@ -8,7 +8,7 @@ metadata:
     Bank Harimau web challenges, escapes the CMDI container via the Docker socket
     to read the host root flag, then pivots through a normal workstation into AD while
     Blue traces and contains the movement.
-  version: 14
+  version: 15
   difficulty: advanced
   duration_min: 120
   tags:
@@ -70,8 +70,8 @@ spec:
       (10.30.40.40), FS01 (10.30.40.20) and BAK01 (10.30.60.20).'
     - 'Read the logs and answer the questions: the Security log on DC01, "docker logs" of the edge-public container on DMZ01,
       /var/log/samba on FS01 and /var/log/rsyncd.log on BAK01.'
-    - 'When fixing opens, a repair account appears on this page. On DC01 it can disable svc_app and ws_user or change their
-      passwords. Then use "Check my fix".'
+    - 'When fixing opens, a repair account appears on this page. On DC01 disable svc_app and ws_user (a reset password
+      keeps working for about an hour, so disable, do not reset). Then use "Check my fix".'
     - 'On FS01 it can run "sudoedit /etc/samba/smb.conf" and "sudo systemctl restart smbd"; on BAK01 "sudoedit /etc/rsyncd.conf".
       The backup account bak_svc already has its password in /etc/rsyncd.secrets there.'
   vulnerabilities:
@@ -196,14 +196,30 @@ spec:
         domain: oxblood.lab
         controller: member
       phases:
-      - name: network-and-join
+      # Rename while still in a workgroup (a local change, no domain controller
+      # involved), reboot, then join in its own phase. Joining and renaming in one
+      # step fails with "the directory service is busy" when the freshly promoted
+      # DC is still settling, and leaves the machine joined but named TEMPLATE.
+      - name: network-and-rename
         commands:
         - Set-NetIPInterface -InterfaceAlias 'Ethernet' -Dhcp Disabled
         - New-NetIPAddress -InterfaceAlias 'Ethernet' -IPAddress 10.30.40.21 -PrefixLength
           24 -DefaultGateway 10.30.40.1
         - Set-DnsClientServerAddress -InterfaceAlias 'Ethernet' -ServerAddresses 10.30.40.10
-        - Add-Computer -DomainName oxblood.lab -NewName WS01 -Credential (New-Object PSCredential('oxblood\Administrator',
-          (ConvertTo-SecureString '{{domain_password}}' -AsPlainText -Force))) -Restart
+        - if ((Get-CimInstance Win32_ComputerSystem).Name -ne 'WS01') { Rename-Computer -NewName WS01 -Force }
+        - Restart-Computer -Force
+        reboot: true
+      - name: domain-join
+        commands:
+        - $cred = New-Object System.Management.Automation.PSCredential('oxblood\Administrator',
+          (ConvertTo-SecureString '{{domain_password}}' -AsPlainText -Force))
+        - $joined = (Get-CimInstance Win32_ComputerSystem).PartOfDomain
+        - for ($i = 0; $i -lt 30 -and -not $joined; $i++) { try { Add-Computer -DomainName
+          oxblood.lab -Credential $cred -ErrorAction Stop; $joined = $true } catch { if
+          ($_.Exception.Message -match 'already|member of') { $joined = $true } else { Start-Sleep
+          -Seconds 15 } } }
+        - if (-not $joined) { throw 'domain join did not complete' }
+        - Restart-Computer -Force
         reboot: true
       - name: stored-credential
         commands:
