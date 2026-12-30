@@ -9,6 +9,7 @@ import { formatSeconds, useNow } from '@/lib/useNow';
 import { formatWhen } from '@/lib/utils';
 import { readClock } from '../threat-map/clock';
 import { STATES } from '../skills/words';
+import { Fixes } from './Fixes';
 import { Questions } from './Questions';
 import { TeamCard } from './TeamCard';
 import { VpnBox } from './VpnBox';
@@ -85,6 +86,7 @@ function MissionView({ mission: m, receivedAt, me }: { mission: Mission; receive
       </section>
       <VpnBox mission={m} />
       <Questions mission={m} />
+      <Fixes mission={m} />
       <Work mission={m} />
       {m.team_play && <TeamCard mission={m} me={me} />}
       {m.guide.length > 0 && (
