@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from app.db.models import Asset, Run, Scenario, User
@@ -13,6 +13,7 @@ from app.db.models_drill import (
     DrillQuestion,
     DrillQuestionAnswer,
     DrillReport,
+    DrillRound,
     DrillStatus,
 )
 from app.services import blue_report as report
@@ -139,7 +140,7 @@ def test_submitting_empty_is_refused(maker):
     run(go())
 
 
-def test_the_report_is_refused_when_switched_off_and_the_referee_can_switch_it(maker):
+def test_the_report_is_refused_when_switched_off_and_switched_only_before_the_start(maker):
     async def go():
         async with maker() as db:
             drill, blue, users, _round = await _world(db, enabled=False)
@@ -149,11 +150,68 @@ def test_the_report_is_refused_when_switched_off_and_the_referee_can_switch_it(m
             with pytest.raises(CompetitionError) as off:
                 await report.save_report(db, ctx, answers={"what_happened": "x"})
             assert off.value.status == 409
-            # Referee switches it on.
+            with pytest.raises(CompetitionError) as late:
+                await report.set_enabled(db, drill.id, enabled=True)
+            assert late.value.status == 409
+            drill.status = DrillStatus.SCHEDULED
+            await db.commit()
             assert await report.set_enabled(db, drill.id, enabled=True) is True
+
+    run(go())
+
+
+def test_blue_writes_for_fifteen_minutes_after_the_round_and_then_no_more(maker):
+    async def go():
+        async with maker() as db:
+            drill, blue, users, round_ = await _world(db)
+            await svc.finish_round(db, drill.id, 1)
             ctx = await report.report_context(db, drill.id, users["blue1"], fallback_side="blue")
-            saved = await report.save_report(db, ctx, answers={"what_happened": "Now it works."})
-            assert saved["answers"]["what_happened"] == "Now it works."
+            assert ctx.round.id == round_.id
+            saved = await report.save_report(db, ctx, answers={"actions": "Reset the password."})
+            assert saved["can_edit"] is True
+            assert saved["closes_at"] == ctx.round.ended_at + timedelta(minutes=15)
+
+            ctx.round.ended_at -= timedelta(minutes=16)
+            await db.commit()
+            assert (await report.get_report(db, ctx))["can_submit"] is False
+            with pytest.raises(CompetitionError) as over:
+                await report.save_report(db, ctx, answers={"actions": "Too late."})
+            assert over.value.status == 409
+
+    run(go())
+
+
+def test_two_teammates_writing_at_once_keep_each_others_parts(maker):
+    async def go():
+        async with maker() as db:
+            drill, blue, users, _round = await _world(db)
+            for sub, part in (("blue1", "affected"), ("blue2", "actions")):
+                ctx = await report.report_context(db, drill.id, users[sub], fallback_side="blue")
+                out = await report.save_report(db, ctx, answers={part: f"by {sub}"})
+            assert (out["answers"]["affected"], out["answers"]["actions"]) == ("by blue1", "by blue2")
+            # An emptied box is a change too.
+            out = await report.save_report(db, ctx, answers={"affected": ""})
+            assert out["answers"]["affected"] == ""
+
+    run(go())
+
+
+def test_every_round_a_team_defends_has_its_own_report(maker):
+    async def go():
+        async with maker() as db:
+            drill, blue, users, round_ = await _world(db)
+            ctx = await report.report_context(db, drill.id, users["blue1"], fallback_side="blue")
+            await report.submit_report(db, ctx, answers={"actions": "first"})
+            await svc.finish_round(db, drill.id, 1)
+            db.add(DrillRound(
+                drill_id=drill.id, number=2, name="Round 2", status="active",
+                assignments=round_.assignments,
+            ))
+            await db.commit()
+            ctx = await report.report_context(db, drill.id, users["blue1"], fallback_side="blue")
+            out = await report.get_report(db, ctx)
+            assert (out["round"], out["status"], out["answers"]["actions"]) == ("Round 2", "draft", "")
+            assert out["prefill"] == []  # the times of round 1 belong to another attack
 
     run(go())
 

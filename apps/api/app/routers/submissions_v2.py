@@ -554,6 +554,10 @@ class ReportPrefill(BaseModel):
 
 class BlueReportOut(BaseModel):
     enabled: bool
+    #: The round this report is about; None in an exercise without rounds.
+    round: str | None = None
+    #: When writing stops; None while play goes on.
+    closes_at: datetime | None = None
     status: str
     parts: list[ReportPart]
     answers: dict[str, str]

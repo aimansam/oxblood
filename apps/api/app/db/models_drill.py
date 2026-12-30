@@ -651,7 +651,7 @@ class DrillServiceSample(Base):
 class DrillReport(Base):
     """One Blue team's incident report: the five parts they wrote, and the referee's marks.
 
-    One report per Blue side of an exercise (``team_id`` is null for a drill without teams). The
+    One report per team and round it defended in (both null for a drill without teams). The
     five parts each carry a mark of 0, 10 or 20 with a reason; the total rides on the ledger as kind
     ``report`` once a referee marks it. ``answers`` and ``marks`` are keyed by the part name.
     """
@@ -698,6 +698,7 @@ class DrillReport(Base):
             "uq_drill_reports",
             "drill_id",
             "team_id",
+            "round_id",
             unique=True,
             postgresql_nulls_not_distinct=True,
         ),

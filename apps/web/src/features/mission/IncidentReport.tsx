@@ -4,10 +4,11 @@ import { Chip, type Tone } from '@/components/StatusChip';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/field';
 import { Skeleton } from '@/components/ui/skeleton';
+import { formatWhen } from '@/lib/utils';
 import type { Mission } from './api';
 import { type Report, useReport, useWriteReport } from './report';
 
-/** One part's mark, as the referee left it. The marks map is untyped, so it is read loosely. */
+/** One part's mark, as the operator left it. The marks map is untyped, so it is read loosely. */
 interface PartMark {
   score: number;
   reason: string;
@@ -31,21 +32,23 @@ function statusChip(status: string): { label: string; tone: Tone } {
 /**
  * The Blue incident report on the mission page: five short parts the team writes together, with the
  * times they already answered offered as a start. Any Blue player may write; the captain sends it in.
- * Once a referee has marked it, the parts and the marks show read-only.
+ * It stays after the round, when the team has no side any more: that is when most of it is written.
  */
 export function IncidentReport({ mission: m }: { mission: Mission }) {
   const playing = m.state === 'live' || m.state === 'paused';
-  const show = m.side === 'blue' && (playing || m.state === 'ended');
+  // A team that has not defended yet gets a refusal from the server, and sees nothing here.
+  const show = (m.team_play || m.side === 'blue') && (playing || m.state === 'ended');
   const query = useReport(m.id, show);
   if (!show) return null;
   if (!query.data) return query.isError ? null : <Skeleton className="h-40 w-full" />;
   const report = query.data;
   if (!report.enabled) return null;
-  return <ReportForm drillId={m.id} report={report} />;
+  return <ReportForm key={report.round ?? ''} drillId={m.id} report={report} />;
 }
 
 function ReportForm({ drillId, report }: { drillId: number; report: Report }) {
-  const [draft, setDraft] = useState<Record<string, string>>(() => ({ ...report.answers }));
+  // Only what this player changed; the rest follows what teammates save.
+  const [edits, setEdits] = useState<Record<string, string>>({});
   const [note, setNote] = useState<string | null>(null);
   const { save, submit } = useWriteReport(drillId);
   const busy = save.isPending || submit.isPending;
@@ -54,15 +57,21 @@ function ReportForm({ drillId, report }: { drillId: number; report: Report }) {
 
   const onSave = () => {
     if (busy) return;
-    save.mutate(draft, {
-      onSuccess: () => setNote('Saved.'),
+    save.mutate(edits, {
+      onSuccess: () => {
+        setEdits({});
+        setNote('Saved.');
+      },
       onError: (error) => setNote(errorText(error, 'The report could not be saved.')),
     });
   };
   const onSubmit = () => {
     if (busy) return;
-    submit.mutate(draft, {
-      onSuccess: () => setNote('Sent in for marking.'),
+    submit.mutate(edits, {
+      onSuccess: () => {
+        setEdits({});
+        setNote('Sent in for marking.');
+      },
       onError: (error) => setNote(errorText(error, 'The report could not be sent in.')),
     });
   };
@@ -71,9 +80,10 @@ function ReportForm({ drillId, report }: { drillId: number; report: Report }) {
     <section aria-label="Incident report" className="space-y-3 rounded-lg border border-border bg-card p-4">
       <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
         <div>
-          <h2 className="font-semibold">Incident report</h2>
+          <h2 className="font-semibold">Incident report{report.round ? `: ${report.round}` : ''}</h2>
           <p className="text-sm text-muted-foreground">
-            {marked ? 'Marked by your referee.' : 'Write it together. Short and plain, so a manager can follow it.'}
+            {marked ? 'Marked by your operator.' : 'Write it together. Short and plain, so a manager can follow it.'}
+            {report.can_edit && ` ${report.closes_at ? `Open until ${formatWhen(report.closes_at, { timeStyle: 'short' })}.` : 'You can still write for 15 minutes after play stops.'}`}
           </p>
         </div>
         <span className="flex shrink-0 items-center gap-2">
@@ -110,15 +120,15 @@ function ReportForm({ drillId, report }: { drillId: number; report: Report }) {
               {report.can_edit ? (
                 <Textarea
                   id={`report-${part.key}`}
-                  value={draft[part.key] ?? ''}
-                  onChange={(e) => setDraft((d) => ({ ...d, [part.key]: e.target.value }))}
+                  value={edits[part.key] ?? report.answers[part.key] ?? ''}
+                  onChange={(e) => setEdits((d) => ({ ...d, [part.key]: e.target.value }))}
                   maxLength={2000}
                   disabled={busy}
                 />
               ) : (
                 <p className="whitespace-pre-wrap break-words rounded-md bg-muted p-3 text-sm">{report.answers[part.key] || <span className="text-muted-foreground">Left blank.</span>}</p>
               )}
-              {marked && mark?.reason && <p className="text-xs text-muted-foreground">Referee: {mark.reason}</p>}
+              {marked && mark?.reason && <p className="text-xs text-muted-foreground">Operator: {mark.reason}</p>}
             </div>
           );
         })}
@@ -138,7 +148,7 @@ function ReportForm({ drillId, report }: { drillId: number; report: Report }) {
           )}
         </div>
       )}
-      {!report.can_edit && !marked && <p className="text-sm text-muted-foreground">Sent in. Waiting for your referee to mark it.</p>}
+      {!report.can_edit && !marked && <p className="text-sm text-muted-foreground">The time to write is over. Your operator marks the report.</p>}
       {note && (
         <p role="status" className="text-sm text-muted-foreground">
           {note}

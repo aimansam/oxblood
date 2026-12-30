@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from app.db.models import Scenario, User
@@ -141,6 +141,35 @@ def test_a_draft_that_was_never_submitted_cannot_be_marked(maker):
             with pytest.raises(CompetitionError) as draft:
                 await review.mark_report(db, drill.id, report_id=row.id, marks=_marks([20, 20, 20, 20, 20]), referee="ref1")
             assert draft.value.status == 409
+            assert (await review.list_reports(db, drill.id))[0]["can_mark"] is False
+
+            # The captain forgot to send it in: once the writing time is over it can be marked.
+            round_ = await svc.finish_round(db, drill.id, 1)
+            round_.ended_at -= timedelta(minutes=16)
+            row.submitted_by = None
+            await db.commit()
+            assert (await review.list_reports(db, drill.id))[0]["can_mark"] is True
+            await review.mark_report(db, drill.id, report_id=row.id, marks=_marks([20, 20, 20, 20, 20]), referee="ref1")
+            credit = (await db.execute(
+                select(DrillSkillCredit).where(DrillSkillCredit.report_id == row.id)
+            )).scalar_one()
+            assert credit.worked is True  # the captain leads the report, sent in or not
+
+    run(go())
+
+
+def test_marking_again_after_an_undo_gives_the_full_new_total(maker):
+    async def go():
+        async with maker() as db:
+            drill, blue, row = await _submitted_report(db)
+            await review.mark_report(db, drill.id, report_id=row.id, marks=_marks([20, 20, 20, 20, 20]), referee="ref1")
+            event = (await db.execute(select(DrillScoreEvent).where(DrillScoreEvent.kind == "report"))).scalar_one()
+            await svc.undo_score_event(db, drill.id, event.id, "ref1")
+            await review.mark_report(db, drill.id, report_id=row.id, marks=_marks([20, 20, 20, 0, 0]), referee="ref1")
+            total = (await db.execute(
+                select(func.sum(DrillScoreEvent.points)).where(DrillScoreEvent.drill_id == drill.id)
+            )).scalar_one()
+            assert total == 60
 
     run(go())
 

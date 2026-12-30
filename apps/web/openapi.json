@@ -236,6 +236,18 @@
             "title": "Can Submit",
             "type": "boolean"
           },
+          "closes_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Closes At"
+          },
           "enabled": {
             "title": "Enabled",
             "type": "boolean"
@@ -266,6 +278,17 @@
             },
             "title": "Prefill",
             "type": "array"
+          },
+          "round": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Round"
           },
           "status": {
             "title": "Status",

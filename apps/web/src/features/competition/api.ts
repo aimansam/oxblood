@@ -139,7 +139,10 @@ export interface RefReport {
   id: number;
   team_id: number | null;
   team: string | null;
+  round: string | null;
   status: string;
+  /** Sent in, or the time to write is over. */
+  can_mark: boolean;
   parts: RefReportPart[];
   answers: Record<string, string>;
   marks: Record<string, { score?: number; reason?: string }>;
@@ -148,7 +151,7 @@ export interface RefReport {
   marked_by: string | null;
 }
 
-/** Every Blue incident report in the exercise, for the referee to read and mark. */
+/** Every Blue incident report in the exercise, for the operator to read and mark. */
 export const useReports = (drillId: number) =>
   useQuery({
     queryKey: ['reports', drillId],

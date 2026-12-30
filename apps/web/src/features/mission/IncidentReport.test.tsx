@@ -19,17 +19,20 @@ const PARTS = [
 ];
 
 const report = (extra: Partial<Report> = {}): Report => ({
-  enabled: true, status: 'draft', parts: PARTS, answers: {}, prefill: [], marks: {}, points: 0, is_captain: true, can_edit: true, can_submit: true, ...extra,
+  enabled: true, round: 'Round 1', closes_at: null, status: 'draft', parts: PARTS, answers: {}, prefill: [], marks: {}, points: 0, is_captain: true, can_edit: true, can_submit: true, ...extra,
 });
 
 let current: Report;
+let sent: unknown[];
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 
 const show = (m: Mission) => {
+  sent = [];
   vi.stubGlobal(
     'fetch',
     vi.fn(async (input: Request | string) => {
       const url = typeof input === 'string' ? input : input.url;
+      if (typeof input !== 'string' && input.method !== 'GET') sent.push(await input.clone().json());
       if (url.includes('/report')) return json(200, current);
       return json(404, { detail: `no answer for ${url}` });
     }),
@@ -44,9 +47,9 @@ const show = (m: Mission) => {
 
 afterEach(() => vi.unstubAllGlobals());
 
-it('shows nothing to a player who is not Blue', async () => {
+it('asks for nothing for a Red player in an exercise without teams', async () => {
   current = report();
-  show(mission({ side: 'red' }));
+  show(mission({ side: 'red', team_play: false }));
   await waitFor(() => expect(screen.queryByRole('region', { name: 'Incident report' })).toBeNull());
   expect((globalThis.fetch as unknown as { mock: { calls: unknown[] } }).mock.calls.length).toBe(0);
 });
@@ -85,6 +88,22 @@ it('shows a marked report read-only with the marks and total', async () => {
   show(mission());
   expect(await screen.findByText('70 / 100 pts')).toBeInTheDocument();
   expect(screen.getByText('A phishing email.')).toBeInTheDocument();
-  expect(screen.getByText('Referee: Missing.')).toBeInTheDocument();
+  expect(screen.getByText('Operator: Missing.')).toBeInTheDocument();
   expect(screen.queryByRole('textbox')).toBeNull();
+});
+
+it('stays after the round, when the team has no side, and says until when', async () => {
+  current = report({ closes_at: '2027-01-05T11:15:00Z' });
+  show(mission({ state: 'live', side: null }));
+  expect(await screen.findByText(/Open until/)).toBeInTheDocument();
+  expect(screen.getByText('Incident report: Round 1')).toBeInTheDocument();
+});
+
+it('sends only the part this player changed, so a teammate keeps theirs', async () => {
+  current = report({ answers: { what_happened: 'Written by a teammate.' } });
+  show(mission());
+  fireEvent.change(await screen.findByLabelText('What we did'), { target: { value: 'Reset the password.' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
+  await screen.findByText('Saved.');
+  expect(sent).toEqual([{ answers: { actions: 'Reset the password.' } }]);
 });

@@ -1,9 +1,9 @@
-"""Referee marking of the Blue incident report, and the points it earns.
+"""Marking the Blue incident report, and the points it earns.
 
-A referee marks each of the five parts 0, 10 or 20 with a sentence on why. The total (up to 100)
+An operator marks each of the five parts 0, 10 or 20 with a sentence on why. The total (up to 100)
 rides on the existing ledger as kind ``report``; re-marking adjusts by the difference, so the ledger
-always nets to the latest total. The skill credit for the incident lead is added in
-:mod:`app.services.skills` when the report is marked (built next).
+always nets to the latest total. A report the captain never sent in can be marked once its writing
+time is over. The incident lead gets the skills (:mod:`app.services.skills`).
 """
 
 from __future__ import annotations
@@ -11,16 +11,16 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import ColumnElement, func, select
+from sqlalchemy import ColumnElement, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.models_drill import DrillReport, DrillScoreEvent, DrillTeam
+from app.db.models_drill import Drill, DrillReport, DrillRound, DrillScoreEvent, DrillTeam
 from app.services import skills
 from app.services import teams as team_service
-from app.services.blue_report import PART_KEYS, PARTS
+from app.services.blue_report import PART_KEYS, PARTS, writing_is_over
 from app.services.competition_flags import CompetitionError
 
-#: Marks a ledger row as a report-marking award, kept apart from a referee's hand-made ``report`` points.
+#: Marks a ledger row as a report-marking award, kept apart from hand-made ``report`` points.
 MARK_ACTOR = "system:report-marking"
 ALLOWED_SCORES = {0, 10, 20}
 
@@ -30,21 +30,25 @@ def _eq(column: ColumnElement, value: int | None) -> ColumnElement:
 
 
 async def list_reports(db: AsyncSession, drill_id: int) -> list[dict[str, Any]]:
-    """Every Blue report in the exercise, with its team, status, text and marks, for the referee."""
+    """Every Blue report in the exercise, with its team, round, status, text and marks."""
+    drill = await db.get(Drill, drill_id)
     rows = await db.execute(
-        select(DrillReport, DrillTeam.name)
+        select(DrillReport, DrillTeam.name, DrillRound)
         .outerjoin(DrillTeam, DrillTeam.id == DrillReport.team_id)
+        .outerjoin(DrillRound, DrillRound.id == DrillReport.round_id)
         .where(DrillReport.drill_id == drill_id)
-        .order_by(DrillReport.team_id, DrillReport.id)
+        .order_by(DrillRound.number, DrillTeam.position, DrillReport.id)
     )
     out: list[dict[str, Any]] = []
-    for report, team_name in rows.all():
+    for report, team_name, round_ in rows.all():
         out.append(
             {
                 "id": report.id,
                 "team_id": report.team_id,
                 "team": team_name,
+                "round": round_.name if round_ else None,
                 "status": report.status,
+                "can_mark": report.status != "draft" or writing_is_over(drill, round_),
                 "parts": [{"key": key, "title": title, "help": help_} for key, title, help_ in PARTS],
                 "answers": {key: report.answers.get(key, "") for key in PART_KEYS},
                 "marks": report.marks,
@@ -75,18 +79,24 @@ def _clean_marks(marks: dict[str, Any]) -> dict[str, dict[str, Any]]:
 
 
 async def _prior_marking_points(db: AsyncSession, report: DrillReport) -> int:
-    """The report-marking points already on the ledger for this report's team, to adjust by delta."""
-    total = (
-        await db.execute(
-            select(func.coalesce(func.sum(DrillScoreEvent.points), 0)).where(
-                DrillScoreEvent.drill_id == report.drill_id,
-                _eq(DrillScoreEvent.team_id, report.team_id),
-                DrillScoreEvent.kind == "report",
-                DrillScoreEvent.created_by == MARK_ACTOR,
-            )
+    """What earlier marking of this report left on the ledger, counting what was undone by hand."""
+    marking = (
+        select(DrillScoreEvent.id)
+        .where(
+            DrillScoreEvent.drill_id == report.drill_id,
+            _eq(DrillScoreEvent.team_id, report.team_id),
+            _eq(DrillScoreEvent.round_id, report.round_id),
+            DrillScoreEvent.kind == "report",
+            DrillScoreEvent.created_by == MARK_ACTOR,
         )
-    ).scalar_one()
-    return int(total)
+        .scalar_subquery()
+    )
+    total = await db.execute(
+        select(func.coalesce(func.sum(DrillScoreEvent.points), 0)).where(
+            or_(DrillScoreEvent.id.in_(marking), DrillScoreEvent.undoes_id.in_(marking))
+        )
+    )
+    return int(total.scalar_one())
 
 
 async def mark_report(
@@ -96,8 +106,9 @@ async def mark_report(
     report = await db.get(DrillReport, report_id)
     if report is None or report.drill_id != drill_id:
         raise CompetitionError(404, "Report not found in this exercise.")
-    if report.status == "draft":
-        raise CompetitionError(409, "The team has not submitted this report yet.")
+    round_ = await db.get(DrillRound, report.round_id) if report.round_id else None
+    if report.status == "draft" and not writing_is_over(await db.get(Drill, drill_id), round_):
+        raise CompetitionError(409, "The team is still writing this report.")
     cleaned = _clean_marks(marks)
     total = sum(entry["score"] for entry in cleaned.values())
 
@@ -123,11 +134,15 @@ async def mark_report(
             commit=False,
         )
     # A marked report shows the incident lead's skills, like a passed fix or a right answer.
-    if report.submitted_by is not None:
+    lead = report.submitted_by
+    if lead is None and report.team_id is not None:
+        team = await db.get(DrillTeam, report.team_id)
+        lead = await team_service.team_captain(db, team) if team else None
+    if lead is not None:
         await skills.record_report(
             db,
             report,
-            user_id=report.submitted_by,
+            user_id=lead,
             team_id=report.team_id,
             round_id=report.round_id,
         )

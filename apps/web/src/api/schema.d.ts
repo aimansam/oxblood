@@ -3462,6 +3462,8 @@ export interface components {
             can_edit: boolean;
             /** Can Submit */
             can_submit: boolean;
+            /** Closes At */
+            closes_at?: string | null;
             /** Enabled */
             enabled: boolean;
             /** Is Captain */
@@ -3476,6 +3478,8 @@ export interface components {
             points: number;
             /** Prefill */
             prefill: components["schemas"]["ReportPrefill"][];
+            /** Round */
+            round?: string | null;
             /** Status */
             status: string;
         };

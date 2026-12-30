@@ -16,8 +16,6 @@ import { type RefReport, competitionApi, useReports } from './api';
 
 const SCORES = [0, 10, 20];
 
-type Mark = { score: number; reason: string };
-
 function reportEnabled(drill: Drill | undefined): boolean {
   const cfg = (drill?.environment_config as { blue_report?: { enabled?: boolean } } | null | undefined)?.blue_report;
   return !!cfg?.enabled;
@@ -29,7 +27,7 @@ function statusChip(status: string): { label: string; tone: Tone } {
   return { label: 'Draft', tone: 'neutral' };
 }
 
-/** The referee's report screen: switch it on or off, read each Blue team's report and mark it. */
+/** The operator's report screen: switch it on or off before the start, read each Blue team's report and mark it. */
 export function ReportsTab({ drillId }: { drillId: number }) {
   const qc = useQueryClient();
   const drills = useDrills();
@@ -37,6 +35,7 @@ export function ReportsTab({ drillId }: { drillId: number }) {
   const [busy, setBusy] = useState(false);
   const drill = drills.data?.find((d) => d.id === drillId);
   const enabled = reportEnabled(drill);
+  const early = drill?.status === 'scheduled';
 
   const toggle = async () => {
     setBusy(true);
@@ -58,12 +57,15 @@ export function ReportsTab({ drillId }: { drillId: number }) {
           <div className="min-w-0">
             <h2 className="font-semibold">Incident report</h2>
             <p className="text-sm text-muted-foreground">
-              {enabled ? 'On for this exercise. Each Blue team writes one; mark it below.' : 'Off for this exercise. Switch it on to let Blue write and earn up to 100 points.'}
+              {enabled ? 'On for this exercise. Each Blue team writes one per round, worth up to 100 points.' : 'Off for this exercise. The questions are worth 100 points more instead.'}
+              {!early && ' It can only be switched before the start.'}
             </p>
           </div>
-          <Button variant={enabled ? 'outline' : 'primary'} disabled={busy || !drill} onClick={() => void toggle()}>
-            {enabled ? 'Switch off' : 'Switch on'}
-          </Button>
+          {early && (
+            <Button variant={enabled ? 'outline' : 'primary'} disabled={busy} onClick={() => void toggle()}>
+              {enabled ? 'Switch off' : 'Switch on'}
+            </Button>
+          )}
         </CardContent>
       </Card>
 
@@ -83,13 +85,15 @@ export function ReportsTab({ drillId }: { drillId: number }) {
 function ReportCard({ drillId, report, onMarked }: { drillId: number; report: RefReport; onMarked: () => void }) {
   const qc = useQueryClient();
   const [open, setOpen] = useState(report.status === 'submitted');
-  const [marks, setMarks] = useState<Record<string, Mark>>(() =>
-    Object.fromEntries(report.parts.map((p) => [p.key, { score: Number(report.marks[p.key]?.score) || 0, reason: report.marks[p.key]?.reason ?? '' }])),
+  const [marks, setMarks] = useState<Record<string, { score: number | null; reason: string }>>(() =>
+    Object.fromEntries(report.parts.map((p) => [p.key, { score: report.marks[p.key]?.score ?? null, reason: report.marks[p.key]?.reason ?? '' }])),
   );
   const [busy, setBusy] = useState(false);
   const { label, tone } = statusChip(report.status);
-  const canMark = report.status !== 'draft';
+  const canMark = report.can_mark;
   const total = report.parts.reduce((sum, p) => sum + (marks[p.key]?.score ?? 0), 0);
+
+  const complete = report.parts.every((p) => marks[p.key]?.score != null);
 
   const save = async () => {
     setBusy(true);
@@ -100,7 +104,7 @@ function ReportCard({ drillId, report, onMarked }: { drillId: number; report: Re
         Object.fromEntries(report.parts.map((p) => [p.key, { score: marks[p.key]?.score ?? 0, reason: marks[p.key]?.reason ?? '' }])),
       );
       toast.success(`Report marked: ${total} / 100`);
-      await qc.invalidateQueries({ queryKey: ['scoreboard', drillId] });
+      await Promise.all(['scoreboard', 'score-events'].map((k) => qc.invalidateQueries({ queryKey: [k, drillId] })));
       onMarked();
     } catch (e) {
       toast.error(errorText(e));
@@ -112,7 +116,7 @@ function ReportCard({ drillId, report, onMarked }: { drillId: number; report: Re
   return (
     <Card>
       <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-x-3 gap-y-1 space-y-0">
-        <CardTitle className="min-w-0 break-words">{report.team ?? 'Blue'}</CardTitle>
+        <CardTitle className="min-w-0 break-words">{[report.team ?? 'Blue', report.round].filter(Boolean).join(' · ')}</CardTitle>
         <div className="flex shrink-0 items-center gap-2">
           {report.status === 'marked' && <span className="text-sm text-muted-foreground tabular-nums">{report.points} / 100</span>}
           <Chip label={label} tone={tone} />
@@ -138,9 +142,12 @@ function ReportCard({ drillId, report, onMarked }: { drillId: number; report: Re
                   <Field label="Mark" className="w-28">
                     <Select
                       aria-label={`Mark for ${part.title}`}
-                      value={String(marks[part.key]?.score ?? 0)}
+                      value={marks[part.key]?.score ?? ''}
                       onChange={(e) => setMarks((m) => ({ ...m, [part.key]: { ...m[part.key], score: Number(e.target.value) } }))}
                     >
+                      <option value="" disabled>
+                        Choose
+                      </option>
                       {SCORES.map((s) => (
                         <option key={s} value={s}>
                           {s}
@@ -164,12 +171,12 @@ function ReportCard({ drillId, report, onMarked }: { drillId: number; report: Re
           {canMark ? (
             <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
               <span className="font-semibold tabular-nums">Total: {total} / 100</span>
-              <Button disabled={busy} onClick={() => void save()}>
+              <Button disabled={busy || !complete} onClick={() => void save()}>
                 {busy ? 'Saving…' : report.status === 'marked' ? 'Save marks again' : 'Save marks'}
               </Button>
             </div>
           ) : (
-            <p className="text-sm text-muted-foreground">The team has not sent this report in yet.</p>
+            <p className="text-sm text-muted-foreground">The team is still writing. You can mark it once they send it in, or 15 minutes after play stops.</p>
           )}
         </CardContent>
       )}
