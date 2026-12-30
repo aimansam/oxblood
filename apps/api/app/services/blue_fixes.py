@@ -48,6 +48,7 @@ __all__ = [
     "answer_context",
     "check_fix",
     "fixing_is_open",
+    "fixing_opens_at",
     "open_fixing",
     "recheck_round",
     "team_fix_status",
@@ -94,12 +95,18 @@ def fixing_is_open(drill: Drill | None, round_, *, now: datetime) -> bool:
     """Whether Blue may run the fix checks: a referee opened it, or the round is far enough in."""
     if _referee_opened(drill, round_):
         return True
+    at = fixing_opens_at(drill, round_)
+    return at is not None and now >= at
+
+
+def fixing_opens_at(drill: Drill | None, round_) -> datetime | None:
+    """When fixing opens by itself; None before the start."""
     start = round_.started_at if round_ is not None else (drill.actual_start_at if drill else None)
     if start is None:
-        return False
+        return None
     if start.tzinfo is None:
         start = start.replace(tzinfo=UTC)
-    return now >= start + _opens_after(drill)
+    return start + _opens_after(drill)
 
 
 async def open_fixing(

@@ -16,10 +16,8 @@ import { type RefReport, competitionApi, useReports } from './api';
 
 const SCORES = [0, 10, 20];
 
-function reportEnabled(drill: Drill | undefined): boolean {
-  const cfg = (drill?.environment_config as { blue_report?: { enabled?: boolean } } | null | undefined)?.blue_report;
-  return !!cfg?.enabled;
-}
+/** The report switch of an exercise; undefined when its scenario has no Blue work to report on. */
+export const reportSwitch = (drill: Drill | undefined) => (drill?.environment_config as { blue_report?: { enabled?: boolean } } | null | undefined)?.blue_report;
 
 function statusChip(status: string): { label: string; tone: Tone } {
   if (status === 'marked') return { label: 'Marked', tone: 'success' };
@@ -34,7 +32,7 @@ export function ReportsTab({ drillId }: { drillId: number }) {
   const reports = useReports(drillId);
   const [busy, setBusy] = useState(false);
   const drill = drills.data?.find((d) => d.id === drillId);
-  const enabled = reportEnabled(drill);
+  const enabled = !!reportSwitch(drill)?.enabled;
   const early = drill?.status === 'scheduled';
 
   const toggle = async () => {
@@ -49,6 +47,8 @@ export function ReportsTab({ drillId }: { drillId: number }) {
       setBusy(false);
     }
   };
+
+  if (drill && !reportSwitch(drill)) return <EmptyState title="No incident report" hint="This scenario has no investigation for Blue to report on." />;
 
   return (
     <div className="space-y-4">

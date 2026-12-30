@@ -19,7 +19,7 @@ const KINDS = [
   ['report', 'Report score'],
   ['detection', 'Detection (Blue)'],
 ] as const;
-const LABEL: Record<string, string> = { flag: 'Flag', first_blood: 'First to capture', objective: 'Objective', detection: 'Detection', report: 'Report', award: 'Award', penalty: 'Penalty', undo: 'Undo' };
+const LABEL: Record<string, string> = { flag: 'Flag', first_blood: 'First to capture', objective: 'Objective', detection: 'Detection', report: 'Report', award: 'Award', penalty: 'Penalty', undo: 'Undo', answer: 'Answer', fix: 'Fix', service: 'Service down' };
 const MAX_POINTS = 10_000;
 const FEW = 200;
 const ALL = 10_000;
@@ -173,7 +173,7 @@ function LedgerRow({ event: e, team, round, busy, onUndo }: { event: ScoreEvent;
           {e.undone && ' · undone'}
         </span>
         {e.reason && <span className="block break-words text-xs">{e.reason}</span>}
-        <span className="block text-xs text-muted-foreground">{[round ?? 'Outside a round', e.created_by && `by ${e.created_by}`, formatWhen(e.created_at)].filter(Boolean).join(' · ')}</span>
+        <span className="block text-xs text-muted-foreground">{[round ?? 'Outside a round', e.created_by && !e.created_by.startsWith('system:') && `by ${e.created_by}`, formatWhen(e.created_at)].filter(Boolean).join(' · ')}</span>
       </div>
       <div className="flex shrink-0 items-center gap-2">
         {e.can_undo && (

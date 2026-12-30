@@ -428,6 +428,14 @@ class FixOut(BaseModel):
     open: bool
 
 
+class FixingStateOut(BaseModel):
+    #: False: nothing to fix here, or more than one Blue team.
+    applies: bool
+    open: bool = False
+    #: When it opens by itself; None while no round runs.
+    opens_at: datetime | None = None
+
+
 class OpenFixingOut(BaseModel):
     opened_rounds: list[int] = []
     opened_drill: bool = False
@@ -518,6 +526,32 @@ async def list_fixes(
     ]
 
 
+@router.get(
+    "/drills/{drill_id}/fixes/opening",
+    response_model=FixingStateOut,
+    dependencies=[Depends(_operator)],
+)
+async def fixing_state(drill_id: int, session: AsyncSession = Depends(get_session)):
+    """For the operator: can Blue fix things now, and when does it open by itself."""
+    drill = await get_drill(session, drill_id)
+    if drill is None:
+        raise HTTPException(status_code=404, detail="Drill not found")
+    has_fixes = await session.scalar(
+        select(DrillFix.id).where(DrillFix.drill_id == drill_id).limit(1)
+    )
+    live = drill.status in {DrillStatus.ACTIVE, DrillStatus.PAUSED}
+    if not live or has_fixes is None or not (await blue_format(session, drill_id)).fixes:
+        return FixingStateOut(applies=False)
+    round_ = await team_service.active_round(session, drill_id)
+    if round_ is None and await team_service.list_rounds(session, drill_id):
+        return FixingStateOut(applies=True)
+    return FixingStateOut(
+        applies=True,
+        open=blue_fixes.fixing_is_open(drill, round_, now=datetime.now(UTC)),
+        opens_at=blue_fixes.fixing_opens_at(drill, round_),
+    )
+
+
 @router.post(
     "/drills/{drill_id}/fixes/open",
     response_model=OpenFixingOut,
@@ -525,10 +559,13 @@ async def list_fixes(
 )
 async def open_fixing(
     drill_id: int,
-    round_id: int | None = Query(None, description="Open only this round; omit for a roundless drill"),
     session: AsyncSession = Depends(get_session),
 ):
-    """Referee action: open Blue fixing now, before the usual thirty-minute mark."""
+    """Operator action: open Blue fixing now, before the usual thirty-minute mark of the round."""
+    round_ = await team_service.active_round(session, drill_id)
+    if round_ is None and await team_service.list_rounds(session, drill_id):
+        raise HTTPException(status_code=409, detail="No round is running.")
+    round_id = round_.id if round_ else None
     try:
         cfg = await blue_fixes.open_fixing(session, drill_id, round_id=round_id)
     except comp_flags.CompetitionError as exc:

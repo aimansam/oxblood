@@ -1595,6 +1595,36 @@
         "title": "FixOut",
         "type": "object"
       },
+      "FixingStateOut": {
+        "properties": {
+          "applies": {
+            "title": "Applies",
+            "type": "boolean"
+          },
+          "open": {
+            "default": false,
+            "title": "Open",
+            "type": "boolean"
+          },
+          "opens_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Opens At"
+          }
+        },
+        "required": [
+          "applies"
+        ],
+        "title": "FixingStateOut",
+        "type": "object"
+      },
       "FlagCreate": {
         "properties": {
           "decay_window_seconds": {
@@ -1698,6 +1728,17 @@
       },
       "FormatBody": {
         "properties": {
+          "blue_report": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Blue Report"
+          },
           "keep_accounts": {
             "default": false,
             "title": "Keep Accounts",
@@ -3901,6 +3942,221 @@
         "title": "PveSetupBridgesResponse",
         "type": "object"
       },
+      "QualityBlueFixOut": {
+        "properties": {
+          "prompt": {
+            "title": "Prompt",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "fixed",
+              "undone",
+              "open"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "worth": {
+            "title": "Worth",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "prompt",
+          "state",
+          "worth"
+        ],
+        "title": "QualityBlueFixOut",
+        "type": "object"
+      },
+      "QualityBlueMarkOut": {
+        "properties": {
+          "part": {
+            "title": "Part",
+            "type": "string"
+          },
+          "reason": {
+            "default": "",
+            "title": "Reason",
+            "type": "string"
+          },
+          "score": {
+            "title": "Score",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "part",
+          "score"
+        ],
+        "title": "QualityBlueMarkOut",
+        "type": "object"
+      },
+      "QualityBlueOut": {
+        "description": "What one Blue side did in one round.",
+        "properties": {
+          "fixes": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/QualityBlueFixOut"
+            },
+            "title": "Fixes",
+            "type": "array"
+          },
+          "points": {
+            "$ref": "#/components/schemas/QualityBluePointsOut"
+          },
+          "questions": {
+            "items": {
+              "$ref": "#/components/schemas/QualityBlueQuestionOut"
+            },
+            "title": "Questions",
+            "type": "array"
+          },
+          "report": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/QualityBlueReportOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "round": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Round"
+          },
+          "team": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Team"
+          }
+        },
+        "required": [
+          "points",
+          "questions"
+        ],
+        "title": "QualityBlueOut",
+        "type": "object"
+      },
+      "QualityBluePointsOut": {
+        "properties": {
+          "bonus": {
+            "default": 0,
+            "title": "Bonus",
+            "type": "integer"
+          },
+          "fixes": {
+            "default": 0,
+            "title": "Fixes",
+            "type": "integer"
+          },
+          "questions": {
+            "default": 0,
+            "title": "Questions",
+            "type": "integer"
+          },
+          "report": {
+            "default": 0,
+            "title": "Report",
+            "type": "integer"
+          },
+          "services": {
+            "default": 0,
+            "title": "Services",
+            "type": "integer"
+          }
+        },
+        "title": "QualityBluePointsOut",
+        "type": "object"
+      },
+      "QualityBlueQuestionOut": {
+        "properties": {
+          "answer": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Answer"
+          },
+          "prompt": {
+            "title": "Prompt",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "right",
+              "wrong",
+              "open",
+              "not_reached"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "tries": {
+            "title": "Tries",
+            "type": "integer"
+          },
+          "worth": {
+            "title": "Worth",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "prompt",
+          "state",
+          "tries",
+          "worth"
+        ],
+        "title": "QualityBlueQuestionOut",
+        "type": "object"
+      },
+      "QualityBlueReportOut": {
+        "properties": {
+          "marks": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/QualityBlueMarkOut"
+            },
+            "title": "Marks",
+            "type": "array"
+          },
+          "status": {
+            "enum": [
+              "missing",
+              "draft",
+              "submitted",
+              "marked"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "title": "QualityBlueReportOut",
+        "type": "object"
+      },
       "QualityCaptureOut": {
         "properties": {
           "after_s": {
@@ -4194,6 +4450,14 @@
       "QualityOut": {
         "description": "The report of one exercise.",
         "properties": {
+          "blue": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/QualityBlueOut"
+            },
+            "title": "Blue",
+            "type": "array"
+          },
           "board": {
             "anyOf": [
               {
@@ -12866,7 +13130,7 @@
     },
     "/api/v2/drills/{drill_id}/fixes/open": {
       "post": {
-        "description": "Referee action: open Blue fixing now, before the usual thirty-minute mark.",
+        "description": "Operator action: open Blue fixing now, before the usual thirty-minute mark of the round.",
         "operationId": "open_fixing_api_v2_drills__drill_id__fixes_open_post",
         "parameters": [
           {
@@ -12876,24 +13140,6 @@
             "schema": {
               "title": "Drill Id",
               "type": "integer"
-            }
-          },
-          {
-            "description": "Open only this round; omit for a roundless drill",
-            "in": "query",
-            "name": "round_id",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "integer"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "Open only this round; omit for a roundless drill",
-              "title": "Round Id"
             }
           },
           {
@@ -12936,6 +13182,65 @@
           }
         },
         "summary": "Open Fixing",
+        "tags": [
+          "Submissions & Scoring v2"
+        ]
+      }
+    },
+    "/api/v2/drills/{drill_id}/fixes/opening": {
+      "get": {
+        "description": "For the operator: can Blue fix things now, and when does it open by itself.",
+        "operationId": "fixing_state_api_v2_drills__drill_id__fixes_opening_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "drill_id",
+            "required": true,
+            "schema": {
+              "title": "Drill Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Oxblood-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Oxblood-Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FixingStateOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Fixing State",
         "tags": [
           "Submissions & Scoring v2"
         ]

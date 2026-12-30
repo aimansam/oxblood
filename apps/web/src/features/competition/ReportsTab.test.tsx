@@ -19,7 +19,7 @@ const report = (extra: Partial<RefReport> = {}): RefReport => ({
   marks: {}, points: 0, submitted_at: '2026-12-29T08:00:00Z', marked_by: null, ...extra,
 });
 
-const drill = (enabled: boolean, status: string) => ({ id: 3, title: 'Live cup', status, drill_type: 'team', max_participants: 10, environment_config: enabled ? { blue_report: { enabled: true } } : {} });
+const drill = (enabled: boolean, status: string) => ({ id: 3, title: 'Live cup', status, drill_type: 'team', max_participants: 10, environment_config: { blue_report: { enabled } } });
 
 let calls: string[] = [];
 type Answers = Record<string, [number, unknown]>;

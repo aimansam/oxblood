@@ -534,6 +534,52 @@ class ExerciseSkillsOut(BaseModel):
     captures: list[SkillCaptureOut]
 
 
+class QualityBluePointsOut(BaseModel):
+    questions: int = 0
+    fixes: int = 0
+    bonus: int = 0  # the first team to answer or fix
+    services: int = 0  # zero or less
+    report: int = 0
+
+
+class QualityBlueQuestionOut(BaseModel):
+    prompt: str
+    #: "not_reached": Red never did it, so Blue got half the points.
+    state: Literal["right", "wrong", "open", "not_reached"]
+    answer: str | None = None
+    tries: int
+    worth: int
+
+
+class QualityBlueFixOut(BaseModel):
+    prompt: str
+    #: "undone": it held, but no longer when the round ended.
+    state: Literal["fixed", "undone", "open"]
+    worth: int
+
+
+class QualityBlueMarkOut(BaseModel):
+    part: str
+    score: int
+    reason: str = ""
+
+
+class QualityBlueReportOut(BaseModel):
+    status: Literal["missing", "draft", "submitted", "marked"]
+    marks: list[QualityBlueMarkOut] = []
+
+
+class QualityBlueOut(BaseModel):
+    """What one Blue side did in one round."""
+
+    round: str | None = None
+    team: str | None = None
+    points: QualityBluePointsOut
+    questions: list[QualityBlueQuestionOut]
+    fixes: list[QualityBlueFixOut] = []
+    report: QualityBlueReportOut | None = None  # None: switched off
+
+
 class QualityOut(BaseModel):
     """The report of one exercise."""
 
@@ -546,6 +592,7 @@ class QualityOut(BaseModel):
     rounds: list[QualityRoundOut]
     flags: list[QualityFlagOut]
     moments: list[QualityMomentOut]
+    blue: list[QualityBlueOut] = []
     referee_actions: dict[str, int]
     range_resets: int
     objectives: dict[str, dict[str, int]]

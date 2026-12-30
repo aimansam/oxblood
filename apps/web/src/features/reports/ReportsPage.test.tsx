@@ -199,3 +199,35 @@ it('leaves the skills out of an exercise that recorded none', async () => {
   await screen.findByRole('region', { name: 'Players' });
   expect(screen.queryByRole('region', { name: 'Skills' })).toBeNull();
 });
+
+it("shows what each Blue team did in each round, and nothing without Blue's work", async () => {
+  const blue = {
+    round: 'Round 1', team: 'Alpha',
+    points: { questions: 18, fixes: 60, bonus: 5, services: -50, report: 20 },
+    questions: [
+      { prompt: 'Which account?', state: 'right', answer: 'svc_app', tries: 2, worth: 20 },
+      { prompt: 'Which address?', state: 'wrong', answer: '10.0.0.9', tries: 1, worth: 20 },
+      { prompt: 'When?', state: 'not_reached', answer: null, tries: 0, worth: 20 },
+    ],
+    fixes: [{ prompt: 'Close the share', state: 'undone', worth: 60 }],
+    report: { status: 'marked', marks: [{ part: 'Timeline', score: 20, reason: 'Clear' }] },
+  };
+  show('/reports/5', [200, report({ blue: [blue] })]);
+  expect(await screen.findByRole('heading', { name: 'Round 1 · Alpha' })).toBeInTheDocument();
+  const part = section("Blue's work");
+  expect(part.getByText('53 points')).toBeInTheDocument();
+  expect(part.getByText('Questions 18 · Fixes 60 · First-team bonus 5 · Services down -50 · Incident report 20')).toBeInTheDocument();
+  const line = (text: RegExp) => part.getByText(text, { selector: 'span.min-w-0' }).closest('li');
+  expect(line(/Which account/)).toHaveTextContent('answered svc_app, 2 tries, worth 20Right');
+  expect(line(/Which address/)).toHaveTextContent('Wrong');
+  expect(line(/When/)).toHaveTextContent('Red never got here: half points');
+  expect(line(/Close the share/)).toHaveTextContent('Undone before the end');
+  expect(part.getByText(/Timeline:/)).toHaveTextContent('Timeline: 20 · Clear');
+  client.clear();
+});
+
+it("leaves Blue's work out where Blue had none", async () => {
+  show('/reports/5', [200, report({ blue: [] })]);
+  await screen.findByRole('region', { name: 'Key moments' });
+  expect(screen.queryByRole('region', { name: "Blue's work" })).toBeNull();
+});

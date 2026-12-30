@@ -9,7 +9,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { ExerciseSelect } from '../exercises/ExerciseSelect';
 import { RefereeTab } from './RefereeTab';
-import { ReportsTab } from './ReportsTab';
+import { ReportsTab, reportSwitch } from './ReportsTab';
 import { RoundsTab } from './RoundsTab';
 import { useTeams } from './api';
 
@@ -41,8 +41,7 @@ function Exercises() {
 
   // An address that names an exercise opens that one or none: points must not go to another by mistake.
   const selected = asked === null ? likely(list) : list.find((d) => String(d.id) === asked);
-  const asked_tab = params.get('tab');
-  const tab = asked_tab === 'referee' ? 'referee' : asked_tab === 'reports' ? 'reports' : 'rounds';
+  const tab = ['referee', 'reports'].find((t) => t === params.get('tab')) ?? 'rounds';
   const open = (drill: number | string, next: string) => setParams({ drill: String(drill), tab: next }, { replace: true });
 
   return (
@@ -68,17 +67,21 @@ function Console({ drill, tab, onTab }: { drill: Drill; tab: string; onTab: (tab
   if (teams.data.length < 2) {
     const early = drill.status === 'scheduled';
     return (
-      <EmptyState
-        title="This exercise has no teams"
-        hint={early ? 'It is plain Red against Blue. Create teams on the Players page to play it in rounds.' : 'It is plain Red against Blue, so it has no rounds. Teams can only be created before an exercise starts.'}
-        action={
-          early && (
-            <Button asChild>
-              <Link to={`/players?drill=${drill.id}`}>Create teams</Link>
-            </Button>
-          )
-        }
-      />
+      <div className="space-y-6">
+        <EmptyState
+          title="This exercise has no teams"
+          hint={early ? 'It is plain Red against Blue. Create teams on the Players page to play it in rounds.' : 'It is plain Red against Blue, so it has no rounds. Teams can only be created before an exercise starts.'}
+          action={
+            early && (
+              <Button asChild>
+                <Link to={`/players?drill=${drill.id}`}>Create teams</Link>
+              </Button>
+            )
+          }
+        />
+        {/* Without teams there are no tabs, but Blue still writes a report to mark. */}
+        {reportSwitch(drill) && <ReportsTab drillId={drill.id} />}
+      </div>
     );
   }
   return (

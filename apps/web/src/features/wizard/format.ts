@@ -8,9 +8,17 @@ export interface Format {
   layout: 'shared' | 'separate';
   /** Destroy the accounts made for this exercise once its range is cleaned up (the default). */
   destroyAccounts: boolean;
+  /** Blue writes an incident report an operator marks. */
+  blueReport: boolean;
 }
 
-export const DEFAULT_FORMAT: Format = { mode: 'free', teams: 4, rounds: 2, layout: 'shared', destroyAccounts: true };
+/** Whether a scenario gives Blue questions to investigate, and so something to report. */
+export function hasBlueWork(scenario: { spec?: unknown } | undefined): boolean {
+  const blue = (scenario?.spec as { spec?: { blue?: { questions?: unknown[] } } } | undefined)?.spec?.blue;
+  return !!blue?.questions?.length;
+}
+
+export const DEFAULT_FORMAT: Format = { mode: 'free', teams: 4, rounds: 2, layout: 'shared', destroyAccounts: true, blueReport: true };
 
 const GIB = 1024 ** 3;
 

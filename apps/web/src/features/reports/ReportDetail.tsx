@@ -11,6 +11,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { csvName, downloadCsv } from '@/lib/csv';
 import { NoRank, ScoreboardView } from '../competition/ScoreboardView';
 import { SIDES, SideCards } from '../scoreboard/PlayersBoard';
+import { BlueSection } from './BlueSection';
 import { SkillsSection } from './SkillsSection';
 import { type Report, isFinished, notFound, useReport } from './api';
 import { count, durationText, format, headline, momentTime, percent, period, resultsCsv } from './summary';
@@ -145,6 +146,11 @@ function Played({ report }: { report: Report }) {
         {flags.length > 0 && (
           <Section title="Flags">
             <FlagTable flags={flags} />
+          </Section>
+        )}
+        {!!report.blue?.length && (
+          <Section title="Blue's work">
+            <BlueSection rounds={report.blue} />
           </Section>
         )}
         <Section title="Key moments">

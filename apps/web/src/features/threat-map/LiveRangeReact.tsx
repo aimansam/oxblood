@@ -16,6 +16,7 @@ import { FlagPanel } from './FlagPanel';
 import { MissionPanel } from './MissionPanel';
 import { PlayersPanel } from './PlayersPanel';
 import { ReadinessDialog } from './ReadinessDialog';
+import { FixingControl } from '../competition/FixingControl';
 import { RefereeStrip } from './RefereeStrip';
 import { readClock } from './clock';
 import { ThreatMap } from './map/ThreatMap';
@@ -141,6 +142,7 @@ export function LiveRangeReact({ drill, user }: { drill: Drill; user: { sub: str
                 )}
                 <StartBlockers drillId={drill.id} blockers={blockers} />
                 <RefereeStrip drillId={drill.id} match={match} onMatch={setMatch} />
+                <FixingControl drillId={drill.id} />
                 <PlayersPanel drillId={drill.id} />
               </>
             ) : (

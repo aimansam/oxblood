@@ -39,6 +39,8 @@ MAX_TEAM_NAME = 40
 SIDES = ("red", "blue")
 # What a referee records by hand, and may undo. Other points come from the submission flow.
 MANUAL_KINDS = {"award", "penalty", "report", "detection"}
+#: What can be taken back: those, and a service loss the server got wrong.
+UNDOABLE_KINDS = MANUAL_KINDS | {"service"}
 KINDS = {"flag", "answer", "fix", "service", "first_blood", "objective", "undo"} | MANUAL_KINDS
 #: More than any exercise needs, and far from what a total can hold.
 MAX_POINTS = 10_000
@@ -434,7 +436,7 @@ async def undo_score_event(
     if event is None or event.drill_id != drill_id:
         raise TeamError("Score change not found in this exercise.")
     # A referee may undo their own hand-made changes, and a service uptime loss Red caused.
-    if event.kind not in (MANUAL_KINDS | {"service"}) or event.points == 0:
+    if event.kind not in UNDOABLE_KINDS or event.points == 0:
         raise TeamError("Only points a referee gave or took by hand, or a service loss, can be undone.")
     try:
         return await add_score_event(
@@ -487,7 +489,7 @@ async def list_score_events(db: AsyncSession, drill_id: int, limit: int = 200) -
             "undoes_id": e.undoes_id,
             "created_at": e.created_at.isoformat() if e.created_at else None,
             "undone": e.id in undone,
-            "can_undo": e.kind in MANUAL_KINDS and e.points != 0 and e.id not in undone,
+            "can_undo": e.kind in UNDOABLE_KINDS and e.points != 0 and e.id not in undone,
         }
         for e, player in rows
     ]

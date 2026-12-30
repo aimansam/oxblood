@@ -188,3 +188,31 @@ it('refuses impossible points, and forgets the form when another exercise is ope
   expect(await screen.findByLabelText('Reason')).toHaveValue('');
   expect(screen.getByRole('button', { name: 'Record' })).toBeDisabled();
 });
+
+it('says when Blue can start fixing, and lets the operator open it early', async () => {
+  const opening = (open: boolean) => [200, { applies: true, open, opens_at: '2026-12-29T08:30:00Z' }] as [number, unknown];
+  const page = show('/competition?drill=3', { opening: opening(false), open: [200, {}] });
+  const box = await screen.findByRole('region', { name: 'Blue fixing' });
+  expect(box).toHaveTextContent(/opens at/);
+  fireEvent.click(within(box).getByRole('button', { name: 'Open fixing now' }));
+  await waitFor(() => expect(calls).toEqual(['POST /api/v2/drills/3/fixes/open']));
+  page.unmount();
+  const again = show('/competition?drill=3', { opening: opening(true) });
+  expect(await screen.findByRole('region', { name: 'Blue fixing' })).toHaveTextContent('is open.');
+  expect(screen.queryByRole('button', { name: 'Open fixing now' })).toBeNull();
+  again.unmount();
+  show('/competition?drill=3', { opening: [200, { applies: false, open: false, opens_at: null }] });
+  await screen.findByText('Round 1');
+  expect(screen.queryByRole('region', { name: 'Blue fixing' })).toBeNull();
+});
+
+it('offers the reports of an exercise without teams, when its scenario has Blue work', async () => {
+  const plain = (env: object) => ({ teams: [200, { teams: [] }], reports: [200, []], '/api/v2/drills': [200, { drills: [drill(5, 'Plain', 'active', 'individual', env)] }] }) as Answers;
+  const page = show('/competition?drill=5', plain({ blue_report: { enabled: true } }));
+  expect(await screen.findByText('This exercise has no teams')).toBeInTheDocument();
+  expect(await screen.findByText(/report is on|incident report/i)).toBeInTheDocument();
+  page.unmount();
+  show('/competition?drill=5', plain({}));
+  expect(await screen.findByText('This exercise has no teams')).toBeInTheDocument();
+  expect(screen.queryByText(/incident report/i)).toBeNull();
+});

@@ -13,6 +13,7 @@ import { Select } from '@/components/ui/field';
 import { Skeleton } from '@/components/ui/skeleton';
 import { formatSeconds, useNow } from '@/lib/useNow';
 import { formatWhen } from '@/lib/utils';
+import { FixingControl } from './FixingControl';
 import { FreezeRow } from './FreezeRow';
 import { type FlagRotation, type RangeReset, type Round, type Team, competitionApi, describeAssignments, isFrozen, roundSeconds, useFlagRotation, useRangeReset, useRounds } from './api';
 
@@ -117,6 +118,8 @@ export function RoundsTab({ drill, teams }: { drill: Drill; teams: Team[] }) {
           <b className="font-semibold">Some flags are not on the machines.</b> {trouble} Press “Re-plant flags” to try again.
         </p>
       )}
+
+      {running && <FixingControl drillId={drillId} />}
 
       {!over && untouched && (
         <Card>

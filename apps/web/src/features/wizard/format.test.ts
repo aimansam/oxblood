@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_FORMAT, copiesOf, memoryEstimate } from './format';
+import { DEFAULT_FORMAT, copiesOf, hasBlueWork, memoryEstimate } from './format';
 
 describe('format', () => {
   it('asks for one range copy per match, only for separate team matches', () => {
@@ -13,6 +13,10 @@ describe('format', () => {
     const checks = [{ id: 'memory', required_bytes: 8 * gib, available_bytes: 15 * gib }];
     expect(memoryEstimate(checks, 1)).toMatchObject({ totalGiB: 8, fits: true });
     expect(memoryEstimate(checks, 2)).toMatchObject({ perCopyGiB: 8, totalGiB: 16, availableGiB: 15, fits: false });
+  });
+  it('offers the incident report only where Blue has questions to answer', () => {
+    expect(hasBlueWork({ spec: { spec: { blue: { questions: [{}] } } } })).toBe(true);
+    for (const none of [undefined, {}, { spec: null }, { spec: { spec: {} } }, { spec: { spec: { blue: { questions: [] } } } }]) expect(hasBlueWork(none)).toBe(false);
   });
   it('says nothing when the node cannot report its memory', () => {
     expect(memoryEstimate([], 2)).toBeNull();

@@ -1947,9 +1947,29 @@ export interface paths {
         put?: never;
         /**
          * Open Fixing
-         * @description Referee action: open Blue fixing now, before the usual thirty-minute mark.
+         * @description Operator action: open Blue fixing now, before the usual thirty-minute mark of the round.
          */
         post: operations["open_fixing_api_v2_drills__drill_id__fixes_open_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/drills/{drill_id}/fixes/opening": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Fixing State
+         * @description For the operator: can Blue fix things now, and when does it open by itself.
+         */
+        get: operations["fixing_state_api_v2_drills__drill_id__fixes_opening_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -3909,6 +3929,18 @@ export interface components {
             /** Prompt */
             prompt: string;
         };
+        /** FixingStateOut */
+        FixingStateOut: {
+            /** Applies */
+            applies: boolean;
+            /**
+             * Open
+             * @default false
+             */
+            open: boolean;
+            /** Opens At */
+            opens_at?: string | null;
+        };
         /** FlagCreate */
         FlagCreate: {
             /**
@@ -3956,6 +3988,8 @@ export interface components {
         };
         /** FormatBody */
         FormatBody: {
+            /** Blue Report */
+            blue_report?: boolean | null;
             /**
              * Keep Accounts
              * @default false
@@ -4720,6 +4754,106 @@ export interface components {
             /** Verify Ok */
             verify_ok: boolean;
         };
+        /** QualityBlueFixOut */
+        QualityBlueFixOut: {
+            /** Prompt */
+            prompt: string;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "fixed" | "undone" | "open";
+            /** Worth */
+            worth: number;
+        };
+        /** QualityBlueMarkOut */
+        QualityBlueMarkOut: {
+            /** Part */
+            part: string;
+            /**
+             * Reason
+             * @default
+             */
+            reason: string;
+            /** Score */
+            score: number;
+        };
+        /**
+         * QualityBlueOut
+         * @description What one Blue side did in one round.
+         */
+        QualityBlueOut: {
+            /**
+             * Fixes
+             * @default []
+             */
+            fixes: components["schemas"]["QualityBlueFixOut"][];
+            points: components["schemas"]["QualityBluePointsOut"];
+            /** Questions */
+            questions: components["schemas"]["QualityBlueQuestionOut"][];
+            report?: components["schemas"]["QualityBlueReportOut"] | null;
+            /** Round */
+            round?: string | null;
+            /** Team */
+            team?: string | null;
+        };
+        /** QualityBluePointsOut */
+        QualityBluePointsOut: {
+            /**
+             * Bonus
+             * @default 0
+             */
+            bonus: number;
+            /**
+             * Fixes
+             * @default 0
+             */
+            fixes: number;
+            /**
+             * Questions
+             * @default 0
+             */
+            questions: number;
+            /**
+             * Report
+             * @default 0
+             */
+            report: number;
+            /**
+             * Services
+             * @default 0
+             */
+            services: number;
+        };
+        /** QualityBlueQuestionOut */
+        QualityBlueQuestionOut: {
+            /** Answer */
+            answer?: string | null;
+            /** Prompt */
+            prompt: string;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "right" | "wrong" | "open" | "not_reached";
+            /** Tries */
+            tries: number;
+            /** Worth */
+            worth: number;
+        };
+        /** QualityBlueReportOut */
+        QualityBlueReportOut: {
+            /**
+             * Marks
+             * @default []
+             */
+            marks: components["schemas"]["QualityBlueMarkOut"][];
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "missing" | "draft" | "submitted" | "marked";
+        };
         /** QualityCaptureOut */
         QualityCaptureOut: {
             /** After S */
@@ -4803,6 +4937,11 @@ export interface components {
          * @description The report of one exercise.
          */
         QualityOut: {
+            /**
+             * Blue
+             * @default []
+             */
+            blue: components["schemas"]["QualityBlueOut"][];
             board?: components["schemas"]["ScoreboardOut"] | null;
             drill: components["schemas"]["QualityDrillOut"];
             /** Flags */
@@ -9162,10 +9301,7 @@ export interface operations {
     };
     open_fixing_api_v2_drills__drill_id__fixes_open_post: {
         parameters: {
-            query?: {
-                /** @description Open only this round; omit for a roundless drill */
-                round_id?: number | null;
-            };
+            query?: never;
             header?: {
                 "X-Oxblood-Token"?: string | null;
             };
@@ -9183,6 +9319,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OpenFixingOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    fixing_state_api_v2_drills__drill_id__fixes_opening_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Oxblood-Token"?: string | null;
+            };
+            path: {
+                drill_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FixingStateOut"];
                 };
             };
             /** @description Validation Error */

@@ -920,8 +920,8 @@ async def seed_drill_from_scenario(
                 "half_seconds": int((blue.get("decay") or {}).get("half_seconds") or 2400),
             },
         }
-    # The incident report is on by default only if the scenario asks for it; a referee can flip it.
-    if "blue_report" not in env:
+    # As the scenario says, unless the operator chose already. A scenario without Blue work has none.
+    if scenario_questions and "blue_report" not in env:
         env["blue_report"] = {"enabled": bool(blue.get("report"))}
     env["scenario_seed"] = {
         "scenario_id": scenario.id,

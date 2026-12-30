@@ -15,7 +15,7 @@ import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
 import { ScenarioCard } from '../scenarios/ScenarioCard';
 import { defaultDrillTitle, initials, organization, scenarioName, summary } from '../scenarios/helpers';
-import { DEFAULT_FORMAT, type Format, copiesOf, memoryEstimate, useScenarioPreflight } from './format';
+import { DEFAULT_FORMAT, type Format, copiesOf, hasBlueWork, memoryEstimate, useScenarioPreflight } from './format';
 import { MAX_PARTICIPANTS, validateDetails } from './readiness';
 import { ROSTER_CHECK, startBlockers, useStartChecks } from '../exercises/startChecks';
 import { useNewPasswordsOf } from '../players/newPasswords';
@@ -146,6 +146,7 @@ export function CreateWizard({ open, initialScenarioId, onOpenChange }: Props) {
       rounds: format.rounds,
       layout: format.layout,
       keep_accounts: !format.destroyAccounts,
+      blue_report: hasBlueWork(scenario) ? format.blueReport : null,
     });
     setFormatApplied(true);
   };
@@ -276,6 +277,7 @@ export function CreateWizard({ open, initialScenarioId, onOpenChange }: Props) {
                 maxParticipants={Number(rest.maxParticipants) || 0}
                 preflight={preflight.data}
                 loading={preflight.isLoading}
+                blueWork={hasBlueWork(scenario)}
               />
             )}
             {step === 4 && <SetupStep scenario={scenario} readiness={readiness} busy={busy} onBridges={bridges} />}
@@ -440,12 +442,14 @@ function FormatStep({
   maxParticipants,
   preflight,
   loading,
+  blueWork,
 }: {
   format: Format;
   onChange: (patch: Partial<Format>) => void;
   maxParticipants: number;
   preflight: { checks?: { id?: string | null; [k: string]: unknown }[]; copies_supported?: boolean | null; copies_note?: string | null } | undefined;
   loading: boolean;
+  blueWork: boolean;
 }) {
   const copies = copiesOf(format);
   const memory = memoryEstimate(preflight?.checks, copies);
@@ -522,6 +526,16 @@ function FormatStep({
           <span className="text-muted-foreground">The node's free memory could not be read; Prepare checks it again.</span>
         )}
       </div>
+
+      {blueWork && (
+        <label className="flex items-start gap-2 text-sm">
+          <input type="checkbox" className="mt-1" checked={format.blueReport} onChange={(e) => onChange({ blueReport: e.target.checked })} />
+          <span>
+            <b className="font-medium">Blue writes an incident report</b> that you mark, for up to 100 points
+            <span className="block text-xs text-muted-foreground">Good for a class. Switch it off for a quick competition: the questions are then worth 100 points more. You can change it until the exercise starts.</span>
+          </span>
+        </label>
+      )}
 
       <label className="flex items-start gap-2 text-sm">
         <input type="checkbox" className="mt-1" checked={format.destroyAccounts} onChange={(e) => onChange({ destroyAccounts: e.target.checked })} />

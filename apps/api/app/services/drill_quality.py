@@ -32,6 +32,7 @@ from app.db.models_drill import (
 )
 from app.services.account_cleanup import NO_RESULT, final_roster, player_results
 from app.services.activity import AUTOMATIC_OBJECTIVE, event_text
+from app.services.blue_results import blue_results
 from app.services.competition_flags import flag_side
 from app.services.exercise_clock import PAUSED, RESUMED, pauses, playing_seconds
 from app.services.exercise_results import organizations, outcome, side_totals, team_outcome
@@ -110,9 +111,14 @@ def _names(names: Sequence[str]) -> str:
     return " and ".join(filter(None, [", ".join(names[:-1]), names[-1]]))
 
 
+def _person(actor: str | None) -> str | None:
+    """Who made a change; the server's own jobs are nobody."""
+    return None if actor and actor.startswith("system:") else actor
+
+
 async def build_quality_report(db: AsyncSession, drill: Drill) -> dict[str, Any]:
     ledger = [
-        (event, sub or event.created_by)
+        (event, sub or _person(event.created_by))
         for event, sub in (
             await db.execute(
                 select(DrillScoreEvent, User.sub)
@@ -234,6 +240,7 @@ async def build_quality_report(db: AsyncSession, drill: Drill) -> dict[str, Any]
         "players": players,
         "rounds": round_reports,
         "flags": _flag_table(flags, captures, teams, rounds),
+        "blue": await blue_results(db, drill, [e for e, _ in ledger], rounds, teams),
         "moments": _moments(ledger, feed, captures, teams, rounds, undone, started, played),
         "referee_actions": referee,
         "range_resets": sum(e.title == "Range reset completed" for e in feed),

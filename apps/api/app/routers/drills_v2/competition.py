@@ -286,6 +286,8 @@ class FormatBody(BaseModel):
     layout: Literal["shared", "separate"] = "shared"
     # Keep the accounts created for this exercise after its range is cleaned up (default: destroy them).
     keep_accounts: bool = False
+    # Blue writes an incident report. None: as the scenario says.
+    blue_report: bool | None = None
 
 
 @router.put("/{drill_id}/format")
@@ -334,6 +336,8 @@ async def put_format(
         env["keep_accounts"] = True
     else:
         env.pop("keep_accounts", None)
+    if body.blue_report is not None:
+        env["blue_report"] = {"enabled": body.blue_report}
     drill.environment_config = env
     drill.drill_type = "team" if body.mode == "team" else "individual"
     await db.commit()
