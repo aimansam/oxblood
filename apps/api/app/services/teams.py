@@ -336,11 +336,15 @@ async def start_round(db: AsyncSession, drill_id: int, number: int) -> DrillRoun
 
 
 async def finish_round(db: AsyncSession, drill_id: int, number: int) -> DrillRound:
+    from app.services import blue_settlement
+
     target = await _round(db, drill_id, number)
     if target.status != "active":
         raise TeamError(f"Round {number} is not running.")
     target.status = "finished"
     target.ended_at = datetime.now(UTC)
+    # Blue gets half the points for any question Red never reached this round.
+    await blue_settlement.settle_round(db, drill_id=drill_id, round_id=target.id)
     await db.commit()
     return target
 

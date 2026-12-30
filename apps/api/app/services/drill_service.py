@@ -361,11 +361,23 @@ async def resume_drill(db: AsyncSession, drill_id: int, actor: str | None = None
 
 async def _finish_running_round(db: AsyncSession, drill_id: int, now: datetime) -> None:
     """The exercise ends, so its round does too: a frozen scoreboard then shows the final points."""
+    from app.services import blue_settlement
+
+    round_id = (
+        await db.execute(
+            select(DrillRound.id).where(
+                DrillRound.drill_id == drill_id, DrillRound.status == "active"
+            )
+        )
+    ).scalar_one_or_none()
     await db.execute(
         update(DrillRound)
         .where(DrillRound.drill_id == drill_id, DrillRound.status == "active")
         .values(status="finished", ended_at=now)
     )
+    if round_id is not None:
+        # Blue gets half the points for any question Red never reached this round.
+        await blue_settlement.settle_round(db, drill_id=drill_id, round_id=round_id)
 
 
 async def stop_drill(db: AsyncSession, drill_id: int, actor: str | None = None) -> Drill | None:
