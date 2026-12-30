@@ -46,9 +46,10 @@ Each **check** above now has an answer, and two new problems turned up.
 
 **Two new problems**
 - **The backup server is unreachable.** Nothing on the internal VLAN can reach `10.30.60.20:873` — the file server and
-  DC01 both get "no route to host". The OPNsense router (FW01) has no route or rule for the backup VLAN. So Red's
-  `red-backup-access` **and** Blue's Q6 cannot fire today. Fix in step 3: apply the internal to backup route on the router,
-  or move the backup onto a reachable segment.
+  DC01 both get "no route to host". The router image is set up for other VLANs (221, 230 to 236) than the bank's 23, 24 and 26, so it
+  passes nothing. So Red's
+  `red-backup-access` **and** Blue's Q6 cannot fire today. Fix in step 3: done in version 14, the bank uses a Linux router with the
+  scenario's own rules.
 - **Two Red flags are dead right now.** Because of #5 and the backup above, `red-workstation-lateral` and
   `red-backup-access` cannot be captured on the real range. Red's web entry, the DC01 pivot as `svc_app`, and the file
   server share all work. This affects Red scoring today, not only Blue, and should be fixed with step 3.

@@ -32,7 +32,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models_drill import DrillFix
 from app.runners.adapter import ProxmoxAdapter
-from app.services.blue_reader import _assets_by_role
+from app.services.blue_reader import assets_by_role
+from app.services.guest_smb import list_share
 
 log = logging.getLogger("app.services.blue_fixer")
 
@@ -105,14 +106,9 @@ def _build_share(params: dict) -> tuple[bool, str] | None:
     staff_secret = params.get("staff_secret")
     if not share or not staff_account or staff_secret is None:
         return None
-    unc = _sh(f"//localhost/{share}")
-    cred = _sh(f"{staff_account}%{staff_secret}")
-    script = (
-        f"G=$(smbclient '{unc}' -N -c 'ls' >/dev/null 2>&1; echo $?); "
-        f"S=$(smbclient '{unc}' -U '{cred}' -c 'ls' >/dev/null 2>&1; echo $?); "
-        'echo "GUEST_RC=$G"; echo "STAFF_RC=$S"'
-    )
-    return False, script
+    guest = list_share("GUEST_RC", share)
+    staff = list_share("STAFF_RC", share, staff_account, str(staff_secret))
+    return False, f"{guest}; {staff}"
 
 
 def _parse_share(stdout: str) -> FixCheckResult:
@@ -196,7 +192,7 @@ async def run_fix_check(
         return FixCheckResult(False, "This fix cannot be checked automatically.", ran=False)
     params = dict(fix.check_params or {})
     target = str(params.get("target") or "").strip()
-    assets = await _assets_by_role(db, run_id)
+    assets = await assets_by_role(db, run_id)
     asset = assets.get(target)
     if asset is None or asset.pve_vmid is None or not asset.pve_node:
         return FixCheckResult(False, "The machine for this fix is not reachable.", ran=False)

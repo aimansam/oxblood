@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db import models
 from app.db.models import AssetStatus, AuditAction
+from app.runners import blue_accounts
 from app.runners.adapter import CloneSpec, SeedSpec
 from app.runners.bank_web import (
     BANK_WEB_SEED_TIMEOUT,
@@ -26,6 +27,7 @@ from app.runners.flag_files import LINUX_FLAG_DIR, is_windows_template, windows_
 from app.runners.openvpn import (
     build_openvpn_gateway_files_and_commands,
     generate_run_openvpn,
+    routed_networks,
 )
 from app.runners.runner_base import (
     RunnerBase,
@@ -574,22 +576,10 @@ class AssetSeedingMixin(RunnerBase):
             )
             runcmd.append(f"logger -t oxblood-{base_role} scenario_asset_ready || true")
 
-        # Blue's read-only investigation login on the Linux servers. Blue reaches
-        # the internal VLAN over the VPN and signs in to read the service logs by
-        # hand: the Samba connection logs on the file server, the rsync daemon log
-        # on the backup server, and the web access log inside the edge container on
-        # the DMZ host. 'adm' grants /var/log read; 'docker' (DMZ only) lets Blue
-        # read the container's log. Same name and fixed password as the Windows
-        # it_admin so Blue has one investigation credential across the range.
-        if base_role in {"file_server", "backup_server", "dmz_gateway"} and "win" not in template:
-            blue_groups = "adm,docker" if base_role == "dmz_gateway" else "adm"
-            runcmd.extend(
-                [
-                    "id it_admin >/dev/null 2>&1 || useradd -m -s /bin/bash it_admin",
-                    f"usermod -aG {blue_groups} it_admin || true",
-                    "echo 'it_admin:ItAdmin!2026' | chpasswd",
-                ]
-            )
+        if "win" not in template:
+            blue_files, blue_commands = blue_accounts.linux_seed(base_role, scenario_spec)
+            files.update(blue_files)
+            runcmd.extend(blue_commands)
 
         # BYOM entry: VPN01 runs the OpenVPN server. Red clients land on the
         # red overlay and route into the red entry VLAN; blue clients land on
@@ -601,7 +591,10 @@ class AssetSeedingMixin(RunnerBase):
             networks = scenario_spec.get("networks") or []
             ovpn = self._openvpn_secrets.setdefault(asset.run_id, generate_run_openvpn())
             ovpn_files, ovpn_commands = build_openvpn_gateway_files_and_commands(
-                ovpn, entry=entry, networks=networks
+                ovpn,
+                entry=entry,
+                networks=networks,
+                routes=routed_networks(asset_spec, scenario_spec),
             )
             files.update(ovpn_files)
             runcmd.extend(ovpn_commands)
@@ -737,7 +730,11 @@ class AssetSeedingMixin(RunnerBase):
                     )
             nft_rules.extend(["  }", "}", ""])
             files["/etc/nftables.d/oxblood-policy.nft"] = "\n".join(nft_rules)
-            runcmd.append("nft -f /etc/nftables.d/oxblood-policy.nft")
+            # Loaded by the service at every boot: a reset restarts the router.
+            files["/etc/nftables.conf"] = (
+                '#!/usr/sbin/nft -f\nflush ruleset\ninclude "/etc/nftables.d/*.nft"\n'
+            )
+            runcmd.append("systemctl enable nftables && systemctl restart nftables")
 
         return SeedSpec(
             role=role,

@@ -7,7 +7,7 @@ import type { Report } from './report';
 
 const mission = (extra: Partial<Mission> = {}): Mission => ({
   id: 5, title: 'Bank', state: 'ended', scenario: 'Bank', scheduled_start_at: null, ended_at: null, duration_limit_minutes: 60, team_play: true,
-  side: 'blue', next_round: null, clock: null, points: null, objectives_done: null, objectives_total: null, guide: [], vpn: null, positions: [], skills: [], ...extra,
+  side: 'blue', next_round: null, clock: null, points: null, objectives_done: null, objectives_total: null, guide: [], vpn: null, accounts: [], positions: [], skills: [], ...extra,
 });
 
 const PARTS = [

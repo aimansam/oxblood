@@ -126,6 +126,28 @@ def test_collect_reads_every_field_off_its_source():
     assert all(o.evidence for o in found.values())
 
 
+def test_setup_blues_accounts_and_the_servers_own_checks_are_not_the_attack():
+    log = "\n".join(
+        [
+            "2026-12-30T09:00:00.0Z|Administrator|10.30.40.21|3",  # WS01 joining the domain
+            "2026-12-30T10:00:01.0Z|it_admin|10.30.40.40|3",  # a service check
+            "2026-12-30T10:00:02.0Z|svc_app|10.30.40.10|3",  # DC01 to itself: a fix check
+            "2026-12-30T10:00:03.0Z|svc_app|fe80::1|3",
+            "2026-12-30T10:04:00.0Z|svc_app|10.30.40.40|3",
+        ]
+    )
+    found = collect_observations(
+        [_q(1, "dc01_security_log", "first_internal_logon", "source_ip")],
+        {"dc01_security_log": log},
+        IGNORE,
+        since=datetime(2026, 12, 30, 10, 0, tzinfo=UTC),
+        ignore_accounts=["IT_admin"],
+        own_address={"dc01_security_log": "10.30.40.10"},
+    )
+    assert found[1].value == "10.30.40.40"
+    assert found[1].at == datetime(2026, 12, 30, 10, 4, tzinfo=UTC)
+
+
 def test_collect_skips_a_source_that_did_not_answer():
     assert (
         collect_observations([_q(1, "backup_rsync_log", "first_transfer", "time")], {}, IGNORE)

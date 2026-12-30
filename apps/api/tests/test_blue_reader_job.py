@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import asyncio
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from app.db.models import Scenario
 from app.db.models_drill import Drill, DrillQuestion, DrillRound, DrillStatus
 from app.runners.mock_adapter import MockProxmoxAdapter
 from app.services import blue_reader_job as job
+from sqlalchemy import update
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from .pgutil import isolated_engine
@@ -91,7 +93,7 @@ def _stub(monkeypatch):
     """Replace read_round with a recorder, so the job's own choices are what is under test."""
     calls: list[dict] = []
 
-    async def fake_read_round(db, *, drill_id, run_id, round_id, adapter, ignore_sources):
+    async def fake_read_round(db, *, drill_id, run_id, round_id, adapter, ignore_sources, **more):
         if drill_id in getattr(fake_read_round, "fail_for", ()):
             raise RuntimeError("boom")
         calls.append(
@@ -100,6 +102,7 @@ def _stub(monkeypatch):
                 "run_id": run_id,
                 "round_id": round_id,
                 "ignore_sources": ignore_sources,
+                **more,
             }
         )
         return {}
@@ -128,6 +131,26 @@ def test_a_live_drill_with_a_running_round_is_read(maker, monkeypatch):
     assert calls[0]["run_id"] == 7
     assert calls[0]["round_id"] is not None
     assert calls[0]["ignore_sources"] == ["10.30.40.5"]  # Blue's VPN address, dropped
+
+
+def test_only_the_round_counts_and_blues_own_accounts_do_not(maker, monkeypatch):
+    calls, _ = _stub(monkeypatch)
+    start = datetime(2026, 12, 30, 10, 0, tzinfo=UTC)
+    account = {"user": "look", "password": "Look!2026"}
+
+    async def go():
+        async with maker() as db:
+            drill_id = await _drill(
+                db, scenario_spec={"spec": {"blue": {"accounts": {"investigation": account}}}}
+            )
+            await _round(db, drill_id)
+            await db.execute(update(DrillRound).values(started_at=start))
+            await db.commit()
+            await job.read_running_rounds(db, adapter=MockProxmoxAdapter())
+
+    run(go())
+    assert start - timedelta(minutes=1) < calls[0]["since"] <= start
+    assert calls[0]["ignore_accounts"] == ["look"]
 
 
 def test_a_drill_with_no_rounds_is_read_against_the_null_round(maker, monkeypatch):

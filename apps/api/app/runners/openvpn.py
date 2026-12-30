@@ -254,13 +254,40 @@ def build_ccd_files(server: dict, *, entry: dict | None = None) -> dict[str, str
     }
 
 
+def routed_networks(gateway: dict, spec: dict) -> dict[str, str]:
+    """Networks a side may reach that lie behind the router: CIDR -> the router's address.
+
+    The way there is the one the routing policy allows: from a network the gateway is on. Its default
+    route may point at the other side of the router, where the same traffic is refused.
+    """
+    cidrs = {str(n.get("name")): str(n.get("cidr") or "") for n in spec.get("networks") or []}
+    attached = [str(n) for n in gateway.get("networks") or []]
+    wanted = {
+        str(name)
+        for side in ("red", "blue")
+        for name in ((spec.get("entry") or {}).get(side) or {}).get("routes") or []
+    }
+    out: dict[str, str] = {}
+    for rule in (spec.get("routing_policy") or {}).get("rules") or []:
+        source, target = str(rule.get("from")), str(rule.get("to"))
+        if target in wanted and target not in attached and source in attached:
+            if cidrs.get(source) and cidrs.get(target):
+                router = ipaddress.ip_network(cidrs[source], strict=False).network_address + 1
+                out.setdefault(cidrs[target], str(router))
+    return out
+
+
 def build_openvpn_gateway_files_and_commands(
     server: dict,
     *,
     entry: dict,
     networks: list,
+    routes: dict[str, str] | None = None,
 ) -> tuple[dict[str, str], list[str]]:
-    """Files + runcmd to configure and start the dual-side OpenVPN server."""
+    """Files + runcmd to configure and start the dual-side OpenVPN server.
+
+    ``routes``: network -> router address, for networks the gateway is not on itself.
+    """
     red_cidrs, blue_cidrs = resolve_entry_cidrs(entry, networks)
     files: dict[str, str] = {
         f"{_PKI_DIR}/server.conf": build_server_config(server),
@@ -285,6 +312,7 @@ def build_openvpn_gateway_files_and_commands(
     }
     commands = [
         "sysctl -w net.ipv4.ip_forward=1",
+        *(f"ip route replace {cidr} via {via}" for cidr, via in (routes or {}).items()),
         # OpenVPN is the only BYOM entry; remove older WireGuard configs/routes
         # that may still exist in baseline snapshots.
         "systemctl disable --now wg-quick@wg0 >/dev/null 2>&1 || true",

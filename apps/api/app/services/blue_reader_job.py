@@ -14,6 +14,8 @@ the round-end half-points settlement and the service checks are built separately
 from __future__ import annotations
 
 import logging
+from datetime import UTC, timedelta
+from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -22,12 +24,16 @@ from app.db.models import Scenario
 from app.db.models_drill import Drill, DrillFixCheck, DrillQuestion, DrillRound, DrillStatus
 from app.modules.drills.lifecycle import provision_run_id
 from app.runners.adapter import ProxmoxAdapter
+from app.runners.blue_accounts import blue_account
 from app.services import blue_fixes, blue_reader
+from app.services.blue_repair_access import scenario_runtime
 
 log = logging.getLogger("app.services.blue_reader_job")
 
 #: A drill is settled (fixes may be re-checked a last time) once it is in one of these states.
 _ENDED = {DrillStatus.COMPLETED, DrillStatus.CANCELLED}
+#: How far a machine's clock may be behind the server's when a round starts.
+_CLOCK_SLACK = timedelta(seconds=30)
 
 
 def _resetting(drill: Drill) -> bool:
@@ -36,13 +42,10 @@ def _resetting(drill: Drill) -> bool:
     return isinstance(reset, dict) and reset.get("status") == "resetting"
 
 
-def _ignore_sources(scenario: Scenario | None) -> list[str]:
-    """Blue's own VPN address, so a defender poking at the range cannot manufacture an event."""
-    if scenario is None or not isinstance(scenario.spec, dict):
-        return []
-    runtime = scenario.spec.get("spec")
-    runtime = runtime if isinstance(runtime, dict) else scenario.spec
-    return blue_reader.internal_vpn_ignore(runtime)
+def _own_accounts(runtime: dict[str, Any]) -> list[str]:
+    """Blue's own sign-ins: never the attacker's."""
+    accounts = (blue_account(runtime, name) for name in ("investigation", "repair"))
+    return [account[0] for account in accounts if account]
 
 
 async def read_running_rounds(db: AsyncSession, *, adapter: ProxmoxAdapter) -> list[int]:
@@ -69,16 +72,22 @@ async def read_running_rounds(db: AsyncSession, *, adapter: ProxmoxAdapter) -> l
             continue
         rounds = (
             await db.execute(
-                select(DrillRound.id, DrillRound.status).where(DrillRound.drill_id == drill.id)
+                select(DrillRound.id, DrillRound.status, DrillRound.started_at).where(
+                    DrillRound.drill_id == drill.id
+                )
             )
         ).all()
         round_id: int | None = None
+        since = drill.actual_start_at
         if rounds:
-            active = next((rid for rid, status in rounds if status == "active"), None)
+            active = next((r for r in rounds if r.status == "active"), None)
             if active is None:
                 continue  # a team drill between rounds: nothing is being played
-            round_id = active
+            round_id, since = active.id, active.started_at
+        if since is not None:
+            since = (since if since.tzinfo else since.replace(tzinfo=UTC)) - _CLOCK_SLACK
         scenario = await db.get(Scenario, drill.scenario_id) if drill.scenario_id else None
+        runtime = scenario_runtime(scenario)
         try:
             await blue_reader.read_round(
                 db,
@@ -86,7 +95,9 @@ async def read_running_rounds(db: AsyncSession, *, adapter: ProxmoxAdapter) -> l
                 run_id=run_id,
                 round_id=round_id,
                 adapter=adapter,
-                ignore_sources=_ignore_sources(scenario),
+                ignore_sources=blue_reader.internal_vpn_ignore(runtime),
+                since=since,
+                ignore_accounts=_own_accounts(runtime),
             )
         except Exception as exc:  # noqa: BLE001 — one drill's failure must not stop the rest
             log.warning("blue_reader_job.drill_failed drill=%s err=%s", drill.id, exc)

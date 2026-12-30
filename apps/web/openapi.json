@@ -2277,6 +2277,33 @@
         "title": "MeOut",
         "type": "object"
       },
+      "MissionAccountOut": {
+        "properties": {
+          "password": {
+            "title": "Password",
+            "type": "string"
+          },
+          "use": {
+            "enum": [
+              "investigation",
+              "repair"
+            ],
+            "title": "Use",
+            "type": "string"
+          },
+          "user": {
+            "title": "User",
+            "type": "string"
+          }
+        },
+        "required": [
+          "user",
+          "password",
+          "use"
+        ],
+        "title": "MissionAccountOut",
+        "type": "object"
+      },
       "MissionListOut": {
         "properties": {
           "ended": {
@@ -2303,6 +2330,14 @@
       },
       "MissionOut": {
         "properties": {
+          "accounts": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/MissionAccountOut"
+            },
+            "title": "Accounts",
+            "type": "array"
+          },
           "clock": {
             "anyOf": [
               {

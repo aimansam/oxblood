@@ -66,9 +66,14 @@ spec:
       DC01, FS01, and BAK01.
     blue:
     - Connect your own machine to the internal OpenVPN range.
-    - Sign in to the domain controller with the investigation account.
-    - Correlate DC Security and workstation logs to trace the attack.
-    - Trace the pivot and lateral movement, then contain the backup path.
+    - 'Sign in with the investigation account shown on this page: PowerShell remoting to DC01 (10.30.40.10), SSH to DMZ01
+      (10.30.40.40), FS01 (10.30.40.20) and BAK01 (10.30.60.20).'
+    - 'Read the logs and answer the questions: the Security log on DC01, "docker logs" of the edge-public container on DMZ01,
+      /var/log/samba on FS01 and /var/log/rsyncd.log on BAK01.'
+    - 'When fixing opens, a repair account appears on this page. On DC01 it can disable svc_app and ws_user or change their
+      passwords. Then use "Check my fix".'
+    - 'On FS01 it can run "sudoedit /etc/samba/smb.conf" and "sudo systemctl restart smbd"; on BAK01 "sudoedit /etc/rsyncd.conf".
+      The backup account bak_svc already has its password in /etc/rsyncd.secrets there.'
   vulnerabilities:
   - asset: dmz_gateway
     issue: Public Bank Harimau web challenge stack with CMDI Docker escape
@@ -159,15 +164,14 @@ spec:
       ram_mb: 1024
   - role: router_fw
     kind: vm
-    template: tpl-opnsense
-    network_mode: trunk
+    template: tpl-debian-base  # filters by routing_policy above
     networks:
     - public_vlan
     - internal_vlan
     - backup_vlan
     vm_name: FW01
     resources:
-      ram_mb: 2048
+      ram_mb: 1024
   - role: dmz_gateway
     kind: vm
     template: tpl-debian-dmz-web-2026.12.2
@@ -337,6 +341,14 @@ spec:
         - Add-ADGroupMember -Identity 'Remote Management Users' -Members svc_app,
           ws_user, it_admin -ErrorAction SilentlyContinue
         - Add-ADGroupMember -Identity 'Event Log Readers' -Members it_admin -ErrorAction SilentlyContinue
+        # Blue's repair account: locked until fixing opens, and only over the two stolen accounts.
+        - $fixPw = ConvertTo-SecureString 'ItFix!2026' -AsPlainText -Force
+        - if (-not (Get-ADUser -Filter {SamAccountName -eq 'it_fix'})) { New-ADUser -SamAccountName it_fix -Name 'IT Repair'
+          -AccountPassword $fixPw -PasswordNeverExpires $true -Enabled $false }
+        - Add-ADGroupMember -Identity 'Remote Management Users' -Members it_fix
+        - foreach ($stolen in 'svc_app', 'ws_user') { $dn = (Get-ADUser $stolen).DistinguishedName; dsacls $dn /G
+          'OXBLOOD\it_fix:CA;Reset Password' 'OXBLOOD\it_fix:RPWP;userAccountControl' 'OXBLOOD\it_fix:RPWP;pwdLastSet'
+          | Out-Null; if ($LASTEXITCODE -ne 0) { throw "dsacls failed for $stolen" } }
     resources:
       ram_mb: 4096
   - role: file_server
@@ -404,6 +416,10 @@ spec:
     base_points: 100
   blue:
     report: true
+    accounts:
+      investigation: {user: it_admin, password: ItAdmin!2026}
+      repair: {user: it_fix, password: ItFix!2026}
+      backup: {user: bak_svc, password: BakSvc!2026}
     time_tolerance_seconds: 60
     decay:
       full_seconds: 600
@@ -473,18 +489,18 @@ spec:
       position: responder
       nice: [T1251, S0077]
     services:
-    - id: www-public
-      name: Public website
-      check: {kind: http_ok, target: dmz_gateway, url: 'http://localhost/'}
-    - id: www-online-banking
-      name: Online banking
-      check: {kind: http_ok, target: dmz_gateway, url: 'http://localhost/banking/'}
-    - id: www-careers
-      name: Careers site
-      check: {kind: http_ok, target: dmz_gateway, url: 'http://localhost/careers/'}
-    - id: www-status
-      name: Status page
-      check: {kind: http_ok, target: dmz_gateway, url: 'http://localhost/status/'}
+    - id: www-network
+      name: Network status site
+      check: {kind: http_ok, target: dmz_gateway, address: 10.30.10.40, url: 'https://network.bankharimau.lab:31443/'}
+    - id: www-portal
+      name: Staff portal
+      check: {kind: http_ok, target: dmz_gateway, address: 10.30.10.40, url: 'https://portal.bankharimau.lab:31444/'}
+    - id: www-files
+      name: File vault site
+      check: {kind: http_ok, target: dmz_gateway, address: 10.30.10.40, url: 'https://files.bankharimau.lab:31445/'}
+    - id: www-news
+      name: News site
+      check: {kind: http_ok, target: dmz_gateway, address: 10.30.10.40, url: 'https://news.bankharimau.lab:31446/'}
     - id: domain-signin
       name: Staff domain sign-in
       check: {kind: domain_signin, target: dc01, account: oxblood\it_admin, secret: ItAdmin!2026}

@@ -64,4 +64,6 @@ def test_hospital_pantai_damai_shares_bank_harimau_network_setup():
     for bank_asset, hospital_asset in zip(bank.assets, hospital.assets, strict=True):
         if bank_asset.role == "dmz_gateway":
             assert bank_asset.template == "tpl-debian-dmz-web-2026.12.2"
-        assert hospital_asset.template == bank_asset.template
+        # The paused hospital still has the old router image: docs/hospital-issues.md, issue 2.
+        if bank_asset.role != "router_fw":
+            assert hospital_asset.template == bank_asset.template

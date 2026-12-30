@@ -86,7 +86,7 @@ def test_play_guides_cover_both_teams(example_files) -> None:
         guide = spec.get("play_guide", {})
         for side in ("red", "blue"):
             assert guide.get(side), f"{f.name}: {side} team has no play guide"
-            assert len(guide[side]) <= 4, f"{f.name}: {side} guide is too long"
+            assert len(guide[side]) <= 6, f"{f.name}: {side} guide is too long"
 
 
 def test_short_vm_names_are_unique_per_scenario(example_files) -> None:

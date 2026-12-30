@@ -62,7 +62,7 @@ def test_share_and_rsync_checks_run_on_linux():
     s_win, s_script = _build_share(SHARE)
     r_win, r_script = _build_rsync(BACKUP)
     assert s_win is False and r_win is False
-    assert "smbclient" in s_script and "GUEST_RC=" in s_script and "STAFF_RC=" in s_script
+    assert "smbclient" not in s_script and "GUEST_RC=" in s_script and "STAFF_RC=" in s_script
     assert "rsync" in r_script and "ANON_RC=" in r_script and "AUTH_RC=" in r_script
 
 

@@ -507,6 +507,7 @@ async def lifespan(app: FastAPI):
             from app.db.session import get_sessionmaker
             from app.runners.runner import _default_adapter
             from app.services.blue_reader_job import read_running_rounds, sweep_finished_rounds
+            from app.services.blue_repair_access import sync_repair_access
             from app.services.blue_service_monitor import monitor_running_rounds
 
             sm = get_sessionmaker()
@@ -514,6 +515,8 @@ async def lifespan(app: FastAPI):
             while True:
                 try:
                     adapter = _default_adapter()
+                    async with sm() as session:
+                        await sync_repair_access(session, adapter=adapter)
                     async with sm() as session:
                         read = await read_running_rounds(session, adapter=adapter)
                     async with sm() as session:

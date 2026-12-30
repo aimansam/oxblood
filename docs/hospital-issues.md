@@ -16,7 +16,7 @@ but nobody walked Red's path or read Blue's logs on them. So each issue below sa
 | # | Problem | How we know | Fix |
 |---|---|---|---|
 | 1 | **WS01 cannot be reached.** Nothing turns on WinRM or opens ports 5985 and 445, so `red-hospital-workstation` and the `clin_user` password on WS01 cannot be reached | In the files; seen on the bank | Add the bank's `enable-remote-access` phase to WS01, with `pantai\svc_portal` |
-| 2 | **The backup server cannot be reached.** The router does not pass traffic from the internal network to `10.30.60.20:873`, so `red-hospital-backups` cannot be captured | Same as the bank; not fixed there yet either | Reuse the bank's router fix once it exists |
+| 2 | **The backup server cannot be reached.** The router image (`tpl-opnsense`) is set up for the networks 221 and 230 to 236, but the scenario uses 23, 24 and 26, so it passes nothing and `red-hospital-backups` cannot be captured | Seen on a copy of the router image on 2026-12-31 | Use the bank's Linux router: `template: tpl-debian-base`, without `network_mode: trunk`. The rules in `routing_policy` then apply |
 | 3 | **WS01 keeps the name TEMPLATE.** It joins the domain without `-NewName WS01`, so the logs name the wrong machine | In the files; seen on the bank | Add `-NewName WS01` to the join |
 
 ## Blue's investigation
@@ -25,7 +25,7 @@ but nobody walked Red's path or read Blue's logs on them. So each issue below sa
 |---|---|---|---|
 | 4 | **`blue-hospital-source` has a wrong answer**, `10.30.10.42`. No machine has that address. DMZ01 is `10.30.10.40` outside and `10.30.40.40` inside, and DC01 records the inside one | In the files; the log's behaviour was seen on the bank | Becomes a question with the answer `10.30.40.40` |
 | 5 | **Blue cannot read DC01's Security log.** `hos_admin` is only in *Remote Management Users* | In the files; seen on the bank | Add `hos_admin` to *Event Log Readers* |
-| 6 | **The Linux servers get the bank's Blue account**, `it_admin` with the bank's password. The code creates it for every scenario (`runner_assets.py`); the hospital's own account is `hos_admin` | In the files | Take the account name and password from the scenario |
+| 6 | **Blue has no account on the Linux servers.** They used to get the bank's `it_admin`; since bank version 14 the accounts come from `blue.accounts` in the scenario, which the hospital does not have | In the files | Add `blue.accounts` with `hos_admin`, a repair account and a backup account |
 | 7 | **The three Blue flags are still the old kind**: fixed values that anyone can read in this public repository, planted on DC01 | In the files | Replace them with questions, as in the bank |
 
 ## Blue scoring
@@ -43,7 +43,9 @@ was committed in `1bec0cf` and taken out again in `562c47b`, because it was copi
 - **The service checks used addresses that do not exist**, such as `http://localhost/careers/`. The real sites are
   `careers.pantaidamai.lab` on port 17321 and `investors.pantaidamai.lab` on port 24683. Chat (16373), Webmin (30251)
   and Cacti (25991) answer only from inside.
-- **The backup check used an account, `bak_svc`, that nothing creates.** The backup is open to everyone, without accounts.
+- **The backup check used an account, `bak_svc`, that nothing creates.** `blue.accounts.backup` creates one.
+- **Website checks need `address`.** The site names do not resolve on the web server itself, so each check needs the
+  server's own address (`10.30.10.40`) next to the real `https://` address.
 
 ## Before it comes back
 1. Finish the bank first: its router, round and scoring fixes are reused here.

@@ -29,6 +29,7 @@ from __future__ import annotations
 import ipaddress
 import logging
 import re
+from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
@@ -123,7 +124,7 @@ def _parse_iso(text: str) -> datetime | None:
 
 def _ip_ignored(ip: str | None, ignore: list[str]) -> bool:
     """True if ip is missing/local, or inside any ignored address or CIDR (Blue's own source)."""
-    if not ip or ip in {"-", "::1"} or ip.startswith("127."):
+    if not ip or ip in {"-", "::1"} or ip.startswith("127.") or ip.lower().startswith("fe80:"):
         return True
     try:
         addr = ipaddress.ip_address(ip)
@@ -238,14 +239,33 @@ def observe_question(
 
 
 def collect_observations(
-    questions: list[DrillQuestion], outputs: dict[str, str], ignore: list[str]
+    questions: list[DrillQuestion],
+    outputs: dict[str, str],
+    ignore: list[str],
+    *,
+    since: datetime | None = None,
+    ignore_accounts: Collection[str] = (),
+    own_address: dict[str, str] | None = None,
 ) -> dict[int, Observation]:
-    """Pure core: given each source's raw output, resolve every question's first event."""
+    """Pure core: given each source's raw output, resolve every question's first event.
+
+    Nothing from before ``since`` counts: the logs also hold how the machines were set up. Neither do
+    ``ignore_accounts``, Blue's own sign-ins, which the service checks use too, nor a machine's
+    connections to itself (``own_address``, by source): those are the server's checks.
+    """
+    itself = own_address or {}
+    own = {a.lower() for a in ignore_accounts}
     parsed: dict[str, list[LogEvent]] = {}
     for source, text in outputs.items():
         parser = SOURCE_PARSER.get(source)
         if parser is not None:
-            parsed[source] = parser(text)
+            parsed[source] = [
+                e
+                for e in parser(text)
+                if (since is None or e.at is None or e.at >= since)
+                and (e.account or "").lower() not in own
+                and (e.source_ip is None or e.source_ip != itself.get(source))
+            ]
     found: dict[int, Observation] = {}
     for question in questions:
         events = parsed.get(question.source)
@@ -275,7 +295,7 @@ def internal_vpn_ignore(scenario_spec: dict) -> list[str]:
     return out
 
 
-async def _assets_by_role(db: AsyncSession, run_id: int | None) -> dict[str, models.Asset]:
+async def assets_by_role(db: AsyncSession, run_id: int | None) -> dict[str, models.Asset]:
     if run_id is None:
         return {}
     rows = (
@@ -301,6 +321,8 @@ async def read_round(
     round_id: int | None,
     adapter: ProxmoxAdapter,
     ignore_sources: list[str],
+    since: datetime | None = None,
+    ignore_accounts: Collection[str] = (),
 ) -> dict[int, Observation]:
     """Read the logs once for one round and store the first time of each question's event.
 
@@ -315,15 +337,18 @@ async def read_round(
     )
     if not questions:
         return {}
-    assets = await _assets_by_role(db, run_id)
+    assets = await assets_by_role(db, run_id)
 
     outputs: dict[str, str] = {}
+    own_address: dict[str, str] = {}
     for source in {q.source for q in questions}:
         role = SOURCE_ROLE.get(source)
         spec = SOURCE_SCRIPT.get(source)
         asset = assets.get(role) if role else None
         if spec is None or asset is None or asset.pve_vmid is None or not asset.pve_node:
             continue
+        if asset.pve_ip:
+            own_address[source] = asset.pve_ip
         windows, script = spec
         try:
             result = await adapter.run_guest_command(
@@ -336,7 +361,14 @@ async def read_round(
             log.info("blue_reader.read_nonzero source=%s exit=%s", source, result.exit_code)
         outputs[source] = result.stdout
 
-    found = collect_observations(questions, outputs, ignore_sources)
+    found = collect_observations(
+        questions,
+        outputs,
+        ignore_sources,
+        since=since,
+        ignore_accounts=ignore_accounts,
+        own_address=own_address,
+    )
     for question_id, obs in found.items():
         await db.execute(
             pg_insert(DrillQuestionObservation)

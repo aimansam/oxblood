@@ -12,6 +12,7 @@ from app.db.models import Scenario, User
 from app.db.models_drill import (
     Drill,
     DrillEvent,
+    DrillFix,
     DrillFlag,
     DrillObjective,
     DrillParticipant,
@@ -35,6 +36,12 @@ SPEC = {
     "spec": {
         "assets": [{"role": "vpn_gateway"}],
         "play_guide": {"red": ["Red step"], "blue": ["Blue step"]},
+        "blue": {
+            "accounts": {
+                "investigation": {"user": "look", "password": "Look!2026"},
+                "repair": {"user": "mend", "password": "Mend!2026"},
+            }
+        },
     }
 }
 
@@ -253,6 +260,42 @@ def test_the_side_guide_and_vpn_follow_the_round_not_the_account(client, add):
     assert second["vpn"]["key"] == "7-blue" and second["next_round"] is None
     assert mine(client, "ben", "blue")["open"][0]["guide"] == ["Red step"]
     assert drill == second["id"]
+
+
+def test_only_blue_gets_sign_ins_and_the_repair_account_comes_with_fixing(client, add):
+    drill = add("Cup", DrillStatus.ACTIVE)
+    look = {"user": "look", "password": "Look!2026", "use": "investigation"}
+    mend = {"user": "mend", "password": "Mend!2026", "use": "repair"}
+
+    async def change(**values):
+        async with get_sessionmaker()() as db:
+            for key, value in values.items():
+                setattr(await db.get(Drill, drill), key, value)
+            await db.commit()
+
+    async def with_fix():
+        async with get_sessionmaker()() as db:
+            db.add(
+                DrillFix(
+                    drill_id=drill,
+                    fix_key="f",
+                    prompt="p",
+                    check_kind="credential_rejected",
+                    check_params={},
+                    points=40,
+                )
+            )
+            await db.commit()
+
+    def accounts(*who):
+        return mine(client, *who)["open"][0]["accounts"]
+
+    run(with_fix())
+    assert accounts("ben", "blue") == [look] and accounts() == []
+    run(change(actual_start_at=datetime.now(UTC) - timedelta(hours=1)))
+    assert accounts("ben", "blue") == [look, mend] and accounts() == []
+    run(change(status=DrillStatus.COMPLETED))
+    assert mine(client, "ben", "blue")["ended"][0]["accounts"] == []
 
 
 def test_without_a_vpn_address_the_player_is_told_and_gets_no_useless_file(

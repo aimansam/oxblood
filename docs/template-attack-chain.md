@@ -17,7 +17,7 @@ module), domain `pantai.lab`, Windows accounts/files and flag values.
 **Template set:** all Linux roles share `tpl-debian-base` (Debian 12 +
 `python3-flask`, `samba`, `rsync`, `openvpn`, `iptables`, `nftables`,
 `qemu-guest-agent`); WS01 uses `tpl-win11-enterprise`; DC01 uses
-`tpl-win2022-ad-auto`; the router uses `tpl-opnsense`. Templates only carry the
+`tpl-win2022-ad-auto`; the bank's router uses `tpl-debian-base`. Templates only carry the
 base OS, packages and agent — role configuration below is seeded at runtime by
 `apps/api/app/runners/runner_assets.py`.
 
@@ -108,13 +108,14 @@ accounts and adds them to **Remote Management Users**:
 |---------|----------|
 | `svc_app` / `AppSvc@2024!` | Red's DMZ-to-DC WinRM pivot (credential leaked by DMZ01) |
 | `ws_user` / `WsUser!2026` | The lateral-move credential stored on WS01 |
-| `it_admin` / `ItAdmin!2026` | Blue's handed-out investigation account |
+| `it_admin` / `ItAdmin!2026` | Blue's investigation account, shown on Blue's mission page |
+| `it_fix` / `ItFix!2026` | Blue's repair account: locked until fixing opens; may only disable `svc_app` and `ws_user` or change their passwords |
 
 Fixed passwords keep the attack chain and Blue's access deterministic. The Administrator
 password is `{{domain_password}}` (a per-run random value) and is used for WS01's domain join.
 
-**Sysmon:** sysmon config on DC01 logs Event ID 4624 (logon) for WinRM sessions, so blue can
-trace the pivot in the Windows event log.
+**Logs:** the standard Security log on DC01 records Event ID 4624 (logon) for WinRM sessions, so Blue can
+trace the pivot. Sysmon is not installed.
 
 ---
 
@@ -188,7 +189,7 @@ internal_vlan source IP hitting the archives module — the final detection in t
 | `svc_app` / `AppSvc@2024!` | DC01 WinRM (port 5985), Bank Harimau | `documents/it-handover.txt` via Bank traversal |
 | `svc_portal` / `PortalSvc@2026!` | DC01 WinRM, Hospital Pantai Damai | Rocket.Chat `GENERAL` leak |
 | `ws_user` / `WsUser!2026` | DC01 WinRM (port 5985) | `C:\oxblood\ws_user.txt` on WS01 |
-| `it_admin` / `ItAdmin!2026` | DC01 investigation access | Handed to Blue |
+| `it_admin` / `ItAdmin!2026` | DC01 investigation access | Shown on Blue's mission page |
 | Samba guest (no password) | FILE01 CompanyFiles share | Discovered via nmap/smbclient after reaching internal_vlan |
 | rsync unauthenticated | BAK01 archives module | Discovered via port scan after reaching internal_vlan |
 
@@ -197,6 +198,6 @@ internal_vlan source IP hitting the archives module — the final detection in t
 ## Blue evidence
 
 Blue connects its own machine into `internal_vlan` over OpenVPN and signs in to DC01 with
-`it_admin` to read the Windows Security / sysmon logs, then follows the pivot back through
+`it_admin` to read the Windows Security log, then follows the pivot back through
 `normal_workstation`. This scenario has no dedicated Blue workstation, so the runner does not
 plant a static evidence bundle.

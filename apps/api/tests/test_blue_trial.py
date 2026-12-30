@@ -115,6 +115,8 @@ async def _trial(db):
     await svc.plan_rounds(db, drill.id, 1)
     await svc.start_round(db, drill.id, 1)
     round_ = await svc.active_round(db, drill.id)
+    round_.started_at = datetime.now(UTC) - timedelta(hours=1)  # the logs below are from the round
+    await db.commit()
     blue = next(t for t in teams if svc.side_for_team(round_, t.id) == "blue")
     red = next(t for t in teams if svc.side_for_team(round_, t.id) == "red")
     blue_user = (await db.execute(select(User.id).where(User.sub == "blue1"))).scalar_one()

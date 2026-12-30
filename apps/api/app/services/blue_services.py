@@ -25,7 +25,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models_drill import DrillService
 from app.runners.adapter import ProxmoxAdapter
-from app.services.blue_reader import _assets_by_role
+from app.services.blue_reader import assets_by_role
+from app.services.guest_smb import list_share
 
 log = logging.getLogger("app.services.blue_services")
 
@@ -62,9 +63,12 @@ def _build_http(params: dict) -> tuple[bool, str] | None:
     url = str(params.get("url") or "").strip()
     if not url:
         return None
-    url_q = _sh(url)
+    # The site's own name with the machine's own address: names do not resolve on the machine itself.
+    address = str(params.get("address") or "").strip()
+    connect = f" --connect-to '::{_sh(address)}:'" if address else ""
     script = (
-        f"code=$(curl -s -o /dev/null -w '%{{http_code}}' --max-time 5 '{url_q}' 2>/dev/null); "
+        f"code=$(curl -sk -o /dev/null -w '%{{http_code}}' --max-time 5{connect} '{_sh(url)}' "
+        "2>/dev/null); "
         'echo "HTTP=$code"'
     )
     return False, script
@@ -117,10 +121,7 @@ def _build_file(params: dict) -> tuple[bool, str] | None:
     secret = params.get("secret")
     if not share or not account or secret is None:
         return None
-    unc = _sh(f"//localhost/{share}")
-    cred = _sh(f"{account}%{secret}")
-    script = f"S=$(smbclient '{unc}' -U '{cred}' -c 'ls' >/dev/null 2>&1; echo $?); echo \"SMB=$S\""
-    return False, script
+    return False, list_share("SMB", share, account, str(secret))
 
 
 def _parse_file(stdout: str) -> ServiceCheckResult:
@@ -193,7 +194,7 @@ async def run_service_check(
         return ServiceCheckResult(False, "This service cannot be checked automatically.", ran=False)
     params = dict(service.check_params or {})
     target = str(params.get("target") or "").strip()
-    assets = await _assets_by_role(db, run_id)
+    assets = await assets_by_role(db, run_id)
     asset = assets.get(target)
     if asset is None or asset.pve_vmid is None or not asset.pve_node:
         return ServiceCheckResult(

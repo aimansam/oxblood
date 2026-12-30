@@ -52,6 +52,11 @@ def test_http_check_runs_on_linux_and_reads_the_status_code():
     assert "curl" in script and "HTTP=" in script and "http://localhost/" in script
 
 
+def test_http_check_opens_the_site_by_name_at_the_machines_own_address():
+    _, script = _build_http({"url": "https://a.lab:31443/", "address": "10.30.10.40"})
+    assert "--connect-to '::10.30.10.40:'" in script and "'https://a.lab:31443/'" in script
+
+
 def test_signin_check_runs_on_windows():
     windows, script = _build_signin(SIGNIN)
     assert windows is True
@@ -63,7 +68,7 @@ def test_file_and_backup_checks_run_on_linux():
     f_win, f_script = _build_file(SHARE)
     b_win, b_script = _build_backup(BACKUP)
     assert f_win is False and b_win is False
-    assert "smbclient" in f_script and "SMB=" in f_script
+    assert "smbclient" not in f_script and "SMB=" in f_script
     assert "rsync" in b_script and "RSYNC=" in b_script
 
 

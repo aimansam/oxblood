@@ -10,7 +10,7 @@ import { describeMission } from './describe';
 const mission = (extra: Partial<Mission> = {}): Mission => ({
   id: 1, title: 'Friday Cup', state: 'live', scenario: 'Bank', scheduled_start_at: null, ended_at: null, duration_limit_minutes: 60, team_play: false,
   side: 'red', next_round: null, clock: { played_seconds: 600, limit_seconds: 3600, running: false }, points: 120, objectives_done: 1, objectives_total: 4,
-  guide: ['First step'], vpn: { key: '7-red', problem: null }, positions: [], skills: [], ...extra,
+  guide: ['First step'], vpn: { key: '7-red', problem: null }, accounts: [], positions: [], skills: [], ...extra,
 });
 const team = { id: 5, name: 'Alpha', color: null, captain_user_id: 2, member_count: 2, match_number: 1, members: [{ user_id: 1, sub: 'ana' }, { user_id: 2, sub: 'cat' }] };
 
@@ -65,6 +65,14 @@ it('shows a running exercise with time, points, objectives and the way in', asyn
   expect(screen.getByRole('link', { name: 'Open the map' })).toHaveAttribute('href', '/live/1');
   expect(screen.getByRole('heading', { name: 'Attack guide' })).toBeInTheDocument();
   expect(screen.getByRole('link', { name: 'Change password' })).toHaveAttribute('href', '/change-password');
+});
+
+it('shows Blue what to sign in with', async () => {
+  show([mission({ side: 'blue', accounts: [{ user: 'look', password: 'Look!2026', use: 'investigation' }] })]);
+  const box = await screen.findByRole('region', { name: 'Your sign-ins' });
+  expect(box).toHaveTextContent('To read the logs');
+  expect(box).toHaveTextContent('look / Look!2026');
+  expect(box).not.toHaveTextContent('To make the fixes');
 });
 
 it('says so when the mission cannot be loaded, and keeps the last one on screen', async () => {

@@ -87,6 +87,7 @@ function MissionView({ mission: m, receivedAt, me }: { mission: Mission; receive
         )}
       </section>
       <VpnBox mission={m} />
+      <SignIns mission={m} />
       <Questions mission={m} />
       <Fixes mission={m} />
       <IncidentReport mission={m} />
@@ -104,6 +105,28 @@ function MissionView({ mission: m, receivedAt, me }: { mission: Mission; receive
         </section>
       )}
     </>
+  );
+}
+
+const ACCOUNT_USE = { investigation: 'To read the logs', repair: 'To make the fixes' } as const;
+
+/** What Blue signs in to the machines with. The repair account appears once fixing is open. */
+function SignIns({ mission: { accounts } }: { mission: Mission }) {
+  if (accounts.length === 0) return null;
+  return (
+    <section aria-label="Your sign-ins" className="space-y-2 rounded-lg border border-border bg-card p-4">
+      <h2 className="font-semibold">Your sign-ins to the machines</h2>
+      <dl className="space-y-1">
+        {accounts.map((a) => (
+          <div key={a.use} className="flex flex-wrap items-center justify-between gap-x-3">
+            <dt className="text-muted-foreground">{ACCOUNT_USE[a.use]}</dt>
+            <dd className="select-all break-all font-mono">
+              {a.user} / {a.password}
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </section>
   );
 }
 

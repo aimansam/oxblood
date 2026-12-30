@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends
@@ -15,7 +16,10 @@ from app.db.models import Scenario, User
 from app.db.models_drill import Drill, DrillParticipant, DrillStatus, DrillTeam, Score
 from app.db.session import get_session
 from app.modules.drills.lifecycle import provision_phase, provision_run_id
+from app.runners.blue_accounts import blue_account
 from app.services import teams as team_service
+from app.services.blue_fixes import fixing_is_open
+from app.services.blue_format import blue_format
 from app.services.drill_service import OPEN_STATUSES, enrolled_drills, timeout_overdue_drills
 from app.services.exercise_clock import exercise_clock
 from app.services.positions import held
@@ -44,6 +48,13 @@ class MissionVpnOut(BaseModel):
     key: str
     #: Why there is no usable profile, in words for the player.
     problem: str | None = None
+
+
+class MissionAccountOut(BaseModel):
+    user: str
+    password: str
+    #: "investigation": reads logs, from the start. "repair": makes the fixes, once fixing is open.
+    use: Literal["investigation", "repair"]
 
 
 class MissionPositionOut(BaseModel):
@@ -82,6 +93,8 @@ class MissionOut(BaseModel):
     skills: list[MissionSkillOut] = []
     #: The steps for the player's side, only while the exercise runs.
     guide: list[str] = []
+    #: What Blue signs in to the machines with. Never shown to Red.
+    accounts: list[MissionAccountOut] = []
     #: None when the range has no VPN, or there is nothing to connect to yet.
     vpn: MissionVpnOut | None = None
 
@@ -117,6 +130,22 @@ def _guide(runtime: dict[str, Any], side: str) -> list[str]:
     guide = runtime.get("play_guide")
     steps = guide.get(side) if isinstance(guide, dict) else None
     return [str(step) for step in steps] if isinstance(steps, list) else []
+
+
+async def _accounts(
+    db: AsyncSession, drill: Drill, runtime: dict[str, Any]
+) -> list[MissionAccountOut]:
+    shown: list[Literal["investigation", "repair"]] = ["investigation"]
+    round_ = await team_service.active_round(db, drill.id)
+    if (await blue_format(db, drill.id)).fixes and fixing_is_open(
+        drill, round_, now=datetime.now(UTC)
+    ):
+        shown.append("repair")
+    return [
+        MissionAccountOut(user=account[0], password=account[1], use=use)
+        for use in shown
+        if (account := blue_account(runtime, use))
+    ]
 
 
 async def _positions(
@@ -190,6 +219,8 @@ async def _mission(
     if out.side and playing:
         runtime = _runtime(scenario)
         out.guide = _guide(runtime, out.side)
+        if out.side == "blue":
+            out.accounts = await _accounts(db, drill, runtime)
         run_id = provision_run_id(drill)
         if run_id is not None and any(
             isinstance(asset, dict) and asset.get("role") == "vpn_gateway"

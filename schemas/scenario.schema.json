@@ -172,21 +172,21 @@
             "red": {
               "type": "array",
               "minItems": 1,
-              "maxItems": 4,
+              "maxItems": 6,
               "items": {
                 "type": "string",
                 "minLength": 8,
-                "maxLength": 180
+                "maxLength": 260
               }
             },
             "blue": {
               "type": "array",
               "minItems": 1,
-              "maxItems": 4,
+              "maxItems": 6,
               "items": {
                 "type": "string",
                 "minLength": 8,
-                "maxLength": 180
+                "maxLength": 260
               }
             }
           }
@@ -1190,8 +1190,72 @@
           "additionalProperties": false,
           "properties": {
             "report": {
-              "description": "Whether the incident report is on by default. A referee can still switch it on or off per exercise.",
+              "description": "Whether the incident report is on by default. An operator can still switch it on or off per exercise.",
               "type": "boolean"
+            },
+            "accounts": {
+              "description": "What Blue signs in to the machines with. investigation reads logs, from the start. repair makes the fixes and is locked until fixing opens. backup must keep working when the backup is closed to strangers.",
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "investigation": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "user",
+                    "password"
+                  ],
+                  "properties": {
+                    "user": {
+                      "type": "string",
+                      "pattern": "^[a-z][a-z0-9_-]{0,30}$"
+                    },
+                    "password": {
+                      "type": "string",
+                      "minLength": 8,
+                      "maxLength": 128
+                    }
+                  }
+                },
+                "repair": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "user",
+                    "password"
+                  ],
+                  "properties": {
+                    "user": {
+                      "type": "string",
+                      "pattern": "^[a-z][a-z0-9_-]{0,30}$"
+                    },
+                    "password": {
+                      "type": "string",
+                      "minLength": 8,
+                      "maxLength": 128
+                    }
+                  }
+                },
+                "backup": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "user",
+                    "password"
+                  ],
+                  "properties": {
+                    "user": {
+                      "type": "string",
+                      "pattern": "^[a-z][a-z0-9_-]{0,30}$"
+                    },
+                    "password": {
+                      "type": "string",
+                      "minLength": 8,
+                      "maxLength": 128
+                    }
+                  }
+                }
+              }
             },
             "time_tolerance_seconds": {
               "description": "How far a time answer may be from the logged event, each way, in seconds.",
@@ -1300,6 +1364,11 @@
                     "properties": {
                       "kind": { "type": "string", "enum": ["http_ok", "domain_signin", "file_readable", "backup_pull"] },
                       "target": { "type": "string", "pattern": "^[a-z][a-z0-9_]{1,62}$" },
+                      "address": {
+                        "description": "http_ok: the machine's own address to open the site at, since its name may not resolve there.",
+                        "type": "string",
+                        "pattern": "^[0-9.]{7,15}$"
+                      },
                       "url": { "type": "string", "minLength": 1, "maxLength": 300 },
                       "account": { "type": "string", "minLength": 1, "maxLength": 128 },
                       "secret": { "type": "string", "minLength": 1, "maxLength": 128 },

@@ -4178,6 +4178,18 @@ export interface components {
             /** Ttl Remaining S */
             ttl_remaining_s: number;
         };
+        /** MissionAccountOut */
+        MissionAccountOut: {
+            /** Password */
+            password: string;
+            /**
+             * Use
+             * @enum {string}
+             */
+            use: "investigation" | "repair";
+            /** User */
+            user: string;
+        };
         /** MissionListOut */
         MissionListOut: {
             /** Ended */
@@ -4187,6 +4199,11 @@ export interface components {
         };
         /** MissionOut */
         MissionOut: {
+            /**
+             * Accounts
+             * @default []
+             */
+            accounts: components["schemas"]["MissionAccountOut"][];
             clock?: components["schemas"]["ExerciseClockOut"] | null;
             /** Duration Limit Minutes */
             duration_limit_minutes?: number | null;
