@@ -11,7 +11,16 @@
     "T1118": { "job": "PD-WRL-007", "text": "Identify vulnerabilities" },
     "S0532": { "job": "PD-WRL-007", "text": "Skill in analyzing software configurations" },
     "S0544": { "job": "PD-WRL-007", "text": "Skill in recognizing vulnerabilities" },
-    "S0656": { "job": "PD-WRL-007", "text": "Skill in assessing application vulnerabilities" }
+    "S0656": { "job": "PD-WRL-007", "text": "Skill in assessing application vulnerabilities" },
+    "T1347": { "job": "PD-WRL-001", "text": "Detect cybersecurity attacks and intrusions" },
+    "S0838": { "job": "PD-WRL-001", "text": "Skill in identifying anomalous activities" },
+    "T1489": { "job": "PD-WRL-003", "text": "Correlate incident data" },
+    "S0859": { "job": "PD-WRL-001", "text": "Skill in performing event correlation" },
+    "S0866": { "job": "PD-WRL-003", "text": "Skill in performing log file analysis" },
+    "T1315": { "job": "PD-WRL-003", "text": "Track cyber defense incidents from initial detection through final resolution" },
+    "S0863": { "job": "PD-WRL-001", "text": "Skill in performing incident analysis" },
+    "T1391": { "job": "PD-WRL-001", "text": "Reconstruct malicious attacks" },
+    "S0885": { "job": "PD-WRL-001", "text": "Skill in performing system activity analysis" }
   },
   "positions": [
     {
@@ -27,7 +36,7 @@
     {
       "id": "log_analyst", "side": "blue", "name": "Log analyst",
       "about": "Reads the logs and finds out what the attacker did.",
-      "skills": []
+      "skills": ["S0866", "S0859", "S0863", "S0838", "S0885"]
     },
     {
       "id": "responder", "side": "blue", "name": "Responder",

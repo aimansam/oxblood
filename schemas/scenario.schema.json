@@ -1184,6 +1184,66 @@
             }
           }
         },
+        "blue": {
+          "description": "Blue-side scored investigation. The server reads answers from logs; players never receive them. Optional and separate from blue-side flags.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "time_tolerance_seconds": {
+              "description": "How far a time answer may be from the logged event, each way, in seconds.",
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 3600
+            },
+            "decay": {
+              "description": "Point decay after the event: full until full_seconds, falling to half by half_seconds, half after.",
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["full_seconds", "half_seconds"],
+              "properties": {
+                "full_seconds": { "type": "integer", "minimum": 0 },
+                "half_seconds": { "type": "integer", "minimum": 1 }
+              }
+            },
+            "questions": {
+              "description": "Investigation questions scored against the logs. Each reads one event from one log source.",
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["id", "prompt", "observe", "points"],
+                "properties": {
+                  "id": { "type": "string", "pattern": "^[a-z][a-z0-9_-]{1,62}$" },
+                  "prompt": { "type": "string", "minLength": 5, "maxLength": 500 },
+                  "observe": {
+                    "description": "Where and what the server reads. field time makes this a time question; source_ip or account make it a value question.",
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["source", "event", "field"],
+                    "properties": {
+                      "source": { "type": "string", "enum": ["dc01_security_log", "dmz_web_log", "backup_rsync_log"] },
+                      "event": { "type": "string", "enum": ["first_internal_logon", "first_second_account_logon", "first_handover_download", "first_transfer"] },
+                      "field": { "type": "string", "enum": ["source_ip", "account", "time"] }
+                    }
+                  },
+                  "accept": {
+                    "description": "Extra accepted spellings for a value answer (the observed value is always accepted).",
+                    "type": "array",
+                    "uniqueItems": true,
+                    "items": { "type": "string", "minLength": 1, "maxLength": 200 }
+                  },
+                  "points": { "type": "integer", "minimum": 1, "maximum": 1000 },
+                  "position": { "type": "string", "pattern": "^[a-z][a-z0-9_]{1,62}$" },
+                  "nice": {
+                    "type": "array",
+                    "uniqueItems": true,
+                    "items": { "type": "string", "pattern": "^[TS][0-9]{4}$" }
+                  }
+                }
+              }
+            }
+          }
+        },
         "validation": {
           "description": "Human-facing checks that prove the scenario is ready enough for play. These are lightweight platform checks first; deeper in-guest probes can reuse the same shape later.",
           "type": "object",

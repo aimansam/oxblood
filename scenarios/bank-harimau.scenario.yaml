@@ -402,27 +402,50 @@ spec:
     objective: Reach the file server and backup server.
     decay_window_seconds: 3600
     base_points: 100
-  - id: blue-initial-source
-    side: blue
-    value: FLAG{source_10.30.40.40}
-    planted_on_role: dc01
-    objective: Identify the attacker's source IP from internal logs.
-    decay_window_seconds: 3600
-    base_points: 100
-  - id: blue-pivot-traced
-    side: blue
-    value: FLAG{pivot_ws01_winrm}
-    planted_on_role: dc01
-    objective: Trace the pivot from the DMZ to the normal workstation.
-    decay_window_seconds: 3600
-    base_points: 100
-  - id: blue-backup-protected
-    side: blue
-    value: FLAG{backup_contained}
-    planted_on_role: dc01
-    objective: Confirm the backup path and contain the access.
-    decay_window_seconds: 3600
-    base_points: 100
+  blue:
+    time_tolerance_seconds: 60
+    decay:
+      full_seconds: 600
+      half_seconds: 2400
+    questions:
+    - id: q1-entry-host
+      prompt: From which machine did the attacker enter the internal network?
+      observe: {source: dc01_security_log, event: first_internal_logon, field: source_ip}
+      accept: ['10.30.40.40', 'dmz01', 'dmz']
+      points: 20
+      position: log_analyst
+      nice: [T1347, S0838]
+    - id: q2-first-account
+      prompt: Which domain account did the attacker use first?
+      observe: {source: dc01_security_log, event: first_internal_logon, field: account}
+      accept: ['svc_app', 'oxblood\svc_app']
+      points: 20
+      position: log_analyst
+      nice: [T1489, S0859]
+    - id: q3-doc-download
+      prompt: When was the document holding that account's password first downloaded?
+      observe: {source: dmz_web_log, event: first_handover_download, field: time}
+      points: 40
+      position: log_analyst
+      nice: [T1489, S0866]
+    - id: q4-dc-signin
+      prompt: When did the attacker first sign in to the domain controller with it?
+      observe: {source: dc01_security_log, event: first_internal_logon, field: time}
+      points: 40
+      position: log_analyst
+      nice: [T1315, S0863]
+    - id: q5-second-account
+      prompt: When did the attacker first use a second account on the domain controller?
+      observe: {source: dc01_security_log, event: first_second_account_logon, field: time}
+      points: 40
+      position: log_analyst
+      nice: [T1391, S0885]
+    - id: q6-backup-copy
+      prompt: When was the first file copied from the backup server?
+      observe: {source: backup_rsync_log, event: first_transfer, field: time}
+      points: 40
+      position: log_analyst
+      nice: [T1315, S0866]
   telemetry:
     sinks:
     - type: stdout

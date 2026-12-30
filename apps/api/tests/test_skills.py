@@ -275,7 +275,9 @@ def test_a_record_names_the_job_and_the_proof(cup):
         18,
         True,
     )
-    assert [job["measured"] for job in blue] == [False, False]
+    # Blue framework data now exists (the question skills), so the blue jobs are
+    # measurable even though Ben showed nothing blue in this red-only submission.
+    assert [job["measured"] for job in blue] == [True, True]
     proof = red["statements"][0]["proofs"][0]
     assert (proof["exercise"], proof["step"], proof["round"]) == ("Cup", "red-web", 1)
     assert record["version"] == "2.2.0" and record["exercises"] == 1
