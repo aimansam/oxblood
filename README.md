@@ -131,6 +131,7 @@ After an API change, regenerate the typed client with `python3 tools/export_open
 | [Wi-Fi AP + OpenVPN](docs/wifi-ap.md) | Host AP setup/revert commands, interface checks, and CGNAT-friendly access |
 | [Running a team competition](docs/competition.md) | Teams, rounds and scoring |
 | [Template attack chain](docs/template-attack-chain.md) | The Bank Harimau attack path |
+| [Hospital: known issues](docs/hospital-issues.md) | Why the hospital scenario is paused, and what to fix before it returns |
 | [Enterprise file breach standard](docs/file-breach-enterprise-standard.md) | What the investigation scenario must provide |
 | [Ledger leak scenario](docs/scenario-ledger-leak.md) | A planned scenario: supplier portal leaks a ledger database |
 | [Database](docs/database.md) | Entity relationship diagrams of the 27 tables |

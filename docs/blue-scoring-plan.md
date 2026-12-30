@@ -176,7 +176,7 @@ this plan.
 | 5. Fixes and services | Opening time, **Check my fix**, service check, referee controls, the skills of the fixes | Each fix passes, and fails again when undone |
 | 6. Report and review | The on/off switch, the report form and its skills, referee marking, the timeline shown after the last round | A marked report reaches the scoreboard and the exercise report |
 | 7. Trial with people | One Red and one Blue team of students, two rounds with a swap, then a short questionnaire | Both sides can reach at least half their points, and the students can say why they got them |
-| 8. Hospital | The same with its own questions | As step 7 |
+| 8. Hospital (paused, see [known issues](hospital-issues.md)) | The same with its own questions | As step 7 |
 
 **Saved machines:** step 3 changes the machines, so the bank's version goes up and its seven saved machines are
 built again. That happens once if steps 3 to 5 share a release. Hospital's stay until step 8.
