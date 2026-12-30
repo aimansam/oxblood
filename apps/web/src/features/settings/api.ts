@@ -81,7 +81,7 @@ export const useHealth = () =>
     refetchInterval: 30_000,
   });
 
-const ROLES: Record<string, string> = { admin: 'Admin', leader: 'Leader', red: 'Red player', blue: 'Blue player' };
+const ROLES: Record<string, string> = { admin: 'Admin', leader: 'Operator', red: 'Red player', blue: 'Blue player' };
 export const ROLE_OPTIONS = Object.entries(ROLES);
 export const roleLabel = (role: string) => ROLES[role] ?? role;
 

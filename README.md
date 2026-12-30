@@ -129,7 +129,7 @@ After an API change, regenerate the typed client with `python3 tools/export_open
 | [PVE setup and templates](docs/pve-setup-plan.md) | Guided setup, web install/uninstall, template baking, snapshot baselines, cleanup |
 | [Debian control VM](docs/control-vm.md) | Provision the in-PVE portal VM (`control setup/status/down`) |
 | [Wi-Fi AP + OpenVPN](docs/wifi-ap.md) | Host AP setup/revert commands, interface checks, and CGNAT-friendly access |
-| [Running a team competition](docs/competition.md) | Teams, rounds, scoring and referees |
+| [Running a team competition](docs/competition.md) | Teams, rounds and scoring |
 | [Template attack chain](docs/template-attack-chain.md) | The Bank Harimau attack path |
 | [Enterprise file breach standard](docs/file-breach-enterprise-standard.md) | What the investigation scenario must provide |
 | [Ledger leak scenario](docs/scenario-ledger-leak.md) | A planned scenario: supplier portal leaks a ledger database |

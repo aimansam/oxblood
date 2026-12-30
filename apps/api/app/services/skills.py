@@ -387,7 +387,7 @@ async def set_workers(
             raise SkillError(403, "Only the player who sent this flag can say who worked on it.")
         round_ = await db.get(DrillRound, round_id)
         if round_ is None or round_.status != "active":
-            raise SkillError(409, "The round is over. Ask the referee to change this.")
+            raise SkillError(409, "The round is over. Ask the operator to change this.")
     if not rows:
         raise SkillError(404, "Capture not found.")
     chosen = set(user_ids)

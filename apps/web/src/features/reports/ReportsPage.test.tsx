@@ -92,7 +92,7 @@ it('shows a competition: result, teams, players, flags and who did what', async 
   expect(screen.getByText('50 min')).toBeInTheDocument();
   expect(screen.getByText('2 h 00 min planned, paused for 40 min')).toBeInTheDocument();
   expect(screen.getByText('1 of 2')).toBeInTheDocument();
-  expect(screen.getByText('1 referee change')).toBeInTheDocument();
+  expect(screen.getByText('1 operator change')).toBeInTheDocument();
   expect(section('Result').getAllByRole('row', { name: /Alpha/ })[1]).toHaveTextContent('Alpha85711614%12 min');
   expect(section('Players').getByRole('row', { name: /ana/ })).toHaveTextContent('anaAlpha8511614%');
   expect(section('Flags').getByRole('row', { name: /red-user/ })).toHaveTextContent('ana, Alpha round 1, after 12 min, first');

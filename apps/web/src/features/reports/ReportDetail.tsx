@@ -186,7 +186,7 @@ function Summary({ report: { drill, result, flags, rounds, players: everyone, re
     { label: 'Time played', value: durationText(drill.duration_s), more: [drill.planned_minutes && `${durationText(drill.planned_minutes * 60)} planned`, drill.paused_s ? `paused for ${durationText(drill.paused_s)}` : ''] },
     { label: 'Players', value: everyone.length, more: [`${everyone.filter((p) => p.points > 0).length} scored`] },
     { label: 'Flags captured', value: `${captured} of ${flags.length}`, more: [] },
-    ...(rounds.length ? [{ label: 'Rounds', value: played === rounds.length ? played : `${played} of ${rounds.length}`, more: [changes ? count(changes, 'referee change') : ''] }] : []),
+    ...(rounds.length ? [{ label: 'Rounds', value: played === rounds.length ? played : `${played} of ${rounds.length}`, more: [changes ? count(changes, 'operator change') : ''] }] : []),
   ];
   return (
     <div className="panel space-y-4 rounded-lg p-5">

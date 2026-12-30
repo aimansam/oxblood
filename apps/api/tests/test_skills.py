@@ -232,7 +232,7 @@ def test_only_the_submitter_changes_it_and_only_while_the_round_runs(cup):
     assert worked(cup, ("ben", "red"), {**ask, "flag_id": 999}, BEN).status_code == 403
     second_round()
     refused = worked(cup, ("ben", "red"), ask, ANA)
-    assert refused.status_code == 409 and "referee" in refused.json()["detail"]
+    assert refused.status_code == 409 and "operator" in refused.json()["detail"]
     end()
     assert worked(cup, BOSS, ask, ANA).status_code == 200
     assert worked(cup, BOSS, {**ask, "round_id": 2}, ANA).status_code == 404

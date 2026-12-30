@@ -10,7 +10,7 @@ export function describeMission(m: Mission): { label: string; tone: Tone; detail
     case 'preparing':
       return { label: 'Getting ready', tone: 'warning', detail: 'The machines are being prepared. This page changes by itself when it starts.' };
     case 'ready':
-      return { label: 'Ready', tone: 'info', detail: 'The machines are ready. Your referee starts the exercise.' };
+      return { label: 'Ready', tone: 'info', detail: 'The machines are ready. The operator starts the exercise.' };
     case 'live':
       return { label: 'Live', tone: 'success', detail: waitingForRound(m) ?? `The exercise is running. ${m.vpn ? 'Connect with your VPN file, then open the map.' : 'Open the map to play.'}` };
     case 'paused':

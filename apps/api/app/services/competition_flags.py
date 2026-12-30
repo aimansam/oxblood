@@ -84,7 +84,7 @@ async def team_context(db: AsyncSession, drill_id: int, user_id: int) -> TeamCon
         return None
     current = await team_service.active_round(db, drill_id)
     if current is None:
-        raise CompetitionError(409, "No round is running. Wait for the referee to start one.")
+        raise CompetitionError(409, "No round is running. Wait for the operator to start one.")
     side = team_service.side_for_team(current, team_id)
     if side is None:
         raise CompetitionError(409, "Your team is not part of the running round.")

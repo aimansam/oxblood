@@ -57,7 +57,7 @@ export function Inspector({
           ))}
         </dl>
         {(liveNode?.error || state === 'failed') && (
-          <p className="mt-2 break-words text-danger">{operator ? `What went wrong: ${liveNode?.error || 'the cause was not recorded'}` : 'This machine has a problem. Tell your referee.'}</p>
+          <p className="mt-2 break-words text-danger">{operator ? `What went wrong: ${liveNode?.error || 'the cause was not recorded'}` : 'This machine has a problem. Tell the operator.'}</p>
         )}
         {liveNode?.id && liveNode.console_available ? (
           <Button className="mt-3 w-full" size="sm" onClick={() => void openAssetConsole(drillId, liveNode.id as number)}>

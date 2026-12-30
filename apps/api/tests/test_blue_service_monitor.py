@@ -215,6 +215,8 @@ def test_a_referee_can_undo_a_service_loss(maker):
             loss = (await db.execute(
                 select(DrillScoreEvent).where(DrillScoreEvent.drill_id == drill.id, DrillScoreEvent.kind == "service")
             )).scalar_one()
+            [listed] = [e for e in await svc.list_score_events(db, drill.id) if e["id"] == loss.id]
+            assert listed["can_undo"]
             await svc.undo_score_event(db, drill.id, loss.id, actor="ref1")
             assert (await _service_total(db, drill.id)).scalar_one() == -5  # the loss itself stands
             # ...but the undo row cancels it, so the team's net is zero.

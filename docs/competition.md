@@ -15,7 +15,7 @@ team attacks once and defends once; points from all rounds are added up.
 2. **Add players while the range builds.** The Provision step shows how many machines are running and, below it,
    the same *Add players* tools as the **Players** page, which also shows how many seats are filled and
    what Start still needs. There are no invitation links: players are created for you.
-   - **Paste names** (admins and leaders): one name per line. Put a team after a comma to place people,
+   - **Paste names** (admins and operators): one name per line. Put a team after a comma to place people,
      like `Ana Smith, Bravo` (a tab works too, so a spreadsheet column pastes cleanly); lines without a team
      go to the team picked above the box. Each person gets an account with a generated password and is
      enrolled at once. A mistyped team is named before anything is created, and a list longer than the
@@ -24,7 +24,7 @@ team attacks once and defends once; points from all rounds are added up.
      reload, and it reminds you about unsaved ones when you open another exercise. Hand each player their username and password. **The
      first time they sign in they must choose their own password** (at least 10 characters, not their
      username); until they do, nothing else in the app is available to them.
-   - **Test players** (admins and leaders): one Red and one Blue test account for a dry run; each click adds another pair. In
+   - **Test players** (admins and operators): one Red and one Blue test account for a dry run; each click adds another pair. In
      a team exercise they join the smallest attacking team and a team it plays.
    Existing accounts can still be added from the team cards.
    On a plain Red against Blue exercise, **Create teams** on the Players page makes the teams and plans both
@@ -42,21 +42,21 @@ team attacks once and defends once; points from all rounds are added up.
   the team plays, with the usual time decay. The first team to capture a flag in a round gets a
   25% bonus. More than 10 attempts a minute are refused.
 - A pause stops the round clock too: flags lose no points while the exercise is paused.
-- Referees use **Scoreboard and referee** to add or remove points (1 to 10,000 at a time). A written reason
-  is mandatory and every change stays in the ledger with the referee's name and time. **Undo** cancels a
-  referee's change with an opposite entry, in the round it was counted in; both stay in the ledger. Points
+- Operators use **Scoreboard and points** to add or remove points (1 to 10,000 at a time). A written reason
+  is mandatory and every change stays in the ledger with the operator's name and time. **Undo** cancels a
+  operator's change with an opposite entry, in the round it was counted in; both stay in the ledger. Points
   given while no round is running are in the total and in the *Other* column.
 - After a round's **freeze time** (or **Freeze now**), players see the scoreboard as it was at that moment.
-  Referees always see live points. Finishing the round reveals everything, and so does the end of the
+  Operators always see live points. Finishing the round reveals everything, and so does the end of the
   exercise, which finishes the running round.
 - **Scoreboard** in the menu shows the standings *as the players see them*, so during a freeze it shows the frozen
-  points to referees too. **Show live points** reveals the real ones until the next freeze. Use it on your own
+  points to operators too. **Show live points** reveals the real ones until the next freeze. Use it on your own
   screen only. **Big screen** opens the same standings in large type for a projector and never shows points
-  that are frozen. The Competition page always shows referees the live points.
+  that are frozen. The Competition page always shows operators the live points.
 - Ties are broken by whichever team reached its score first. Teams without points share a place.
 - Starting and finishing a round is recorded in the exercise's timeline.
 - Once the exercise is stopped, **Reports** has the result, what each team and player did, who captured which flag and
-  when, and the referee's changes that were not undone. Times are playing time, without the pauses. While the exercise
+  when, and the operator's changes that were not undone. Times are playing time, without the pauses. While the exercise
   runs, its report shows no points.
 
 ## One range per match
@@ -65,7 +65,7 @@ By default every team shares one range. With 4 or 6 teams the Players page offer
 pairs them (Alpha with Charlie, Bravo with Delta, ...) and each pair gets its own copy of the range:
 VLANs shifted by 20 per copy, VM names prefixed `M2-`, `M3-`, and its own snapshot baselines. Preparing
 builds the copies one after another, stopping the drill stops all of them, and **Reset range** resets all
-of them. A player's machine list and console follow their team's copy; referees can open any copy.
+of them. A player's machine list and console follow their team's copy; operators can open any copy.
 
 Memory scales with the number of matches. Preparing first checks the scenario's RAM times the match
 count against what the node has free and refuses with the numbers before anything is built (it does
@@ -97,7 +97,7 @@ password stops working. Test players keep the password you were shown, since the
 A wrong current password answers 400
 (not 401, which the app reads as an expired session).
 
-A player who forgot their password gets another one from an admin or a leader: **New password** next to their
+A player who forgot their password gets another one from an admin or an operator: **New password** next to their
 name on the Players page. It works the same way: shown once, and changed at the next sign-in.
 
 ## Accounts are deleted after cleanup
@@ -117,7 +117,7 @@ exercise is stopped or cancelled and its range is cleaned up, they are **deleted
 - Whoever is still signed in with a deleted account is signed out at once.
 
 ## Captains
-Each team has one captain: the first player added is elected automatically, and a referee can change
+Each team has one captain: the first player added is elected automatically, and an operator can change
 it on the Players page ("Make captain"). When the captain leaves the team, the next member takes over;
 an empty team has none. While a team plays **Blue**, only its captain can submit answers; the others
 see who the captain is. **Red** submissions are open to every member (the per-minute limit still
@@ -132,12 +132,12 @@ and never change points. Players see theirs on the mission page.
 
 **Who worked on this?** After a correct team flag the submitter is asked who worked on it. The ticks are a suggestion
 (for Red the submitter, and whoever's position leads that step) and count once saved. Skipped, only the
-submitter is credited, or for Blue only the team. The submitter can change it until the round ends, a referee at any
+submitter is credited, or for Blue only the team. The submitter can change it until the round ends, an operator at any
 time in the exercise's report. Without teams nobody is asked, and the submitter is credited.
 
 **Skills.** Flags carry the tasks and skills they train, from the NICE Framework by NIST. Each skill is *shown by
 you*, *shown by your team* or, once the exercise is over, *not yet*. Players find theirs under **My skills**,
-referees under *Skills* on the Players page and in the report, which also names the skills nobody showed and
+operators under *Skills* on the Players page and in the report, which also names the skills nobody showed and
 the position to try next, with a CSV file. Skills are never named before the step is done, because that would give
 it away. Blue's flags carry none yet, so Blue's two jobs say "not measured yet".
 
@@ -168,7 +168,7 @@ without baselines cannot be reset in place; the reset refuses and names the mach
   to report the address the scenario gives that machine, and fails naming the machine otherwise. The
   OPNsense router has no agent and is skipped. It does not test that services answer; do that from
   the Blue workstation before the first round.
-- **Blue-team detection points** are awarded by a referee ("Detection" in the referee form); nothing
+- **Blue-team detection points** are awarded by an operator ("Detection" in the points form); nothing
   scores blue automatically from alerts.
 - **Windows flag files in older baselines:** baselines built before 2026-12-26 may lack
   `C:\oxblood\flags`. Starting a round writes the files; an exercise without rounds needs the baselines

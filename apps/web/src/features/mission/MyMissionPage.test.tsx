@@ -150,7 +150,7 @@ it('describes every state in its own words', () => {
   expect(says({ state: 'scheduled' })).toMatch(/^Scheduled: You are in this exercise/);
   expect(says({ state: 'scheduled', scheduled_start_at: '2027-01-05T09:00:00Z' })).toMatch(/Planned for .*2027/);
   expect(says({ state: 'preparing' })).toMatch(/^Getting ready: The machines are being prepared/);
-  expect(says({ state: 'ready' })).toMatch(/^Ready: .*referee starts/);
+  expect(says({ state: 'ready' })).toMatch(/^Ready: .*operator starts/);
   expect(says({ state: 'paused' })).toMatch(/^Paused: The exercise is paused/);
   expect(says({ team_play: true, side: null, next_round: { name: 'Round 2', side: 'blue' } })).toBe('Live: Waiting for Round 2. Your team plays Blue.');
   expect(says({})).toMatch(/Connect with your VPN file/);

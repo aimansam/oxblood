@@ -70,7 +70,7 @@ test('a referee runs a two-team round and the scoreboard follows', async ({ page
   expect(again.points_earned).toBe(0);
 
   // --- referee: penalty needs a reason, then shows in the ledger and the totals
-  await page.getByRole('tab', { name: 'Scoreboard and referee' }).click();
+  await page.getByRole('tab', { name: 'Scoreboard and points' }).click();
   await expect(page.getByText('Top players')).toBeVisible(); // the scoreboard has loaded
   await expect(page.getByText(`1. ${reds.sub}`)).toBeHidden(); // players are listed there, collapsed
   await expect(page.getByText(`Flag · ${reds.sub}`)).toBeVisible(); // the ledger says who captured it

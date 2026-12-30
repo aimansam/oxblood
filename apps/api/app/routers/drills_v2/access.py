@@ -35,7 +35,7 @@ log = logging.getLogger("app.routers.drills_v2")
 
 
 # Without it the profile names no server, so a player's computer has nothing to connect to.
-NO_VPN_ADDRESS = "The VPN address is not set on this server yet. Tell your referee."
+NO_VPN_ADDRESS = "The VPN address is not set on this server yet. Tell the operator."
 
 _RED_ROLE_HINTS = ("red", "attacker", "kali", "operator")
 _BLUE_ROLE_HINTS = ("blue", "analyst", "soc", "siem", "log", "defender")

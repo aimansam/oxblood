@@ -83,7 +83,7 @@ it('asks nothing in free play, for flags without skills, and for an older server
 });
 
 it('says why the names could not be saved and keeps them', async () => {
-  show(<FlagPanel drillId={4} />, { [SUBMIT]: right({ skills: ['Skill'], ask: ask(1) }), [WORKERS]: [409, { detail: 'The round is over. Ask the referee to change this.' }] });
+  show(<FlagPanel drillId={4} />, { [SUBMIT]: right({ skills: ['Skill'], ask: ask(1) }), [WORKERS]: [409, { detail: 'The round is over. Ask the operator to change this.' }] });
   send('FLAG{x}');
   fireEvent.click(await screen.findByRole('checkbox', { name: 'ben' }));
   fireEvent.click(screen.getByRole('button', { name: 'Save' }));

@@ -28,7 +28,7 @@ export function RefereeStrip({
   const bad = (s?: string) => s === 'failed' || s === 'partial';
 
   return (
-    <div role="region" aria-label="Referee status" className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-card p-3">
+    <div role="region" aria-label="Match status" className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-card p-3">
       <span className={chip}>
         {active ? (
           <>

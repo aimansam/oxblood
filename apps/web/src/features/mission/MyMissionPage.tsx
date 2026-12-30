@@ -51,7 +51,7 @@ const Page = ({ children }: { children: React.ReactNode }) => <div className="mx
 const NoMission = () => (
   <>
     <h1 className="text-2xl font-extrabold tracking-tight">My mission</h1>
-    <EmptyState title="No mission yet" hint="Your referee adds you to an exercise. It appears here by itself." />
+    <EmptyState title="No mission yet" hint="An operator adds you to an exercise. It appears here by itself." />
   </>
 );
 

@@ -688,7 +688,7 @@ async def post_score_event(
     if body.kind not in svc.MANUAL_KINDS:
         raise HTTPException(
             status_code=422,
-            detail=f"Referees can record: {', '.join(sorted(svc.MANUAL_KINDS))}.",
+            detail=f"Operators can record: {', '.join(sorted(svc.MANUAL_KINDS))}.",
         )
     if body.points == 0:
         raise HTTPException(status_code=422, detail="Points cannot be zero.")

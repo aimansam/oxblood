@@ -96,7 +96,7 @@ function Detail({ drill, onClose }: { drill: Drill; onClose: () => void }) {
             </Button>
             {drill.status !== 'cancelled' && (
               <Button variant="outline" className="basis-full" asChild>
-                <Link to={`/competition?drill=${drill.id}`}>Competition: rounds and referee</Link>
+                <Link to={`/competition?drill=${drill.id}`}>Competition: rounds and points</Link>
               </Button>
             )}
           </div>

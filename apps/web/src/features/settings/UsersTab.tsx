@@ -62,7 +62,7 @@ export function UsersTab() {
         <Input className="max-w-xs" placeholder="Find a user or exercise" aria-label="Find a user" value={query} onChange={(e) => setQuery(e.target.value)} />
         <Select aria-label="Show" className="w-auto" value={group} onChange={(e) => setGroup(e.target.value as Group)}>
           <option value="all">Everyone</option>
-          <option value="staff">Admins and leaders</option>
+          <option value="staff">Admins and operators</option>
           <option value="players">Players</option>
           <option value="temporary">Made for one exercise</option>
         </Select>

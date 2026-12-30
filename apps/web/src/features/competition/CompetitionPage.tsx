@@ -23,7 +23,7 @@ const likely = (list: Drill[]) => list.find((d) => team(d) && live(d)) ?? list.f
 export function CompetitionPage() {
   return (
     <>
-      <PageHeader title="Competition" description="Run the rounds of a team competition, and give or take points as its referee." />
+      <PageHeader title="Competition" description="Run the rounds of a team competition, and give or take points by hand." />
       <Exercises />
     </>
   );
@@ -88,7 +88,7 @@ function Console({ drill, tab, onTab }: { drill: Drill; tab: string; onTab: (tab
     <Tabs value={tab} onValueChange={onTab}>
       <TabsList className="mb-6">
         <TabsTrigger value="rounds">Rounds</TabsTrigger>
-        <TabsTrigger value="referee">Scoreboard and referee</TabsTrigger>
+        <TabsTrigger value="referee">Scoreboard and points</TabsTrigger>
         <TabsTrigger value="reports">Reports</TabsTrigger>
       </TabsList>
       <TabsContent value="rounds">
