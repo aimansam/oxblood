@@ -22,6 +22,7 @@ from app.db.models_drill import (
     DrillFlag,
     DrillObjective,
     DrillParticipant,
+    DrillQuestion,
     DrillRound,
     DrillScoreEvent,
     DrillSkillCredit,
@@ -106,6 +107,79 @@ async def record_capture(
                 {
                     "drill_id": flag.drill_id,
                     "flag_id": flag.id,
+                    "round_id": round_id,
+                    "team_id": team_id,
+                    "user_id": uid,
+                    "worked": uid in worked,
+                }
+                for uid in members
+            ]
+        )
+        .on_conflict_do_nothing()
+    )
+    return out
+
+
+async def record_question(
+    db: AsyncSession,
+    question: DrillQuestion,
+    *,
+    user_id: int,
+    side: str | None = None,
+    team_id: int | None = None,
+    round_id: int | None = None,
+) -> dict[str, Any] | None:
+    """Write who has a right answer to show, the way :func:`record_capture` does for a flag.
+
+    The proof is a question the team answered rather than a flag they took; the credit rows carry
+    ``question_id`` instead of ``flag_id``. The caller commits.
+    """
+    if not nice().known(question.nice):
+        return None
+    out: dict[str, Any] = {"skills": nice().labels(question.nice)}
+    members, worked = [user_id], {user_id}
+    if team_id is not None:
+        team = await db.get(DrillTeam, team_id)
+        if team is None:
+            return None
+        members = await _active_member_ids(db, team)
+        # Blue's captain often just passes the answer on, so nobody is ticked until somebody says so.
+        worked = {user_id} if side == "red" else set()
+        if len(members) > 1:
+            captain = await team_captain(db, team)
+            rows = await db.execute(
+                select(DrillParticipant.user_id, DrillParticipant.positions, User.sub)
+                .join(User, User.id == DrillParticipant.user_id)
+                .where(
+                    DrillParticipant.drill_id == question.drill_id,
+                    DrillParticipant.user_id.in_(members),
+                )
+                .order_by(User.sub)
+            )
+            out["ask"] = {
+                "question_id": question.id,
+                "round_id": round_id,
+                "team_id": team_id,
+                "members": [
+                    {
+                        "user_id": uid,
+                        "name": name,
+                        "ticked": uid in worked
+                        or any(
+                            p.id == question.position
+                            for p in position_service.held(stored, captain=uid == captain)
+                        ),
+                    }
+                    for uid, stored, name in rows
+                ],
+            }
+    await db.execute(
+        insert(DrillSkillCredit)
+        .values(
+            [
+                {
+                    "drill_id": question.drill_id,
+                    "question_id": question.id,
                     "round_id": round_id,
                     "team_id": team_id,
                     "user_id": uid,

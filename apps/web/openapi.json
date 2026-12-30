@@ -4403,6 +4403,80 @@
         "title": "QualityTeamOut",
         "type": "object"
       },
+      "QuestionAnswerCreate": {
+        "properties": {
+          "answer": {
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Answer",
+            "type": "string"
+          }
+        },
+        "required": [
+          "answer"
+        ],
+        "title": "QuestionAnswerCreate",
+        "type": "object"
+      },
+      "QuestionOut": {
+        "properties": {
+          "answered": {
+            "title": "Answered",
+            "type": "boolean"
+          },
+          "correct": {
+            "title": "Correct",
+            "type": "boolean"
+          },
+          "field": {
+            "title": "Field",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "points": {
+            "title": "Points",
+            "type": "integer"
+          },
+          "prompt": {
+            "title": "Prompt",
+            "type": "string"
+          },
+          "tries_left": {
+            "title": "Tries Left",
+            "type": "integer"
+          },
+          "your_answer": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Your Answer"
+          }
+        },
+        "required": [
+          "id",
+          "key",
+          "prompt",
+          "field",
+          "points",
+          "tries_left",
+          "answered",
+          "correct"
+        ],
+        "title": "QuestionOut",
+        "type": "object"
+      },
       "RangeCheckOut": {
         "additionalProperties": true,
         "properties": {
@@ -13474,6 +13548,145 @@
         "summary": "Get Quality Report",
         "tags": [
           "Drills v2"
+        ]
+      }
+    },
+    "/api/v2/drills/{drill_id}/questions": {
+      "get": {
+        "description": "The drill's Blue questions with this team's tries left and whether they are answered.\n\nAnswers are never revealed: a correct question shows only the team's own submitted text. A\nplayer who is not Blue in a running round sees an empty list.",
+        "operationId": "list_questions_api_v2_drills__drill_id__questions_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "drill_id",
+            "required": true,
+            "schema": {
+              "title": "Drill Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Oxblood-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Oxblood-Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/QuestionOut"
+                  },
+                  "title": "Response List Questions Api V2 Drills  Drill Id  Questions Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Questions",
+        "tags": [
+          "Submissions & Scoring v2"
+        ]
+      }
+    },
+    "/api/v2/drills/{drill_id}/questions/{question_id}/answer": {
+      "post": {
+        "description": "Submit one try at a Blue investigation question. Scores against what the server saw in the log.",
+        "operationId": "answer_question_api_v2_drills__drill_id__questions__question_id__answer_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "drill_id",
+            "required": true,
+            "schema": {
+              "title": "Drill Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "question_id",
+            "required": true,
+            "schema": {
+              "title": "Question Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Oxblood-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Oxblood-Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuestionAnswerCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Answer Question",
+        "tags": [
+          "Submissions & Scoring v2"
         ]
       }
     },

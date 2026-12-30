@@ -15,9 +15,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.auth import Role, TokenData, current_token, require_role
 from app.db.models import User
-from app.db.models_drill import DrillFlag
+from app.db.models_drill import DrillFlag, DrillQuestion
 from app.db.session import get_session
 from app.routers.drills_v2.access import _is_operator, _player_side, _require_viewer
+from app.services import blue_answers
 from app.services import competition_flags as comp_flags
 from app.services.drill_service import get_drill, record_drill_event
 from app.services.exercise_clock import require_live
@@ -290,6 +291,116 @@ async def post_submission(
         return result
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
+
+
+class QuestionAnswerCreate(BaseModel):
+    answer: str = Field(min_length=1, max_length=255)
+
+
+class QuestionOut(BaseModel):
+    id: int
+    key: str
+    prompt: str
+    field: str
+    points: int
+    tries_left: int
+    answered: bool
+    correct: bool
+    #: The team's own submitted text once they answered correctly; never the log's own value.
+    your_answer: str | None = None
+
+
+async def _answering_user(session: AsyncSession, token: TokenData) -> User:
+    """The signed-in account, creating a row for a bare operator token as the flag path does."""
+    user = (await session.execute(select(User).where(User.sub == token.sub))).scalar_one_or_none()
+    if user is None:
+        user = User(sub=token.sub, password_hash="token-provisioned", role="blue")
+        session.add(user)
+        await session.flush()
+    return user
+
+
+@router.post("/drills/{drill_id}/questions/{question_id}/answer")
+async def answer_question(
+    drill_id: int,
+    question_id: int,
+    body: QuestionAnswerCreate,
+    session: AsyncSession = Depends(get_session),
+    token: TokenData = Depends(_any_role),
+):
+    """Submit one try at a Blue investigation question. Scores against what the server saw in the log."""
+    drill = await get_drill(session, drill_id)
+    if drill is None:
+        raise HTTPException(status_code=404, detail="Drill not found")
+    await _require_viewer(session, drill_id, token)
+    await require_live(session, drill)
+    user = await _answering_user(session, token)
+    side = await _player_side(session, drill_id, token)
+    try:
+        ctx = await blue_answers.answer_context(
+            session, drill_id, user.id, fallback_side=side
+        )
+        return await blue_answers.submit_answer(
+            session, ctx, question_id=question_id, answer_text=body.answer
+        )
+    except comp_flags.CompetitionError as exc:
+        raise HTTPException(status_code=exc.status, detail=exc.detail) from exc
+
+
+@router.get("/drills/{drill_id}/questions", response_model=list[QuestionOut])
+async def list_questions(
+    drill_id: int,
+    session: AsyncSession = Depends(get_session),
+    token: TokenData = Depends(_any_role),
+):
+    """The drill's Blue questions with this team's tries left and whether they are answered.
+
+    Answers are never revealed: a correct question shows only the team's own submitted text. A
+    player who is not Blue in a running round sees an empty list.
+    """
+    drill = await get_drill(session, drill_id)
+    if drill is None:
+        raise HTTPException(status_code=404, detail="Drill not found")
+    await _require_viewer(session, drill_id, token)
+    questions = list(
+        (
+            await session.execute(
+                select(DrillQuestion)
+                .where(DrillQuestion.drill_id == drill_id)
+                .order_by(DrillQuestion.sort_order, DrillQuestion.id)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    if not questions:
+        return []
+    user = await _answering_user(session, token)
+    side = await _player_side(session, drill_id, token)
+    try:
+        ctx = await blue_answers.answer_context(session, drill_id, user.id, fallback_side=side)
+    except comp_flags.CompetitionError:
+        return []
+    if ctx.side != "blue":
+        return []
+    out: list[QuestionOut] = []
+    for question in questions:
+        tries = await blue_answers._attempts(session, ctx, question.id)
+        correct = next((a for a in tries if a.is_correct), None)
+        out.append(
+            QuestionOut(
+                id=question.id,
+                key=question.question_key,
+                prompt=question.prompt,
+                field=question.field,
+                points=question.points,
+                tries_left=max(0, blue_answers.MAX_TRIES - len(tries)),
+                answered=correct is not None,
+                correct=correct is not None,
+                your_answer=correct.answer_text if correct else None,
+            )
+        )
+    return out
 
 
 @router.get("/submissions")

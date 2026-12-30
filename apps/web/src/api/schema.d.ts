@@ -2230,6 +2230,49 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v2/drills/{drill_id}/questions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Questions
+         * @description The drill's Blue questions with this team's tries left and whether they are answered.
+         *
+         *     Answers are never revealed: a correct question shows only the team's own submitted text. A
+         *     player who is not Blue in a running round sees an empty list.
+         */
+        get: operations["list_questions_api_v2_drills__drill_id__questions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/drills/{drill_id}/questions/{question_id}/answer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Answer Question
+         * @description Submit one try at a Blue investigation question. Scores against what the server saw in the log.
+         */
+        post: operations["answer_question_api_v2_drills__drill_id__questions__question_id__answer_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v2/drills/{drill_id}/range-health": {
         parameters: {
             query?: never;
@@ -4623,6 +4666,32 @@ export interface components {
             team_id: number;
             /** Wrong Attempts */
             wrong_attempts: number;
+        };
+        /** QuestionAnswerCreate */
+        QuestionAnswerCreate: {
+            /** Answer */
+            answer: string;
+        };
+        /** QuestionOut */
+        QuestionOut: {
+            /** Answered */
+            answered: boolean;
+            /** Correct */
+            correct: boolean;
+            /** Field */
+            field: string;
+            /** Id */
+            id: number;
+            /** Key */
+            key: string;
+            /** Points */
+            points: number;
+            /** Prompt */
+            prompt: string;
+            /** Tries Left */
+            tries_left: number;
+            /** Your Answer */
+            your_answer?: string | null;
         };
         /** RangeCheckOut */
         RangeCheckOut: {
@@ -9347,6 +9416,77 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["QualityOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_questions_api_v2_drills__drill_id__questions_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Oxblood-Token"?: string | null;
+            };
+            path: {
+                drill_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuestionOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    answer_question_api_v2_drills__drill_id__questions__question_id__answer_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Oxblood-Token"?: string | null;
+            };
+            path: {
+                drill_id: number;
+                question_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QuestionAnswerCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */
