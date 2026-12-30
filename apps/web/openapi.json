@@ -1968,30 +1968,6 @@
         "title": "MeOut",
         "type": "object"
       },
-      "MilestoneCreate": {
-        "properties": {
-          "detail": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Detail"
-          },
-          "milestone": {
-            "title": "Milestone",
-            "type": "string"
-          }
-        },
-        "required": [
-          "milestone"
-        ],
-        "title": "MilestoneCreate",
-        "type": "object"
-      },
       "MissionListOut": {
         "properties": {
           "ended": {
@@ -12620,73 +12596,6 @@
           }
         },
         "summary": "Put Match Mode",
-        "tags": [
-          "Drills v2"
-        ]
-      }
-    },
-    "/api/v2/drills/{drill_id}/milestones": {
-      "post": {
-        "description": "Record a detection or containment milestone with elapsed time.",
-        "operationId": "post_milestone_api_v2_drills__drill_id__milestones_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "drill_id",
-            "required": true,
-            "schema": {
-              "title": "Drill Id",
-              "type": "integer"
-            }
-          },
-          {
-            "in": "header",
-            "name": "X-Oxblood-Token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Oxblood-Token"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/MilestoneCreate"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Post Milestone",
         "tags": [
           "Drills v2"
         ]

@@ -1981,26 +1981,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/drills/{drill_id}/milestones": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Post Milestone
-         * @description Record a detection or containment milestone with elapsed time.
-         */
-        post: operations["post_milestone_api_v2_drills__drill_id__milestones_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v2/drills/{drill_id}/my-team": {
         parameters: {
             query?: never;
@@ -3855,13 +3835,6 @@ export interface components {
             sub: string;
             /** Ttl Remaining S */
             ttl_remaining_s: number;
-        };
-        /** MilestoneCreate */
-        MilestoneCreate: {
-            /** Detail */
-            detail?: string | null;
-            /** Milestone */
-            milestone: string;
         };
         /** MissionListOut */
         MissionListOut: {
@@ -8881,43 +8854,6 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["MatchModeUpdate"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    post_milestone_api_v2_drills__drill_id__milestones_post: {
-        parameters: {
-            query?: never;
-            header?: {
-                "X-Oxblood-Token"?: string | null;
-            };
-            path: {
-                drill_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["MilestoneCreate"];
             };
         };
         responses: {

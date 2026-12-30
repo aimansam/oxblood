@@ -1,17 +1,14 @@
-"""Timeline and milestone endpoints."""
+"""Timeline endpoints."""
 
 from __future__ import annotations
 
 import logging
-from datetime import datetime
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.auth import Role, TokenData, current_token, require_role
-from app.db import models as catalog_models
 from app.db.session import get_session
 from app.services.activity import event_text
 from app.services.drill_service import (
@@ -19,10 +16,8 @@ from app.services.drill_service import (
     list_drill_events,
     record_drill_event,
 )
-from app.services.exercise_clock import require_live
-from app.services.submission_service import record_milestone_score
 
-from .access import _competitor_token, _is_operator, _player_side, _require_viewer
+from .access import _player_side, _require_viewer
 
 router = APIRouter()
 log = logging.getLogger("app.routers.drills_v2")
@@ -37,11 +32,6 @@ class TimelineNote(BaseModel):
     title: str
     detail: str | None = None
     side: str | None = None
-
-
-class MilestoneCreate(BaseModel):
-    milestone: str
-    detail: str | None = None
 
 
 @router.get("/{drill_id}/timeline")
@@ -98,67 +88,3 @@ async def post_timeline_note(
         return {"message": "Note recorded", "event_id": event.id}
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
-
-
-@router.post("/{drill_id}/milestones")
-async def post_milestone(
-    drill_id: int,
-    data: MilestoneCreate,
-    db: AsyncSession = Depends(get_session),
-    token: TokenData | None = Depends(current_token),
-):
-    """Record a detection or containment milestone with elapsed time."""
-    drill = await get_drill(db, drill_id)
-    if not drill:
-        raise HTTPException(status_code=404, detail="Drill not found")
-    await _require_viewer(db, drill_id, token)
-    viewer = await _competitor_token(db, drill_id, token)
-    if not _is_operator(viewer) and (viewer is None or viewer.role != "blue"):
-        raise HTTPException(status_code=403, detail="Only the Blue side records milestones.")
-    milestone = data.milestone.strip().lower()
-    if milestone not in {"detection", "containment"}:
-        raise HTTPException(
-            status_code=422,
-            detail="milestone must be detection or containment",
-        )
-    await require_live(db, drill)
-    elapsed_seconds = None
-    if drill.actual_start_at:
-        elapsed_seconds = max(
-            0,
-            int(
-                (datetime.now(drill.actual_start_at.tzinfo) - drill.actual_start_at).total_seconds()
-            ),
-        )
-    score_result = {"points_awarded": 0, "already_recorded": False}
-    if elapsed_seconds is not None and token and token.sub:
-        user_result = await db.execute(
-            select(catalog_models.User).where(catalog_models.User.sub == token.sub)
-        )
-        user = user_result.scalar_one_or_none()
-        if user:
-            score_result = await record_milestone_score(
-                db,
-                user.id,
-                drill_id,
-                milestone,
-                elapsed_seconds,
-            )
-    try:
-        event = await record_drill_event(
-            db,
-            drill_id,
-            "milestone",
-            milestone.title() + " milestone recorded",
-            detail=data.detail,
-            side="blue",
-            actor=(token.sub if token else None),
-        )
-    except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e)) from e
-    return {
-        "event_id": event.id,
-        "milestone": milestone,
-        "elapsed_seconds": elapsed_seconds,
-        **score_result,
-    }

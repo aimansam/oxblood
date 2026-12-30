@@ -328,13 +328,14 @@ def test_status_timeline_and_announcements_need_a_sign_in(world):
     assert codes == [401, 403, 403, 200]
 
 
-def test_milestone_points_are_for_the_blue_side(world):
+def test_blue_cannot_self_claim_milestone_points(world):
+    # The self-claimed milestone endpoint awarded points for declaring
+    # "detected"/"contained" with no proof. It is gone: Blue now scores
+    # through questions and fixes, so the route refuses every caller.
     client, ids = world
     path, body = f"/api/v2/drills/{ids['drill']}/milestones", {"milestone": "detection"}
-    assert client.post(path, json=body).status_code == 401
-    assert client.post(path, json=body, headers=auth("eve", "red")).status_code == 403
-    assert client.post(path, json=body, headers=auth("ana", "red")).status_code == 403
-    assert client.post(path, json=body, headers=auth("ben", "blue")).status_code == 200
+    assert client.post(path, json=body, headers=auth("ben", "blue")).status_code in (404, 405)
+    assert client.post(path, json=body).status_code in (404, 405)
 
 
 # --- reading results -------------------------------------------------------------------

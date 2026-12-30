@@ -324,54 +324,6 @@ async def update_user_score(
     return score
 
 
-def milestone_points(milestone: str, elapsed_seconds: int) -> int:
-    """Return one-time blue-team response points for a milestone."""
-    if milestone == "detection":
-        if elapsed_seconds <= 300:
-            return 25
-        if elapsed_seconds <= 600:
-            return 15
-        return 5
-    if milestone == "containment":
-        if elapsed_seconds <= 600:
-            return 40
-        if elapsed_seconds <= 1200:
-            return 25
-        return 10
-    return 0
-
-
-async def record_milestone_score(
-    db: AsyncSession,
-    user_id: int,
-    drill_id: int,
-    milestone: str,
-    elapsed_seconds: int,
-    team_id: int | None = None,
-) -> dict:
-    """Award a response milestone once and retain its timing in score history."""
-    action = "milestone_%s" % milestone
-    existing = await db.execute(
-        select(ScoreHistory.id)
-        .where(
-            ScoreHistory.user_id == user_id,
-            ScoreHistory.drill_id == drill_id,
-            ScoreHistory.action == action,
-        )
-        .limit(1)
-    )
-    if existing.scalar_one_or_none() is not None:
-        return {"points_awarded": 0, "already_recorded": True}
-
-    points = milestone_points(milestone, elapsed_seconds)
-    score = await update_user_score(db, user_id, drill_id, points, action, team_id)
-    score.time_bonus_points += points
-    if milestone == "containment":
-        score.completion_time_seconds = elapsed_seconds
-    await db.commit()
-    return {"points_awarded": points, "already_recorded": False}
-
-
 async def get_drill_scores(db: AsyncSession, drill_id: int) -> list[Score]:
     """Get all scores for a drill, ordered by rank."""
     result = await db.execute(

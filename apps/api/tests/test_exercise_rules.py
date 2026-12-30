@@ -163,10 +163,6 @@ def test_nothing_scores_unless_the_exercise_is_running(client, drill, status, re
     change(drill, status=status)
     refused = submit(client, drill, ana(), RED)
     assert refused.status_code == 409 and reason in refused.json()["detail"]
-    milestone = client.post(
-        f"/api/v2/drills/{drill}/milestones", headers=ben(), json={"milestone": "detection"}
-    )
-    assert milestone.status_code == 409
     assert points() == 0
 
     change(drill, status=DrillStatus.ACTIVE)
