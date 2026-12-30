@@ -495,6 +495,86 @@ def test_create_drill_seeds_objectives_and_flags_from_scenario(sessionmaker):
     _run(_case())
 
 
+def test_create_drill_seeds_blue_questions_from_scenario(sessionmaker):
+    async def _case():
+        async with sessionmaker() as session:
+            scenario = auth_models.Scenario(
+                name="bank-questions",
+                title="Bank Questions",
+                version=1,
+                difficulty="advanced",
+                duration_min=30,
+                tags=[],
+                authors=[],
+                spec={
+                    "spec": {
+                        "objectives": {"red": ["Break in"], "blue": ["Investigate"]},
+                        "assets": [],
+                        "networks": [],
+                        "flags": [],
+                        "blue": {
+                            "time_tolerance_seconds": 60,
+                            "decay": {"full_seconds": 600, "half_seconds": 2400},
+                            "questions": [
+                                {
+                                    "id": "q1-entry-host",
+                                    "prompt": "From which machine did the attacker enter?",
+                                    "observe": {
+                                        "source": "dc01_security_log",
+                                        "event": "first_internal_logon",
+                                        "field": "source_ip",
+                                    },
+                                    "accept": ["10.30.40.40", "dmz01"],
+                                    "points": 20,
+                                    "position": "log_analyst",
+                                    "nice": ["T1347", "S0838"],
+                                },
+                                {
+                                    "id": "q4-dc-signin",
+                                    "prompt": "When did they first sign in to the DC?",
+                                    "observe": {
+                                        "source": "dc01_security_log",
+                                        "event": "first_internal_logon",
+                                        "field": "time",
+                                    },
+                                    "points": 40,
+                                    "position": "log_analyst",
+                                    "nice": ["T1315", "S0863"],
+                                },
+                            ],
+                        },
+                    }
+                },
+            )
+            session.add(scenario)
+            await session.flush()
+            drill = await create_drill(session, title="Seeded Questions", scenario_id=scenario.id)
+
+            questions = (
+                (
+                    await session.execute(
+                        select(m.DrillQuestion)
+                        .where(m.DrillQuestion.drill_id == drill.id)
+                        .order_by(m.DrillQuestion.sort_order)
+                    )
+                )
+                .scalars()
+                .all()
+            )
+            assert [q.question_key for q in questions] == ["q1-entry-host", "q4-dc-signin"]
+            assert questions[0].field == "source_ip" and questions[0].accept == ["10.30.40.40", "dmz01"]
+            assert questions[0].points == 20 and questions[0].position == "log_analyst"
+            assert questions[0].nice == ["T1347", "S0838"]
+            assert questions[1].field == "time" and questions[1].points == 40
+            assert drill.environment_config["scenario_seed"]["questions"] == 2
+            assert drill.environment_config["blue_scoring"] == {
+                "time_tolerance_seconds": 60,
+                "decay": {"full_seconds": 600, "half_seconds": 2400},
+            }
+
+    _run(_case())
+
+
 def test_link_scenario_endpoint_returns_catalog_identity(sessionmaker):
     async def _seed():
         async with sessionmaker() as session:

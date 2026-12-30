@@ -20,6 +20,7 @@ from app.db.models_drill import (
     DrillFlag,
     DrillObjective,
     DrillParticipant,
+    DrillQuestion,
     DrillRound,
     DrillScenario,
     DrillStatus,
@@ -771,17 +772,76 @@ async def seed_drill_from_scenario(
         created_flags += 1
         existing_flag_names.add(name)
 
+    blue = runtime.get("blue") or {}
+    scenario_questions = blue.get("questions") or []
+    existing_question_keys = set(
+        (
+            await db.execute(
+                select(DrillQuestion.question_key).where(DrillQuestion.drill_id == drill.id)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    created_questions = 0
+    question_sort = len(existing_question_keys)
+    for question in scenario_questions:
+        if not isinstance(question, dict):
+            continue
+        key = str(question.get("id") or "").strip()
+        prompt = str(question.get("prompt") or "").strip()
+        observe = question.get("observe") or {}
+        source = str(observe.get("source") or "").strip()
+        event = str(observe.get("event") or "").strip()
+        field = str(observe.get("field") or "").strip()
+        if not key or not prompt or not source or not event or not field:
+            continue
+        if key in existing_question_keys:
+            continue
+        accept = [str(a) for a in (question.get("accept") or []) if str(a).strip()]
+        db.add(
+            DrillQuestion(
+                drill_id=drill.id,
+                question_key=key,
+                prompt=_sanitize_text(prompt),
+                source=source,
+                event=event,
+                field=field,
+                accept=accept,
+                points=int(question.get("points") or 0),
+                position=question.get("position"),
+                nice=nice().known(question.get("nice")),
+                sort_order=question_sort,
+            )
+        )
+        question_sort += 1
+        created_questions += 1
+        existing_question_keys.add(key)
+
     env = dict(drill.environment_config or {})
+    if scenario_questions:
+        env["blue_scoring"] = {
+            "time_tolerance_seconds": int(blue.get("time_tolerance_seconds") or 60),
+            "decay": {
+                "full_seconds": int((blue.get("decay") or {}).get("full_seconds") or 600),
+                "half_seconds": int((blue.get("decay") or {}).get("half_seconds") or 2400),
+            },
+        }
     env["scenario_seed"] = {
         "scenario_id": scenario.id,
         "scenario_name": scenario.name,
         "objectives": created_objectives,
         "flags": created_flags,
+        "questions": created_questions,
     }
     drill.environment_config = env
     await db.commit()
     await db.refresh(drill)
-    return {"objectives": created_objectives, "flags": created_flags}
+    return {
+        "objectives": created_objectives,
+        "flags": created_flags,
+        "questions": created_questions,
+    }
 
 
 async def delete_drill_flag(db: AsyncSession, drill_id: int, flag_id: int) -> bool:
