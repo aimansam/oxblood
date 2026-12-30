@@ -507,6 +507,7 @@ async def lifespan(app: FastAPI):
             from app.db.session import get_sessionmaker
             from app.runners.runner import _default_adapter
             from app.services.blue_reader_job import read_running_rounds, sweep_finished_rounds
+            from app.services.blue_service_monitor import monitor_running_rounds
 
             sm = get_sessionmaker()
             log.info("oxblood_api.blue_reader.started", interval_sec=blue_reader_interval_sec)
@@ -517,10 +518,14 @@ async def lifespan(app: FastAPI):
                         read = await read_running_rounds(session, adapter=adapter)
                     async with sm() as session:
                         swept = await sweep_finished_rounds(session, adapter=adapter)
+                    async with sm() as session:
+                        watched = await monitor_running_rounds(session, adapter=adapter)
                     if read:
                         log.info("oxblood_api.blue_reader.tick", drills=read)
                     if swept:
                         log.info("oxblood_api.blue_fix_sweep.tick", rounds=swept)
+                    if watched:
+                        log.info("oxblood_api.blue_service_monitor.tick", drills=watched)
                 except asyncio.CancelledError:
                     raise
                 except Exception as exc:  # noqa: BLE001
