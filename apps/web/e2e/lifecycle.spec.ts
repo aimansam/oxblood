@@ -224,7 +224,9 @@ test('a team competition is set up in the wizard, players join while the range b
   await page.goto('/app/exercises');
   await page.getByRole('button', { name: 'New exercise' }).first().click();
   const dialog = page.getByRole('dialog');
-  await dialog.getByRole('option').first().click();
+  // The hospital's router is an OPNsense image, which cannot be copied, so this exercises the
+  // "one range per match, not selectable" path. (The bank now uses a Linux router and can be copied.)
+  await dialog.getByRole('option', { name: /Hospital/ }).click();
   await dialog.getByRole('button', { name: 'Next' }).click();
   await dialog.getByLabel('Title').fill(title);
   await dialog.getByLabel('Max participants').fill('8');
