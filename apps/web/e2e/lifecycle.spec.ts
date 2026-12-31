@@ -221,12 +221,27 @@ test('a team competition is set up in the wizard, players join while the range b
   const title = uniqueName('Wizard teams');
   const headers = { 'X-Oxblood-Token': await adminToken(request) };
   await signInAsAdmin(page);
+  // This exercises the "one range per match, not selectable" path, which needs a scenario whose
+  // router cannot be copied. Rather than couple the test to whichever real scenario uses an
+  // OPNsense router (the bank now uses a Linux router and can be copied, and the hospital is the
+  // uninstall subject of organizations.spec.ts), force the preflight to report copies unsupported
+  // with the real OPNsense reason, exactly as the server would for such a scenario.
+  await page.route('**/api/v2/drills/scenario-preflight/*', async (route) => {
+    const body = await (await route.fetch()).json();
+    await route.fulfill({
+      json: {
+        ...body,
+        copies_supported: false,
+        copies_note:
+          "Range copy 2 is not possible: 'router_fw' uses an OPNsense image whose VLANs are fixed. Use a router image configured at seed time.",
+      },
+    });
+  });
   await page.goto('/app/exercises');
   await page.getByRole('button', { name: 'New exercise' }).first().click();
   const dialog = page.getByRole('dialog');
-  // The hospital's router is an OPNsense image, which cannot be copied, so this exercises the
-  // "one range per match, not selectable" path. (The bank now uses a Linux router and can be copied.)
-  await dialog.getByRole('option', { name: /Hospital/ }).click();
+  // Any scenario works now that the preflight is forced; take the first card.
+  await dialog.getByRole('option').first().click();
   await dialog.getByRole('button', { name: 'Next' }).click();
   await dialog.getByLabel('Title').fill(title);
   await dialog.getByLabel('Max participants').fill('8');
