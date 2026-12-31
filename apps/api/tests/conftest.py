@@ -102,6 +102,29 @@ def _fresh_memory_stores():
 
 
 @pytest.fixture(autouse=True)
+def _fresh_settings_and_connection():
+    """Settings and the saved Proxmox connection are cached for the whole process; no test inherits another's.
+
+    A test that sets PROXMOX_* and clears the settings cache leaves settings built from those values
+    cached after monkeypatch has put the environment back. Saving the connection (POST
+    /admin/pve-config) installs it for the whole process. Either one made the adapter factory pick the
+    real adapter in a later test, depending on the order the tests ran in.
+
+    Autouse, so set up before the test's own monkeypatch and torn down after it: the caches are
+    cleared once the environment is back.
+    """
+    from app.core.config import get_settings
+    from app.services import proxmox
+
+    before = proxmox._DB_OVERLAY
+    yield
+    if proxmox._DB_OVERLAY is not before:
+        proxmox.set_db_overlay(before)
+    get_settings.cache_clear()
+    proxmox.get_proxmox_client.cache_clear()  # type: ignore[attr-defined]
+
+
+@pytest.fixture(autouse=True)
 def _clean_database():
     """Every test starts on empty tables, and a private schema it made is dropped after it.
 

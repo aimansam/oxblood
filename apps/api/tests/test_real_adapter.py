@@ -1447,10 +1447,18 @@ def test_factory_picks_mock_without_env(monkeypatch):
     monkeypatch.delenv("PROXMOX_HOST", raising=False)
     monkeypatch.delenv("PROXMOX_TOKEN_ID", raising=False)
     monkeypatch.delenv("PROXMOX_TOKEN_SECRET", raising=False)
+    # No saved connection either, and settings read from the environment above, not from a cache.
+    from app.core import config as cfg_module
     from app.runners.mock_adapter import MockProxmoxAdapter
     from app.runners.runner import _default_adapter
+    from app.services import proxmox as proxmox_svc
 
-    assert isinstance(_default_adapter(), MockProxmoxAdapter)
+    monkeypatch.setattr(proxmox_svc, "_DB_OVERLAY", None)
+    cfg_module.get_settings.cache_clear()
+    try:
+        assert isinstance(_default_adapter(), MockProxmoxAdapter)
+    finally:
+        cfg_module.get_settings.cache_clear()
 
 
 def test_factory_picks_real_with_env(monkeypatch):
