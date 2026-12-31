@@ -296,9 +296,16 @@ copy made. The live app and its saved machines were never touched.
 - **The domain controller's clock must be right.** On this build DC01 came up 16 hours ahead of the host and in the
   Pacific zone. A wrong DC clock defeats the "only since the round started" filter: a sign-in from the machine's own
   domain join, before the round, is then read as the attacker's first sign-in, and every time answer is wrong by the
-  skew. Setting the zone alone does not help, because the UTC instant itself was wrong. The fix belongs to the template
-  or the runner: give the Windows VM a correct clock (PVE RTC in UTC), or have the runner set the guest's time from the
-  host over the guest agent after each restore. **Verify on the next real rebuild.**
+  skew. Setting the zone alone does not help, because the UTC instant itself was wrong.
+  **Fixed in the runner (bank version 16).** Cause: Proxmox gives a Windows VM a hardware clock in the *host's* local
+  time (this host is UTC+8), and the templates are set to Pacific time, so the guest read 06:00 local as 06:00 Pacific.
+  Now every Windows clone gets a UTC hardware clock (`localtime=0`), and its first setup step (`clock`, from
+  `app/runners/guest_clock.py`) marks the hardware clock as UTC, moves the guest to UTC and sets the true time, which
+  the runner fills in as it hands the script over. Baselines are disk snapshots, so every restore boots from that UTC
+  clock again. Checked on throwaway clones of the real templates (network unplugged, destroyed after): DC template,
+  guest minus real time was +7 h at first boot, −3 s after the clock step, −0.1 s after a reboot, +0.6 s after a
+  power-off and start; workstation template, +7 h, −1.8 s, +0.2 s, −0.2 s. The first try showed why the step clears PowerShell's cached zone after `tzutil`: without it the
+  guest ended exactly 8 h behind until its next restart. Machines saved before this fix keep the old clock: rebuild them.
 - **"Stop the account" means disable, not reset.** A domain controller still accepts the old password for about an hour
   after a reset (the NTLM old-password window), so the `credential_rejected` check only passes promptly when the account
   is disabled. The Blue play guide now says to disable, not reset.

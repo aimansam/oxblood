@@ -309,6 +309,11 @@ class RealProxmoxAdapter(GuestSeedMixin, NetworkMixin, PreflightMixin):
         # let Proxmox cloud-init start a package upgrade on every clone: it
         # can block boot and QGA while waiting for unreachable repositories.
         config_overrides["ciupgrade"] = 0
+        if str(config_after_clone.get("ostype") or "").lower().startswith("win"):
+            # Proxmox gives Windows a hardware clock in the host's local time by default, so the
+            # guest's time would depend on where the host is. Keep it UTC; the first Windows setup
+            # step tells the guest so (app.runners.guest_clock).
+            config_overrides["localtime"] = 0
         if spec.cores is not None:
             config_overrides["cores"] = spec.cores
         if spec.sockets is not None:

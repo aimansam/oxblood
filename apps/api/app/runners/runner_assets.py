@@ -24,6 +24,7 @@ from app.runners.dmz_web import (
     is_dmz_web_template,
 )
 from app.runners.flag_files import LINUX_FLAG_DIR, is_windows_template, windows_flag_commands
+from app.runners.guest_clock import windows_clock_commands
 from app.runners.openvpn import (
     build_openvpn_gateway_files_and_commands,
     generate_run_openvpn,
@@ -505,6 +506,20 @@ class AssetSeedingMixin(RunnerBase):
                         "timeout_seconds": int(phase.get("timeout_seconds") or 900),
                     }
                 )
+        if is_windows and (windows_phases or windows_commands):
+            # First, before anything reads or writes a time: the guest starts hours off.
+            if windows_phases:
+                windows_phases.insert(
+                    0,
+                    {
+                        "name": "clock",
+                        "commands": windows_clock_commands(),
+                        "reboot": False,
+                        "timeout_seconds": 300,
+                    },
+                )
+            else:
+                windows_commands[:0] = windows_clock_commands()
         if windows_flags:
             # Last, after every other step. A guest with phases runs only its phases, so the flags
             # have to be one of them.

@@ -12,10 +12,30 @@ from app.runners.adapter import (
     GuestExecResult,
     SeedSpec,
 )
+from app.runners.guest_clock import render_utc_now
 from app.runners.real_adapter_core import _AdapterCore, _guest_error
 from app.services.proxmox import ProxmoxAPIError
 
 log = logging.getLogger("app.runners.real_adapter")
+
+
+def _powershell(script: str) -> list[str]:
+    """A guest-exec command line that runs ``script``, with the current UTC time filled in.
+
+    The script goes as an encoded argument, not stdin: QGA can leave stdin open for
+    ``-Command -``, and PowerShell then waits forever. UTF-16LE is what ``-EncodedCommand``
+    takes.
+    """
+    encoded = base64.b64encode(render_utc_now(script).encode("utf-16le")).decode("ascii")
+    return [
+        "powershell.exe",
+        "-NoProfile",
+        "-NonInteractive",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-EncodedCommand",
+        encoded,
+    ]
 
 
 def _windows_image_state_ready(output: str) -> bool:
@@ -277,28 +297,11 @@ class GuestSeedMixin(_AdapterCore):
                 timeout_seconds=max(120, int(timeout_seconds or 600)),
             )
 
-        if windows_commands:
-            # Windows templates do not have cloud-init. Keep setup explicit in
-            # the scenario and execute it only after the cloned guest is up.
-            # Pass the script as an encoded argument instead of stdin. QGA can
-            # leave the stdin stream open for ``-Command -``, which makes
-            # PowerShell wait forever after the command has otherwise started.
-            # UTF-16LE is the format required by Windows PowerShell's
-            # ``-EncodedCommand`` option.
-            input_data: str | None = "\n".join(windows_commands)
-            assert input_data is not None
-            encoded_script = base64.b64encode(input_data.encode("utf-16le")).decode("ascii")
-            command = [
-                "powershell.exe",
-                "-NoProfile",
-                "-NonInteractive",
-                "-ExecutionPolicy",
-                "Bypass",
-                "-EncodedCommand",
-                encoded_script,
-            ]
-            input_data = None
-        else:
+        # Windows templates do not have cloud-init. Keep setup explicit in the scenario and
+        # execute it only after the cloned guest is up (see ``_powershell``).
+        windows_script = "\n".join(windows_commands) if windows_commands else None
+        command: list[str] = []
+        if windows_script is None:
             script_parts = ["set -eu", "mkdir -p /opt/oxblood/flags"]
             for path, content in sorted(files.items()):
                 encoded = base64.b64encode(content.encode("utf-8")).decode("ascii")
@@ -314,12 +317,13 @@ class GuestSeedMixin(_AdapterCore):
                 )
             script_parts.extend(commands)
             command = ["/bin/sh", "-c", "\n".join(script_parts)]
-            input_data = None
 
         def _start_exec() -> Any:
-            params: dict[str, Any] = {"command": command}
-            if input_data is not None:
-                params["input-data"] = input_data
+            # Built here, at each try: a script that sets the guest clock must carry the time
+            # it is started at, not the time the guest agent was first asked.
+            params: dict[str, Any] = {
+                "command": command if windows_script is None else _powershell(windows_script)
+            }
             return self._get_client().nodes(node).qemu(vmid).agent("exec").post(**params)
 
         # Windows Server can take several minutes to bring QGA online after a

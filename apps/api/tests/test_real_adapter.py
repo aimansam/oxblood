@@ -437,6 +437,26 @@ def test_clone_vm_with_explicit_vmid_and_overrides():
     assert result.name == "oxblood-7-attacker"
 
 
+@pytest.mark.parametrize(
+    ("ostype", "utc_clock"), [("win10", True), ("win11", True), ("l26", False)]
+)
+def test_clone_vm_gives_windows_a_utc_hardware_clock(ostype, utc_clock):
+    # Proxmox sets a Windows guest's hardware clock to the host's local time unless told not to,
+    # which put the bank's DC 16 hours ahead on a host at UTC+8.
+    a = RealProxmoxAdapter(host="pve", port=8006, user="u", token_id="u!t", token_secret="x")
+    client = _build_mock_client()
+    _install_client(a, client)
+    client.nodes("pve").qemu(9100).config.get.return_value = {"ostype": ostype}
+
+    asyncio.run(a.clone_vm(CloneSpec(source_vmid=9001, new_vmid=9100, node="pve", name="dc01")))
+
+    sent = [c.kwargs for c in client.nodes("pve").qemu(9100).config.post.call_args_list]
+    overrides = next(kw for kw in sent if "agent" in kw)
+    assert ("localtime" in overrides) is utc_clock
+    if utc_clock:
+        assert overrides["localtime"] == 0
+
+
 def test_clone_vm_without_newid_allocates_via_nextid():
     a = RealProxmoxAdapter(
         host="pve",
